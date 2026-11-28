@@ -261,3 +261,42 @@ Both report `<latest>13.13.0</latest>` and `<release>13.13.0</release>`.
 | `postgres` (Docker image) | 19.0 | https://hub.docker.com/v2/repositories/library/postgres/tags |
 | `org.flywaydb:flyway-core` | 13.13.0 | https://repo1.maven.org/maven2/org/flywaydb/flyway-core/maven-metadata.xml |
 | `org.flywaydb:flyway-database-postgresql` | 13.13.0 | https://repo1.maven.org/maven2/org/flywaydb/flyway-database-postgresql/maven-metadata.xml |
+
+## P10 — Kafka (resolved 2026-11-29)
+
+### Kafka image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/apache/kafka/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Highest stable numeric tag (no "latest", no rc/beta/alpha): **4.4.0**
+
+### Spring Kafka (Maven Central)
+
+Resolved from Maven Central maven-metadata.xml:
+- spring-kafka: latest GA = **4.2.0**
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/springframework/kafka/spring-kafka/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>4.2.0</latest>
+<release>4.2.0</release>
+...
+<version>4.2.0-M1</version>
+<version>4.2.0-M2</version>
+<version>4.2.0-RC1</version>
+<version>4.2.0</version>
+```
+
+4.2.0 is the latest GA (4.2.0-M1/M2/RC1 are pre-release). Latest GA is **4.2.0**.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `apache/kafka` (Docker image) | 4.4.0 | https://hub.docker.com/v2/repositories/apache/kafka/tags |
+| `org.springframework.kafka:spring-kafka` | 4.2.0 | https://repo1.maven.org/maven2/org/springframework/kafka/spring-kafka/maven-metadata.xml |
