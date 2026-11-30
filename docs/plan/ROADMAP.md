@@ -26,7 +26,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P08 | Browser E2E demo smoke | Playwright drives the demo UI against the real API; screenshot | `pwsh -NoProfile -File scripts/verify.ps1 p08` exits 0 |
 | P09 | PostgreSQL persistence | Rosters in PostgreSQL (JPA, Flyway) under profile `postgres`; local compose; Testcontainers tests | `pwsh -NoProfile -File scripts/verify.ps1 p09` exits 0 |
 | P10 | Transactional outbox + Kafka | RosterSolved / RosterRepaired via a PostgreSQL outbox, polled to Kafka, under profile `events` | `pwsh -NoProfile -File scripts/verify.ps1 p10` exits 0 |
-| P11 | CLI | `validate`, `solve`, `export` commands | End-to-end run on fixture |
+| P11 | Debezium CDC outbox routing | Debezium reads the outbox from the WAL and routes events to Kafka; `rota.outbox.relay=polling\|cdc` | `pwsh -NoProfile -File scripts/verify.ps1 p11` exits 0 |
 | P12 | Export | CSV / PDF / ICS roster output | Exports re-parse and validate |
 | P13 | Persistence | Repository + SQLite storage | Round-trip tests pass |
 | P14 | API | REST endpoints for schedules | Integration tests pass |
@@ -166,7 +166,8 @@ Expected: exit code 0; all P03 and P04 tests pass; ArchUnit rules hold.
 formats into the domain model; clear parse errors". Repair was moved ahead because it builds
 directly on the P03/P04 solver and is core product value. Ingestion is not dropped: fixtures
 are already read by the test-only `FixtureLoader`, and production ingestion (validation and
-readable parse errors) moves to a later phase, to be scheduled by Samet before P11 CLI.
+readable parse errors) moves to a later phase, to be scheduled by Samet before the CLI phase
+(originally P11; unscheduled since P11 was re-scoped to Debezium CDC).
 
 **Deliverables**
 
@@ -375,7 +376,8 @@ PostgreSQL transaction as the roster and published by a relay (ADR 0002).
 **Scope changed 2026-11-30 (Samet's P10 brief).** The original P10 was "Validation: independent
 checker for any schedule, human-readable violation report". Samet's P10 brief replaces it with the
 transactional outbox + Kafka work below. Validation is not dropped. It moves unscheduled to a
-later phase, and Samet places it before P11 CLI (whose `validate` command depends on it).
+later phase, and Samet places it before the CLI phase (originally P11, now unscheduled), whose
+`validate` command depends on it.
 
 **Deliverables**
 
@@ -417,22 +419,53 @@ Expected: exit code 0 with Docker running. The first run pulls the postgres and 
 
 ---
 
-## P11 — CLI
+## P11 — Debezium CDC outbox routing
 
-**Goal:** Usable command line.
+**Goal:** Publish the P10 outbox from PostgreSQL's WAL with Debezium instead of the in-process
+poller, keeping the poller as a switchable fallback (ADR 0003).
+
+**Scope changed 2026-11-30 (Samet's P11 brief).** The original P11 was "CLI: `validate`, `solve`,
+`export` commands with exit codes 0/1/2". Samet's P11 brief replaces it with Debezium CDC, the
+next step planned in ADR 0002. The CLI is not dropped. It moves unscheduled to a later phase that
+Samet places, after the Validation phase it depends on (see P10).
 
 **Deliverables**
 
-- Commands: `validate <input>`, `solve <input> [--seed N]`, `export <schedule>`.
-- Exit codes: 0 ok, 1 validation failure, 2 usage error.
+- `platform/compose/connect.yml`:
+  - debezium/connect tag from VERSIONS.md, `127.0.0.1:8083`;
+  - depends on kafka + postgres health, no `version:` key.
+
+  postgres.yml, kafka.yml and connect.yml form one compose project `rota`.
+- `postgres.yml`: `wal_level=logical`, `max_wal_senders`, `max_replication_slots`; volume and port
+  unchanged. `kafka.yml`: internal listener `kafka:29092` for Connect.
+- `platform/connect/outbox-connector.json`:
+  - Debezium PostgreSQL source: pgoutput, slot `rota_outbox`, `table.include.list=public.outbox`,
+    publication autocreate `filtered`;
+  - outbox EventRouter: routes by `aggregate_type`, key `aggregate_id`, payload from the jsonb
+    column, event id as header `eventId`.
+- `scripts/register-outbox-connector.ps1`: PUT the config to Connect REST; non-zero on error.
+- `rota.outbox.relay = polling | cdc`. `polling` keeps P10; `cdc` disables the poller, so nothing
+  is published twice. The default profile still emits nothing.
+- `dev-up.ps1` / `dev-down.ps1 -Stack connect`; never `down -v`.
+- Testcontainers tests (PostgreSQL with logical WAL + Kafka + Connect):
+  1. the connector registers;
+  2. solve roster -> the event lands on the routed topic with the poller disabled;
+  3. exactly one event per outbox row, no duplicates;
+  4. a rolled-back transaction produces no event.
+- ArchUnit rules unchanged and still passing.
+- ADR 0003: CDC replaces polling, why, and how to fall back.
+- `scripts/verify_p11.ps1`.
+
+**Not in scope:** Schema Registry / Avro, outbox retention, production Connect deployment,
+consumers inside Rota.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p11
+pwsh -NoProfile -File scripts/verify.ps1 p11
 ```
 
-Expected: end-to-end run on the mini fixture; exit codes match the contract.
+Expected: exit code 0 with Docker running. The first run pulls the debezium/connect image.
 
 ---
 

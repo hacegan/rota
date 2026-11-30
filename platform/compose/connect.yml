@@ -1,0 +1,44 @@
+# Local Kafka Connect with Debezium for Rota (P11): reads the PostgreSQL outbox table through
+# logical replication and routes each new row to Kafka (ADR 0003).
+# Compose v2 file: no "version:" key.
+# Part of compose project "rota" together with postgres.yml and kafka.yml: depends_on below only
+# resolves when all three files are passed, which scripts/dev-up.ps1 / dev-down.ps1 always do:
+#   docker compose --env-file .env -f postgres.yml -f kafka.yml -f connect.yml up -d connect
+# The connector itself is registered by scripts/register-outbox-connector.ps1 (Connect REST API).
+# No secrets here: the database password reaches Connect only in the connector config that the
+# register script builds from .env at run time.
+name: rota
+
+services:
+  connect:
+    # Tag from VERSIONS.md ("debezium/connect (Docker image)").
+    image: debezium/connect:3.0.0.Final
+    container_name: rota-connect
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      # Kafka's compose-network listener (kafka.yml DOCKER listener), not the host one.
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: rota-connect
+      # Connect's own state lives in Kafka topics (kept in rota-kafkadata), so a registered
+      # connector and its offsets survive restarts.
+      CONFIG_STORAGE_TOPIC: rota_connect_configs
+      OFFSET_STORAGE_TOPIC: rota_connect_offsets
+      STATUS_STORAGE_TOPIC: rota_connect_statuses
+      # Single broker: replication factor 1 for the three internal topics.
+      # UNVERIFIED (QUESTIONS.md P11 T2): the image maps CONNECT_* variables to worker properties.
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+    ports:
+      - "127.0.0.1:8083:8083"
+    healthcheck:
+      # UNVERIFIED (QUESTIONS.md P11 T2): curl is present in the debezium/connect image.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s

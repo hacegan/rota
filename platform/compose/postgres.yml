@@ -2,6 +2,8 @@
 # Start/stop only through scripts/dev-up.ps1 and scripts/dev-down.ps1, which pass the repo-root
 # .env with --env-file (copy .env.example to .env first; never commit .env).
 # dev-down.ps1 never removes the named volume: data survives restarts.
+# P11: postgres.yml, kafka.yml and connect.yml form one compose project ("rota"); the scripts
+# always pass all three files and start only the services of the chosen -Stack.
 name: rota
 
 services:
@@ -9,6 +11,16 @@ services:
     # Tag from VERSIONS.md ("postgres (Docker image)"). Keep in step with the Testcontainers tests.
     image: postgres:19.0
     container_name: rota-postgres
+    # P11: logical decoding for Debezium (pgoutput). Takes effect on the next container start;
+    # the data in rota-pgdata is kept. One slot (rota_outbox) is used; the limits leave headroom.
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}

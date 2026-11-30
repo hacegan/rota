@@ -473,3 +473,89 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
   - It reads outbox rows as plain columns.
 - **S8 STACK.md** already lists Kafka and Testcontainers-with-Kafka; no stack change. STACK.md's
   module list still does not name `persistence` or `messaging` (see Q4); not edited.
+
+## P11 — Debezium CDC outbox routing (2026-11-30)
+
+### T. UNVERIFIED (no sandbox build, no Docker; confirm on the local run)
+
+- **T1 Testcontainers Kafka on a shared network.** `CdcOutboxApiTest` uses
+  `KafkaContainer.withNetwork(...).withNetworkAliases("kafka").withListener("kafka:19092")`, so the
+  Connect container can reach the broker as `kafka:19092`.
+  - Assumed: `org.testcontainers.kafka.KafkaContainer` 2.0.5 has `withListener(String)` and
+    advertises that listener on the network.
+  - If the method is missing or renamed, the fix is mechanical: use the 2.0.5 name for an extra
+    network listener.
+- **T2 debezium/connect 3.0.0.Final image.**
+  - Assumed env names: `BOOTSTRAP_SERVERS`, `GROUP_ID`, `CONFIG_STORAGE_TOPIC`,
+    `OFFSET_STORAGE_TOPIC`, `STATUS_STORAGE_TOPIC`.
+  - `CONNECT_*` variables are assumed to map to worker properties (replication factor 1).
+  - The `connect.yml` healthcheck assumes `curl` is in the image.
+  - If the healthcheck fails while `http://127.0.0.1:8083/connectors` answers on the host:
+    mechanical fix, switch to a probe the image has.
+- **T3 Connector options for Debezium 3.0.** Unconfirmed against 3.0 docs:
+  - `snapshot.mode=no_data`: the 2.x+ name of the old `never`; streaming only, no initial copy.
+  - `publication.autocreate.mode=filtered` with `table.include.list=public.outbox`.
+  - EventRouter keys: `table.field.event.id`, `.event.key`, `.event.payload`,
+    `route.by.field`, `route.topic.replacement` (`${routedByValue}`),
+    `table.fields.additional.placement` (`column:header:alias`), `table.expand.json.payload`,
+    `route.tombstone.on.empty.payload`.
+
+  Assumed: no `type` column is required (removed in 2.0). An option Connect rejects is reported
+  by the register script and the test with the option name. Renaming that option to the 3.0
+  name is mechanical; changing what it does needs Opus.
+- **T4 Header encoding.** `eventId` / `eventType` / `aggregateType` headers go through the worker's
+  default header converter (`SimpleHeaderConverter`).
+  - Assumed: a string column becomes its plain UTF-8 bytes, the same as the poller's headers.
+  - The test tolerates a JSON-quoted string. Consumers rely on plain text; if Connect quotes the
+    value, set `header.converter=org.apache.kafka.connect.storage.StringConverter` in the
+    connector (mechanical).
+- **T5 jsonb payload under pgoutput + StringConverter.**
+  - Assumed: Debezium hands the jsonb column to the EventRouter as a JSON string
+    (`io.debezium.data.Json`).
+  - With `table.expand.json.payload=false` and StringConverter, the record value is that text, in
+    PostgreSQL's jsonb text form (`"key": "value"`, as local saw in P10).
+  - The tests only check that the value contains the event type and roster id.
+- **T6 Replication slot and WAL retention.** While Connect is stopped, slot `rota_outbox` keeps WAL
+  on the `rota-pgdata` volume. Locally that is small. If disk grows, drop the slot
+  (ADR 0003 fallback, step 4): a manual, reviewed database operation, never done by a script.
+- **T7 Kafka 4.4 broker with the Kafka Connect inside debezium/connect 3.0.** Assumed: the older
+  Connect/clients bundled in the image talk to a 4.x KRaft broker (Kafka 4.0 removed only very old
+  protocol versions). A protocol error here needs Samet: an image version from VERSIONS.md.
+- **T8 Compose migration from P10.** Kafka moved from project `rota-kafka` to `rota`.
+  - `dev-up.ps1` runs `docker compose -p rota-kafka -f kafka.yml down` once when it finds the old
+    container. It never passes `-v`; the volume is kept.
+  - The named volume `rota-kafkadata` then belongs to project `rota`. Compose may warn that the
+    volume "was created for project rota-kafka". A warning is fine; it keeps the data.
+
+### U. P11 assumptions and decisions
+
+- **U1 ROADMAP P11 was "CLI".** Replaced by Samet's P11 brief (Debezium CDC). The CLI moves
+  unscheduled to a later phase, after the Validation phase it depends on (see S1).
+- **U2 One compose project.**
+  - `depends_on` with `service_healthy` works only inside one project, so `postgres.yml`,
+    `kafka.yml` and `connect.yml` all use `name: rota`. This reverses P10 S6.
+  - The scripts always pass all three files and start or stop only the services of `-Stack`.
+  - Kafka gets a second listener `DOCKER://kafka:29092` (compose network only, not published);
+    host clients keep `localhost:9092`.
+- **U3 Secrets.**
+  - `outbox-connector.json` holds `__POSTGRES_*__` placeholders, never a password.
+  - `register-outbox-connector.ps1` fills them from `.env` in memory and PUTs the result.
+  - Connect then stores the password in its config topic, in the local Kafka volume only.
+  - A Connect config provider (`${env:...}`) was not used: it is one more unverified option.
+- **U4 Same topic for both relays.** CDC routes by `aggregate_type` to `rota.${routedByValue}.events`
+  (`rota.Roster.events`). The poller's default `rota.events.topic` changed from `rota.roster-events`
+  to `rota.Roster.events`, so switching relays never moves consumers. Key, payload and the
+  `eventId` / `eventType` / `aggregateType` headers match the poller's.
+- **U5 `snapshot.mode=no_data`.** Rows written before the slot existed are not streamed.
+  Switching polling → cdc: drain the poller first (ADR 0003). The test waits for an active slot
+  before writing.
+- **U6 Relay selection.**
+  - `rota.outbox.relay=polling|cdc` (default `polling`); an unknown value fails startup.
+  - `cdc` builds `OutboxPollingLoop` disabled. The relay, producer and writer beans still exist
+    (harmless and lazy).
+  - `rota.outbox.polling-enabled` stays for tests; the poller runs only when both allow it.
+- **U7 Exactly once on the topic** is asserted in the test (one record per outbox row, no
+  duplicates). In general the delivery is still at-least-once (Connect replays after a crash
+  before an offset commit), so consumers keep deduplicating on `eventId`.
+- **U8 No Debezium dependency in any Maven module.** Debezium runs only inside Kafka Connect; the
+  tests talk to it over REST. ArchUnit rules are unchanged.

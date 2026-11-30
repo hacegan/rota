@@ -18,8 +18,13 @@
 
 .PARAMETER Events
   P10: also activate Spring profile "events" (outbox + Kafka relay). Start Kafka first:
-  scripts/dev-up.ps1 -Stack all. KAFKA_BOOTSTRAP_SERVERS / ROTA_EVENTS_TOPIC are read from .env
-  when present (defaults localhost:9092 / rota.roster-events).
+  scripts/dev-up.ps1 -Stack all. KAFKA_BOOTSTRAP_SERVERS / ROTA_EVENTS_TOPIC / ROTA_OUTBOX_RELAY
+  are read from .env when present (defaults localhost:9092 / rota.Roster.events / polling).
+
+.PARAMETER Relay
+  P11, with -Events: polling (P10 poller, default) or cdc (Debezium publishes, poller off).
+  Overrides ROTA_OUTBOX_RELAY from .env. For cdc start the stack with scripts/dev-up.ps1 -Stack
+  connect and register the connector with scripts/register-outbox-connector.ps1.
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1
@@ -28,12 +33,19 @@
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack all
   pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Events
+
+.EXAMPLE
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack connect
+  pwsh -NoProfile -File scripts/register-outbox-connector.ps1
+  pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Events -Relay cdc
 #>
 [CmdletBinding()]
 param(
     [int]$Port = 8080,
     [switch]$SkipBuild,
-    [switch]$Events
+    [switch]$Events,
+    [ValidateSet('polling', 'cdc')]
+    [string]$Relay = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,7 +68,7 @@ foreach ($line in Get-Content $envFile) {
     if ($eq -lt 1) { continue }
     $name = $trimmed.Substring(0, $eq).Trim()
     $value = $trimmed.Substring($eq + 1).Trim().Trim('"')
-    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC')) {
+    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY')) {
         [Environment]::SetEnvironmentVariable($name, $value, 'Process')
     }
 }
@@ -87,5 +99,10 @@ $fixtures = Join-Path $repoRoot 'fixtures'
 $profiles = if ($Events) { 'postgres,events' } else { 'postgres' }
 Write-Host ("Starting {0} (profile {1}, database {2} on localhost:5432) on http://localhost:{3}" -f `
         $jar.Name, $profiles, $env:POSTGRES_DB, $Port) -ForegroundColor Cyan
-& java -jar $jar.FullName "--server.port=$Port" "--rota.fixtures-dir=$fixtures" "--spring.profiles.active=$profiles"
+$javaArgs = @('-jar', $jar.FullName, "--server.port=$Port", "--rota.fixtures-dir=$fixtures", "--spring.profiles.active=$profiles")
+if ($Events -and $Relay) {
+    $javaArgs += "--rota.outbox.relay=$Relay"
+    Write-Host "Outbox relay: $Relay" -ForegroundColor Cyan
+}
+& java @javaArgs
 exit $LASTEXITCODE
