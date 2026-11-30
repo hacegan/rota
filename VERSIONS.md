@@ -300,3 +300,19 @@ Output (relevant lines):
 | --- | --- | --- |
 | `apache/kafka` (Docker image) | 4.4.0 | https://hub.docker.com/v2/repositories/apache/kafka/tags |
 | `org.springframework.kafka:spring-kafka` | 4.2.0 | https://repo1.maven.org/maven2/org/springframework/kafka/spring-kafka/maven-metadata.xml |
+
+## P11 — Debezium (resolved 2026-11-30)
+
+### Debezium Connect image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/debezium/connect/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Highest stable numeric tag with `.Final` suffix (no Alpha, Beta, CR, Nightly, latest, or bare X.Y):
+**3.0.0.Final**
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `debezium/connect` (Docker image) | 3.0.0.Final | https://hub.docker.com/v2/repositories/debezium/connect/tags |
