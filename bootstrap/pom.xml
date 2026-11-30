@@ -33,6 +33,13 @@
       <artifactId>rota-persistence</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Outbox relay + Kafka producer (P10); its configuration is active only under Spring profile
+         "events" (which needs "postgres" too). -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-messaging</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <!-- Spring MVC + embedded server + JSON. Boot 4 starter name; version from the Boot parent.
          UNVERIFIED (QUESTIONS.md P06 J2): fallback is spring-boot-starter-web. -->
     <dependency>
@@ -49,6 +56,14 @@
     <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers</artifactId>
+      <version>2.0.5</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- EventsProfileApiTest: real Kafka in Docker (P10). Version from VERSIONS.md (Testcontainers).
+         UNVERIFIED (QUESTIONS.md P10 R1): artifact name testcontainers-kafka in the 2.x line. -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-kafka</artifactId>
       <version>2.0.5</version>
       <scope>test</scope>
     </dependency>

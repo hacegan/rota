@@ -1,11 +1,14 @@
 package dev.rota.bootstrap;
 
+import dev.rota.application.DomainEventPort;
 import dev.rota.application.FixturePort;
 import dev.rota.application.GetRoster;
 import dev.rota.application.RepairSickCall;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
+import dev.rota.application.UnitOfWork;
+import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
 import dev.rota.solver.RosterRepairer;
 import dev.rota.solver.RosterSolver;
@@ -15,15 +18,24 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
 
+import java.time.Clock;
 import java.time.Duration;
 
 /**
  * Wires the pure-Java use cases to their adapters. Spring stays in this module: application and
  * domain classes are plain constructors, no annotations.
  *
- * <p>Roster storage: default profile = {@link InMemoryRosterRepository} (P06-P08 behaviour, E2E);
- * profile {@code postgres} = the persistence module's PostgreSQL adapter
- * ({@link PersistenceConfiguration}, active only under that profile).
+ * <p>Profiles:
+ * <ul>
+ *   <li>default: {@link InMemoryRosterRepository}, {@link UnitOfWork#direct()}, events discarded
+ *       (P06-P08 behaviour, E2E).</li>
+ *   <li>{@code postgres}: PostgreSQL adapter + one transaction per use-case write
+ *       ({@link PersistenceConfiguration}); events still discarded.</li>
+ *   <li>{@code postgres,events}: additionally, RosterSolved / RosterRepaired are written to the
+ *       outbox table in the same transaction as the roster, and the relay publishes them to Kafka
+ *       ({@link MessagingConfiguration}, ADR 0002).</li>
+ *   <li>{@code events} without {@code postgres}: refused at startup (the outbox lives in PostgreSQL).</li>
+ * </ul>
  *
  * <p>Properties (application.properties):
  * <ul>
@@ -31,10 +43,12 @@ import java.time.Duration;
  *   <li>{@code rota.solver.spent-limit}, {@code rota.solver.unimproved-spent-limit}: ISO-8601
  *       durations, defaults match {@code new RosterSolver()} (PT30S / PT3S).</li>
  *   <li>{@code rota.datasource.*}: profile {@code postgres} only (application-postgres.properties).</li>
+ *   <li>{@code rota.kafka.*}, {@code rota.events.*}, {@code rota.outbox.*}: profile {@code events}
+ *       only (application-events.properties).</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
-@Import(PersistenceConfiguration.class)
+@Import({PersistenceConfiguration.class, MessagingConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
@@ -60,14 +74,47 @@ public class RotaConfiguration {
         return new InMemoryRosterRepository();
     }
 
+    /** No database, no transaction; replaced by TransactionalUnitOfWork under profile {@code postgres}. */
     @Bean
-    SolveRoster solveRoster(FixturePort fixtures, SchedulingPort scheduling, RosterRepository rosters) {
-        return new SolveRoster(fixtures, scheduling, rosters);
+    @Profile("!postgres")
+    UnitOfWork directUnitOfWork() {
+        return UnitOfWork.direct();
+    }
+
+    /** Events dropped; replaced by the outbox writer under profile {@code events}. */
+    @Bean
+    @Profile("!events")
+    DomainEventPort discardEvents() {
+        return DomainEventPort.discard();
+    }
+
+    /**
+     * Fail fast: "events" alone would silently lose events (no outbox without PostgreSQL). Startup
+     * fails either here or earlier on the missing DataSource; both name the problem.
+     */
+    @Bean
+    @Profile("events & !postgres")
+    Object eventsRequirePostgres() {
+        throw new IllegalStateException(
+                "Spring profile 'events' requires profile 'postgres' (the outbox table lives in PostgreSQL). "
+                        + "Use spring.profiles.active=postgres,events");
     }
 
     @Bean
-    RepairSickCall repairSickCall(FixturePort fixtures, SchedulingPort scheduling, RosterRepository rosters) {
-        return new RepairSickCall(fixtures, scheduling, rosters);
+    Clock rotaClock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    SolveRoster solveRoster(FixturePort fixtures, SchedulingPort scheduling, RosterRepository rosters,
+                            UnitOfWork unitOfWork, DomainEventPort events, Clock rotaClock) {
+        return new SolveRoster(fixtures, scheduling, rosters, unitOfWork, events, rotaClock);
+    }
+
+    @Bean
+    RepairSickCall repairSickCall(FixturePort fixtures, SchedulingPort scheduling, RosterRepository rosters,
+                                  UnitOfWork unitOfWork, DomainEventPort events, Clock rotaClock) {
+        return new RepairSickCall(fixtures, scheduling, rosters, unitOfWork, events, rotaClock);
     }
 
     @Bean

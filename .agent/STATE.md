@@ -4,10 +4,71 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P09 - PostgreSQL persistence
-- **Status:** DONE
-- **Updated:** 2026-11-27
-- **Previous phase:** P08 - DONE (local verify green, 2026-11-27)
+- **Phase:** P10 - Transactional outbox + Kafka
+- **Status:** CODE_WRITTEN_UNVERIFIED
+- **Updated:** 2026-11-30
+- **Previous phase:** P09 - DONE (local verify green, 2026-11-27)
+
+## P10 code (company Claude sandbox, 2026-11-30)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only).
+Nothing was built, tested or run, and no git or docker command was run. Verify has **not** been
+run; there is no verify output to record. Not marked DONE: the local machine verifies and marks DONE.
+
+Scope:
+- `platform/compose/kafka.yml`:
+  - apache/kafka:4.4.0 (VERSIONS.md), single-node KRaft, no ZooKeeper;
+  - `127.0.0.1:9092:9092`, volume `rota-kafkadata`, healthcheck, no `version:` key;
+  - own compose project `rota-kafka`.
+- Flyway V5 `outbox` table + partial index `outbox_unpublished_idx` (unpublished rows by
+  `occurred_at, id`).
+- Domain: sealed `DomainEvent`, records `RosterSolved`, `RosterRepaired` (framework-free).
+- Application:
+  - ports `DomainEventPort` and `UnitOfWork`;
+  - `SolveRoster` / `RepairSickCall` save the roster and emit the event in one unit of work;
+  - the old 3-argument constructors are kept (direct unit of work, events discarded).
+- Persistence:
+  - `TransactionalUnitOfWork`;
+  - `OutboxEventWriter` (JDBC insert in the roster transaction; refuses to run outside one;
+    `@Profile("events")`);
+  - `EventPayloads` (JSON).
+- New module `messaging`:
+  - `KafkaEventSender`, `OutboxRelay` (`FOR UPDATE SKIP LOCKED`; publish, then mark
+    published; `attempts+1` on failure);
+  - `OutboxPollingLoop` (SmartLifecycle), `MessagingConfiguration` (`@Profile("events")`).
+- Bootstrap: wires the ports per profile; `application-events.properties`; `events` without
+  `postgres` fails at startup. Default profile unchanged (P08 E2E).
+- Scripts:
+  - `dev-up.ps1` / `dev-down.ps1 -Stack postgres|kafka|all` (default `postgres`; never `-v`);
+  - `run-api-postgres.ps1 -Events`.
+- Tests:
+  - domain `DomainEventTest`; application `EventEmissionTest`;
+  - persistence `OutboxTransactionTest` (test 1);
+  - messaging `OutboxRelayKafkaTest` (tests 2-4: consume, Kafka down, SKIP LOCKED
+    deterministic + 4 concurrent pollers);
+  - bootstrap `EventsProfileApiTest`, plus extended `PostgresProfileApiTest` and
+    `DefaultProfileWiringTest`.
+- ArchUnit:
+  - domain and application must not depend on Kafka (on top of Spring / Timefold / JPA);
+  - `MessagingArchitectureTest`.
+- ADR 0002 (polling outbox now, Debezium CDC later, same table).
+- `scripts/verify_p10.ps1` registered as `p10`.
+
+ROADMAP P10 changed from "Validation" to this scope (Samet's P10 brief). The reason is recorded
+there and in QUESTIONS.md P10 S1.
+
+Unverified points (testcontainers-kafka artifact, spring-kafka 4.2.0 vs Boot-managed
+kafka-clients, JDBC inside the JPA transaction, compose KRaft env + volume ownership, topic
+auto-create): `.agent/QUESTIONS.md` P10 §R. Decisions: §S. Details, risks and the file list:
+`.agent/HANDOFF.md`.
+
+Verify commands for local Windows (Docker Desktop running):
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p08
+pwsh -NoProfile -File scripts/verify.ps1 p09
+pwsh -NoProfile -File scripts/verify.ps1 p10
+```
 
 ## P09 code (company Claude sandbox, 2026-11-27)
 
@@ -1291,9 +1352,17 @@ P07 verify passed.
 - P06 files: see `.agent/HANDOFF.md` history (P06 commit)
 - P07 files: see `.agent/HANDOFF.md` history (P07 commit)
 - P08 files: see `.agent/HANDOFF.md` history (P08 commit)
-- P09 files: see `.agent/HANDOFF.md`
+- P09 files: see `.agent/HANDOFF.md` history (P09 commit)
+- P10 files: see `.agent/HANDOFF.md`
 
 ## Next action
 
 - **P09 DONE.** All nine verifies exit 0. PostgreSQL persistence (Flyway migrations,
   JPA repository, Testcontainers) implemented and tested. p09 verify: 11 OK, 0 WARN, 0 FAIL.
+- **P10 CODE_WRITTEN_UNVERIFIED (2026-11-30).** Local machine:
+  1. `git pull --rebase origin main`;
+  2. start Docker Desktop;
+  3. run `scripts/verify.ps1 p08`, `p09`, `p10`;
+  4. on mechanical failures, apply only the fixes listed in QUESTIONS.md P10 §R; semantic
+     failures go back to Opus;
+  5. when green, record the output and mark P10 DONE.

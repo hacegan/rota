@@ -37,10 +37,19 @@ class ApplicationArchitectureTest {
         rule.check(APPLICATION);
     }
 
+    /** P10: event emission is a pure port; Kafka lives in the messaging module. */
     @Test
-    void applicationMustNotDependOnSolverPersistenceOrBootstrap() {
+    void applicationMustNotDependOnKafka() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
-                .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.bootstrap..");
+                .resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
+        rule.check(APPLICATION);
+    }
+
+    @Test
+    void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
+                        "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
 }
