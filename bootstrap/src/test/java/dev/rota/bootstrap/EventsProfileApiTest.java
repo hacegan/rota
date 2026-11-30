@@ -116,7 +116,7 @@ class EventsProfileApiTest {
 
         List<ConsumerRecord<String, String>> received = consumeKey(rosterId, Duration.ofSeconds(60));
         assertEquals(1, received.size(), "exactly one RosterSolved for the roster");
-        assertTrue(received.get(0).value().contains("\"eventType\":\"RosterSolved\""), received.get(0).value());
+        assertTrue(received.get(0).value().contains("\"eventType\": \"RosterSolved\""), received.get(0).value());
 
         // The relay marks the row after the broker ack; allow it a moment to commit.
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();

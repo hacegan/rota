@@ -158,8 +158,8 @@ class OutboxRelayKafkaTest {
         ConsumerRecord<String, String> record = received.get(0);
         assertEquals(rosterId, record.key());
         assertEquals("RosterSolved", header(record, KafkaEventSender.HEADER_EVENT_TYPE));
-        assertTrue(record.value().contains("\"eventId\":\"" + eventId + "\""), record.value());
-        assertTrue(record.value().contains("\"rosterId\":\"" + rosterId + "\""), record.value());
+        assertTrue(record.value().contains("\"eventId\": \"" + eventId + "\""), record.value());
+        assertTrue(record.value().contains("\"rosterId\": \"" + rosterId + "\""), record.value());
     }
 
     // --- test 3 ---------------------------------------------------------------------------------
