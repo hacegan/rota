@@ -263,21 +263,24 @@ else { Add-Result -Name 'test' -Status FAIL -Detail 'skipped (build failed or Do
 # --- Reports ---
 $reportGroups = @(
     @{ Name = 'outbox'; Detail = 'test 1: roster + outbox row in one transaction, rollback together'; Checks = @(
-            @('persistence', '*OutboxTransactionTest*.txt'), @('application', '*EventEmissionTest*.txt'),
-            @('domain', '*DomainEventTest*.txt')) },
+            @{ M = 'persistence'; P = '*OutboxTransactionTest*.txt' },
+            @{ M = 'application'; P = '*EventEmissionTest*.txt' },
+            @{ M = 'domain'; P = '*DomainEventTest*.txt' }) },
     @{ Name = 'relay'; Detail = 'tests 2-4: consume, Kafka down, SKIP LOCKED'; Checks = @(
-            @('messaging', '*OutboxRelayKafkaTest*.txt')) },
+            @{ M = 'messaging'; P = '*OutboxRelayKafkaTest*.txt' }) },
     @{ Name = 'wiring'; Detail = 'events profile via API; postgres-only and default emit nothing'; Checks = @(
-            @('bootstrap', '*EventsProfileApiTest*.txt'), @('bootstrap', '*PostgresProfileApiTest*.txt'),
-            @('bootstrap', '*DefaultProfileWiringTest*.txt')) },
+            @{ M = 'bootstrap'; P = '*EventsProfileApiTest*.txt' },
+            @{ M = 'bootstrap'; P = '*PostgresProfileApiTest*.txt' },
+            @{ M = 'bootstrap'; P = '*DefaultProfileWiringTest*.txt' }) },
     @{ Name = 'archunit'; Detail = 'domain/application: no Spring, Timefold, JPA, Kafka; messaging isolated'; Checks = @(
-            @('domain', '*.ArchitectureTest.txt'), @('application', '*ApplicationArchitectureTest*.txt'),
-            @('messaging', '*MessagingArchitectureTest*.txt')) }
+            @{ M = 'domain'; P = '*.ArchitectureTest.txt' },
+            @{ M = 'application'; P = '*ApplicationArchitectureTest*.txt' },
+            @{ M = 'messaging'; P = '*MessagingArchitectureTest*.txt' }) }
 )
 foreach ($group in $reportGroups) {
     $problems = @()
     foreach ($check in $group.Checks) {
-        $problem = Test-SurefireReport -Module $check[0] -Pattern $check[1]
+        $problem = Test-SurefireReport -Module $check.M -Pattern $check.P
         if ($null -ne $problem) { $problems += $problem }
     }
     if ($problems.Count -eq 0) { Add-Result -Name $group.Name -Status OK -Detail $group.Detail }
