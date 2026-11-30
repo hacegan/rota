@@ -26,8 +26,9 @@ import java.util.Map;
  * (QUESTIONS.md P09 P2).
  *
  * <p>Properties: {@code rota.datasource.url}, {@code rota.datasource.username},
- * {@code rota.datasource.password}. Migrations: {@code classpath:db/migration} (V1-V4), run at
- * startup before the EntityManagerFactory is built. Hibernate never changes the schema.
+ * {@code rota.datasource.password}. Migrations: {@code classpath:db/migration} (V1-V5, V5 =
+ * outbox), run at startup before the EntityManagerFactory is built. Hibernate never changes the
+ * schema. The outbox writer is added only with profile {@code events} too (P10).
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("postgres")
@@ -80,5 +81,21 @@ public class PersistenceConfiguration {
     PostgresRosterRepository postgresRosterRepository(RosterJpaRepository rows,
                                                       PlatformTransactionManager rotaTransactionManager) {
         return new PostgresRosterRepository(rows, new TransactionTemplate(rotaTransactionManager), Clock.systemUTC());
+    }
+
+    /** P10: roster write + outbox row in one transaction (application UnitOfWork port). */
+    @Bean
+    TransactionalUnitOfWork transactionalUnitOfWork(PlatformTransactionManager rotaTransactionManager) {
+        return new TransactionalUnitOfWork(new TransactionTemplate(rotaTransactionManager));
+    }
+
+    /**
+     * P10: outbox writer (application DomainEventPort), only with profile {@code events} as well.
+     * Without it the bootstrap module supplies a discarding port, so no outbox rows are written.
+     */
+    @Bean
+    @Profile("events")
+    OutboxEventWriter outboxEventWriter(DataSource rotaDataSource) {
+        return new OutboxEventWriter(rotaDataSource);
     }
 }

@@ -393,3 +393,83 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
 - **Q5 Separate test databases.** Testcontainers uses throwaway containers with test-only
   credentials (`rota-test-only`). The dev database (`dev-up.ps1`, volume `rota-pgdata`) is never
   touched by tests or verify.
+
+## P10 — Transactional outbox + Kafka (2026-11-30)
+
+### R. UNVERIFIED (no sandbox build, no Docker; confirm on the local run)
+
+- **R1 Testcontainers Kafka module.** The tests use `org.testcontainers.kafka.KafkaContainer` with
+  the `apache/kafka:4.4.0` image, from artifact `org.testcontainers:testcontainers-kafka`.
+  - Version: 2.0.5, assumed to be the same release train as `testcontainers`. VERSIONS.md has no
+    separate row for it.
+  - Assumed: `getBootstrapServers()` returns `host:port`, usable as `bootstrap.servers`.
+  - If the artifact name or class differs in 2.0.5, the fix is mechanical: use the name the build
+    reports. Record the version in VERSIONS.md.
+- **R2 spring-kafka 4.2.0 vs the Boot 4.1.2 parent.**
+  - `messaging/pom.xml` pins spring-kafka 4.2.0 (VERSIONS.md).
+  - `kafka-clients` comes from the Boot parent's dependency management. If spring-kafka 4.2.0
+    needs a newer kafka-clients than Boot 4.1.2 manages, compile or startup fails with a
+    `NoSuchMethodError` or `ClassNotFoundException`.
+  - The fix needs a version that is not in VERSIONS.md (a `kafka.version` override), so it needs
+    Samet, not opencode.
+- **R3 spring-kafka API.** Used:
+  - `DefaultKafkaProducerFactory(Map)`, `destroy()`;
+  - `new KafkaTemplate<>(factory)`;
+  - `template.send(ProducerRecord)` returning a `CompletableFuture`, then
+    `.get(timeout, MILLISECONDS)`.
+
+  Producer config: `acks=all`, `enable.idempotence=true`, `max.block.ms`, `request.timeout.ms`,
+  `delivery.timeout.ms = 2 x request timeout`.
+- **R4 JdbcTemplate inside the JPA transaction.** `OutboxEventWriter` and `OutboxRelay` use
+  `JdbcTemplate` on the same DataSource that the `JpaTransactionManager` (`rotaTransactionManager`)
+  manages.
+  - Assumed: `JpaTransactionManager` detects the EntityManagerFactory's DataSource and binds the
+    JDBC connection, so roster rows (JPA) and the outbox row (JDBC) commit together.
+  - `OutboxTransactionTest.failureAfterTheRosterWriteRollsBackBoth` proves it.
+  - If it fails, the fix is an Opus decision (e.g. `setDataSource` on the transaction manager).
+- **R5 Kafka compose file.**
+  - Single-node KRaft env names for the `apache/kafka` image: `KAFKA_PROCESS_ROLES`,
+    `KAFKA_CONTROLLER_QUORUM_VOTERS`, and the other `KAFKA_*` settings.
+  - A fixed 22-character base64 `CLUSTER_ID`, used to format storage on first start.
+  - Healthcheck script path `/opt/kafka/bin/kafka-broker-api-versions.sh`.
+  - Volume `rota-kafkadata` at `/var/lib/kafka/data`. The image runs as a non-root user, and a
+    fresh named volume on a path missing from the image may be root-owned.
+  - If the broker logs a permission error on that path: mechanical fix, set `KAFKA_LOG_DIRS` and
+    the mount to a directory the image already owns (the image default log dir). Never `down -v`.
+- **R6 Spring profile expression.** `@Profile("events & !postgres")` is used for the fail-fast bean
+  (Spring 5.1+ syntax).
+- **R7 Topic creation.** `EventsProfileApiTest` relies on broker topic auto-creation (apache/kafka
+  default `auto.create.topics.enable=true`, and `kafka.yml` sets it). `OutboxRelayKafkaTest`
+  creates its topic with `Admin`.
+- **R8 Kafka-down timing.** `OutboxRelayKafkaTest` points a producer at a closed local port with
+  `max.block.ms=2s`. The send fails within about 3 s and the relay increments `attempts`. If a
+  slower failure shows up, raise only the test timeouts (mechanical).
+
+### S. P10 assumptions and decisions
+
+- **S1 ROADMAP P10 was "Validation".** Replaced by Samet's P10 brief (outbox + Kafka). Validation
+  moves to a later phase; Samet schedules it before P11 CLI, whose `validate` command depends on it.
+- **S2 Profiles.**
+  - `events` requires `postgres` (outbox is a PostgreSQL table). `events` alone fails at startup
+    with a clear message.
+  - `postgres` alone: transactions per write, events discarded, outbox stays empty (asserted).
+  - Default: in-memory store, `UnitOfWork.direct()`, events discarded, no Kafka beans (asserted).
+- **S3 Payload JSON is built by hand** (`EventPayloads`), not with Jackson.
+  - Persistence has no JSON library of its own.
+  - The field set is small and fixed.
+  - Envelope: `eventId`, `eventType`, `aggregateType`, `aggregateId`, `occurredAt`, then the
+    event fields.
+- **S4 Delivery is at-least-once.** `eventId` = outbox row id is sent as a header and in the
+  payload, so consumers can deduplicate.
+- **S5 A batch stops at the first failure.** The failed row keeps its place (`occurred_at` order), so
+  later events of the same roster never overtake it. `attempts` counts failures; there is no
+  dead-letter or max-attempts cutoff in P10.
+- **S6 Separate compose project.** `kafka.yml` uses project name `rota-kafka`, so `dev-up`/`dev-down
+  -Stack postgres|kafka|all` start and stop each stack independently (no orphan warnings, no
+  shared network). Default `-Stack postgres` keeps the P09 behaviour.
+- **S7 messaging is isolated.**
+  - It depends on JDBC + spring-kafka only, with no other Rota module (ArchUnit), so Debezium
+    can replace it later (ADR 0002).
+  - It reads outbox rows as plain columns.
+- **S8 STACK.md** already lists Kafka and Testcontainers-with-Kafka; no stack change. STACK.md's
+  module list still does not name `persistence` or `messaging` (see Q4); not edited.

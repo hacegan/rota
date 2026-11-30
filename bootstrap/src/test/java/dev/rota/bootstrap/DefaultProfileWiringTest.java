@@ -1,7 +1,13 @@
 package dev.rota.bootstrap;
 
+import dev.rota.application.DomainEventPort;
 import dev.rota.application.RosterRepository;
+import dev.rota.application.UnitOfWork;
+import dev.rota.messaging.OutboxPollingLoop;
+import dev.rota.messaging.OutboxRelay;
+import dev.rota.persistence.OutboxEventWriter;
 import org.junit.jupiter.api.Test;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -26,5 +32,16 @@ class DefaultProfileWiringTest {
     @Test
     void noDataSourceInDefaultProfile() {
         assertEquals(0, context.getBeanNamesForType(DataSource.class).length);
+    }
+
+    /** P10: without profile "events" there is no outbox writer, no relay and no Kafka producer. */
+    @Test
+    void noEventBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(OutboxEventWriter.class).length);
+        assertEquals(0, context.getBeanNamesForType(OutboxRelay.class).length);
+        assertEquals(0, context.getBeanNamesForType(OutboxPollingLoop.class).length);
+        assertEquals(0, context.getBeanNamesForType(KafkaTemplate.class).length);
+        assertEquals(1, context.getBeanNamesForType(DomainEventPort.class).length);
+        assertEquals(1, context.getBeanNamesForType(UnitOfWork.class).length);
     }
 }

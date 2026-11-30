@@ -33,4 +33,13 @@ class ArchitectureTest {
                 .resideInAnyPackage("jakarta.persistence..", "org.hibernate..", "org.flywaydb..");
         rule.check(domainClasses);
     }
+
+    /** P10: domain events are plain records; messaging stays in the messaging module. */
+    @Test
+    void domainMustNotDependOnKafka() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
+        rule.check(domainClasses);
+    }
 }

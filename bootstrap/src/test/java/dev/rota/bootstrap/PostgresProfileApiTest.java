@@ -115,6 +115,19 @@ class PostgresProfileApiTest {
         assertEquals(created.getResponse().getContentAsString(), fetched.getResponse().getContentAsString());
     }
 
+    /** P10: profile "postgres" without "events" writes no outbox rows (events are discarded). */
+    @Test
+    void outboxStaysEmptyWithoutEventsProfile() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/rosters/solve").param("fixture", "mini"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String location = created.getResponse().getHeader("Location");
+        assertNotNull(location);
+        String id = location.substring(location.lastIndexOf('/') + 1);
+
+        assertEquals(0, countRows("select count(*) from outbox where aggregate_id = ?", id));
+    }
+
     private long countRows(String sql, String rosterId) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {

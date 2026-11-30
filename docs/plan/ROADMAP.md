@@ -25,7 +25,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P07 | Calendar demo UI | Next.js week grid over the P06 API: solve, sick repair diff, score, unassigned | `pwsh -NoProfile -File scripts/verify.ps1 p07` exits 0 |
 | P08 | Browser E2E demo smoke | Playwright drives the demo UI against the real API; screenshot | `pwsh -NoProfile -File scripts/verify.ps1 p08` exits 0 |
 | P09 | PostgreSQL persistence | Rosters in PostgreSQL (JPA, Flyway) under profile `postgres`; local compose; Testcontainers tests | `pwsh -NoProfile -File scripts/verify.ps1 p09` exits 0 |
-| P10 | Validation | Invariant checks and reports | Validator catches seeded errors |
+| P10 | Transactional outbox + Kafka | RosterSolved / RosterRepaired via a PostgreSQL outbox, polled to Kafka, under profile `events` | `pwsh -NoProfile -File scripts/verify.ps1 p10` exits 0 |
 | P11 | CLI | `validate`, `solve`, `export` commands | End-to-end run on fixture |
 | P12 | Export | CSV / PDF / ICS roster output | Exports re-parse and validate |
 | P13 | Persistence | Repository + SQLite storage | Round-trip tests pass |
@@ -367,22 +367,53 @@ Expected: exit code 0 with Docker running. The first run pulls the postgres imag
 
 ---
 
-## P10 — Validation
+## P10 — Transactional outbox + Kafka
 
-**Goal:** Independent checker for any schedule.
+**Goal:** Announce roster changes on Kafka without a dual write: events are stored in the same
+PostgreSQL transaction as the roster and published by a relay (ADR 0002).
+
+**Scope changed 2026-11-30 (Samet's P10 brief).** The original P10 was "Validation: independent
+checker for any schedule, human-readable violation report". Samet's P10 brief replaces it with the
+transactional outbox + Kafka work below. Validation is not dropped. It moves unscheduled to a
+later phase, and Samet places it before P11 CLI (whose `validate` command depends on it).
 
 **Deliverables**
 
-- Validator covering all hard constraints plus data integrity (unknown ids, duplicates).
-- Human-readable violation report.
+- `platform/compose/kafka.yml`:
+  - apache/kafka tag from VERSIONS.md, single-node KRaft, no ZooKeeper;
+  - `127.0.0.1:9092`, named volume `rota-kafkadata`, healthcheck, no `version:` key.
+- Flyway V5: `outbox` table (id, aggregate_type, aggregate_id, event_type, payload jsonb,
+  occurred_at, published_at null, attempts) + a partial index for unpublished polling.
+- Domain events as pure records: `RosterSolved`, `RosterRepaired`. Domain stays framework-free.
+- Application ports `DomainEventPort` + `UnitOfWork`. The persistence adapter writes the outbox
+  row in the same transaction as the roster write (no dual write).
+- New module `messaging`:
+  - Kafka producer adapter;
+  - outbox poller: `select ... where published_at is null order by occurred_at limit n for update skip locked`;
+  - publish, then mark published; on failure, increment attempts.
+- Everything event-related only under Spring profile `events` (with `postgres`). The default
+  profile is unchanged, so the P08 E2E stays green.
+- `scripts/dev-up.ps1` / `dev-down.ps1` gain `-Stack postgres|kafka|all`; never `down -v`.
+  `scripts/run-api-postgres.ps1 -Events`.
+- Testcontainers tests (real PostgreSQL + Kafka):
+  1. solve -> outbox row exists, in the same transaction;
+  2. poller publishes -> consumer receives the event;
+  3. Kafka down -> roster saved, outbox row stays unpublished, no data loss;
+  4. concurrent pollers never publish the same row twice (SKIP LOCKED).
+- ArchUnit: domain and application must not depend on Spring, Timefold, JPA or Kafka.
+- ADR 0002: polling outbox now, Debezium CDC later, same outbox table.
+- `scripts/verify_p10.ps1`: compose config + build + tests + ArchUnit.
+
+**Not in scope:** Debezium / Kafka Connect, consumers inside Rota, schema registry, outbox
+retention, Docker for the API.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p10
+pwsh -NoProfile -File scripts/verify.ps1 p10
 ```
 
-Expected: catches every seeded error class; passes a known-good schedule.
+Expected: exit code 0 with Docker running. The first run pulls the postgres and apache/kafka images.
 
 ---
 
