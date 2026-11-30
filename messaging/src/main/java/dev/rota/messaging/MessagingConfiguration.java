@@ -23,11 +23,13 @@ import java.util.Map;
  * <p>Properties (defaults in brackets):
  * <ul>
  *   <li>{@code rota.kafka.bootstrap-servers} [localhost:9092]</li>
- *   <li>{@code rota.events.topic} [rota.roster-events]</li>
+ *   <li>{@code rota.events.topic} [rota.Roster.events]: the same topic the Debezium EventRouter
+ *       routes Roster events to (P11), so switching the relay does not move consumers</li>
  *   <li>{@code rota.kafka.send-timeout} [PT10S]: wait for the broker ack per record</li>
  *   <li>{@code rota.kafka.max-block} [PT5S]: producer max.block.ms (metadata wait when Kafka is down)</li>
  *   <li>{@code rota.outbox.batch-size} [50], {@code rota.outbox.poll-interval} [PT1S],
  *       {@code rota.outbox.polling-enabled} [true]</li>
+ *   <li>{@code rota.outbox.relay} [polling]: {@code polling} | {@code cdc} ({@link OutboxRelayMode})</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -67,7 +69,7 @@ public class MessagingConfiguration {
 
     @Bean
     KafkaEventSender kafkaEventSender(KafkaTemplate<String, String> rotaKafkaTemplate,
-                                      @Value("${rota.events.topic:rota.roster-events}") String topic,
+                                      @Value("${rota.events.topic:rota.Roster.events}") String topic,
                                       @Value("${rota.kafka.send-timeout:PT10S}") String sendTimeout) {
         return new KafkaEventSender(rotaKafkaTemplate, topic, Duration.parse(sendTimeout));
     }
@@ -79,10 +81,16 @@ public class MessagingConfiguration {
         return new OutboxRelay(dataSource, transactionManager, kafkaEventSender, batchSize);
     }
 
+    /**
+     * The poller runs only with {@code rota.outbox.relay=polling} (default). With {@code cdc} Debezium
+     * publishes the rows (ADR 0003) and the loop is built disabled, so no row goes out twice.
+     */
     @Bean
     OutboxPollingLoop outboxPollingLoop(OutboxRelay outboxRelay,
                                         @Value("${rota.outbox.poll-interval:PT1S}") String pollInterval,
-                                        @Value("${rota.outbox.polling-enabled:true}") boolean enabled) {
-        return new OutboxPollingLoop(outboxRelay, Duration.parse(pollInterval), enabled);
+                                        @Value("${rota.outbox.polling-enabled:true}") boolean enabled,
+                                        @Value("${rota.outbox.relay:polling}") String relay) {
+        boolean polling = OutboxRelayMode.parse(relay) == OutboxRelayMode.POLLING;
+        return new OutboxPollingLoop(outboxRelay, Duration.parse(pollInterval), enabled && polling);
     }
 }

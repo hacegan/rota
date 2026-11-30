@@ -4,10 +4,69 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P10 - Transactional outbox + Kafka
-- **Status:** DONE
+- **Phase:** P11 - Debezium CDC outbox routing
+- **Status:** CODE_WRITTEN_UNVERIFIED
 - **Updated:** 2026-11-30
-- **Previous phase:** P09 - DONE (local verify green, 2026-11-27)
+- **Previous phase:** P10 - DONE (local verify green, 2026-11-30)
+
+## P11 code (company Claude sandbox, 2026-11-30)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only).
+Nothing was built, tested or run, and no git or docker command was run. Verify has **not** been
+run; there is no verify output to record. Not marked DONE: the local machine verifies and marks DONE.
+
+Scope:
+- `platform/compose/connect.yml`:
+  - debezium/connect:3.0.0.Final (VERSIONS.md), `127.0.0.1:8083:8083`;
+  - depends on kafka + postgres `service_healthy`, healthcheck, no `version:` key.
+- `postgres.yml`: `wal_level=logical`, `max_wal_senders=10`, `max_replication_slots=10` (volume
+  and port unchanged).
+- `kafka.yml`: internal listener `DOCKER://kafka:29092` for Connect.
+- All three compose files form project `rota`; P10's separate `rota-kafka` project is migrated by
+  `dev-up.ps1` once (no `-v`).
+- `platform/connect/outbox-connector.json`:
+  - Debezium Postgres source: pgoutput, slot `rota_outbox`, publication
+    `rota_outbox_publication` (autocreate `filtered`), `table.include.list=public.outbox`,
+    `snapshot.mode=no_data`;
+  - EventRouter: topic `rota.${routedByValue}.events` by `aggregate_type`, key `aggregate_id`,
+    payload column, headers `eventId` / `eventType` / `aggregateType`;
+  - password only as a `__POSTGRES_PASSWORD__` placeholder.
+- `scripts/register-outbox-connector.ps1`: fills placeholders from `.env`, PUTs
+  `/connectors/rota-outbox/config` and waits for RUNNING. Exit 1 on rejection or failure, 2 on
+  missing prerequisites.
+- `rota.outbox.relay = polling | cdc` (`OutboxRelayMode`):
+  - `cdc` builds the poller disabled; default `polling` (P10 behaviour);
+  - the default profile still emits nothing;
+  - the poller's default topic is now `rota.Roster.events` (same topic as CDC);
+  - `run-api-postgres.ps1 -Events -Relay cdc`.
+- `dev-up.ps1 -Stack postgres|kafka|all|connect`, `dev-down.ps1 -Stack postgres|kafka|connect|all`
+  (`down` / `rm -s -f`, never `-v`).
+- Tests:
+  - bootstrap `CdcOutboxApiTest` (Testcontainers: postgres with logical WAL + apache/kafka +
+    debezium/connect): 1. the connector registers and the slot is active; 2. solve lands on
+    `rota.Roster.events` with the poller disabled and `published_at` untouched; 3. one record
+    per outbox row, no duplicates; 4. a rolled-back transaction gives no event (committed marker
+    after it).
+  - messaging `OutboxRelayModeTest`.
+  - ArchUnit rules unchanged.
+- ADR 0003 (CDC replaces polling, why, fallback).
+- `scripts/verify_p11.ps1` registered as `p11`.
+
+ROADMAP P11 changed from "CLI" to this scope (Samet's P11 brief). The reason is recorded there
+and in QUESTIONS.md P11 U1.
+
+Unverified points (Testcontainers Kafka network listener, debezium/connect env and healthcheck,
+Debezium 3.0 option names, header encoding, jsonb payload text, WAL retention, Connect 3.x vs
+Kafka 4.4, compose project migration): `.agent/QUESTIONS.md` P11 §T. Decisions: §U. Details,
+risks and the file list: `.agent/HANDOFF.md`.
+
+Verify commands for local Windows (Docker Desktop running):
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p09
+pwsh -NoProfile -File scripts/verify.ps1 p10
+pwsh -NoProfile -File scripts/verify.ps1 p11
+```
 
 ## P10 code (company Claude sandbox, 2026-11-30)
 
@@ -1354,10 +1413,18 @@ P07 verify passed.
 - P07 files: see `.agent/HANDOFF.md` history (P07 commit)
 - P08 files: see `.agent/HANDOFF.md` history (P08 commit)
 - P09 files: see `.agent/HANDOFF.md` history (P09 commit)
-- P10 files: see `.agent/HANDOFF.md`
+- P10 files: see `.agent/HANDOFF.md` history (P10 commit)
+- P11 files: see `.agent/HANDOFF.md`
 
 ## Next action
 
 - **P10 DONE.** All ten verifies exit 0. Transactional outbox + Kafka (Flyway V5 migration,
   OutboxEventWriter, OutboxRelay with FOR UPDATE SKIP LOCKED, KafkaEventSender, polling
   loop, domain events, application ports) implemented and tested. p10 verify: 13 OK, 0 WARN, 0 FAIL.
+- **P11 CODE_WRITTEN_UNVERIFIED (2026-11-30).** Local machine:
+  1. `git pull --rebase origin main`;
+  2. start Docker Desktop;
+  3. run `scripts/verify.ps1` p09, p10, p11;
+  4. on mechanical failures, apply only the fixes listed in QUESTIONS.md P11 §T; semantic
+     failures go back to Opus;
+  5. when green, record the output and mark P11 DONE.

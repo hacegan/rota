@@ -1,18 +1,29 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Stop the local PostgreSQL and/or Kafka started by scripts/dev-up.ps1. Keeps the data.
+  Stop the local PostgreSQL, Kafka and/or Kafka Connect started by scripts/dev-up.ps1. Keeps the data.
 
 .DESCRIPTION
-  Runs docker compose down WITHOUT -v: the named volumes rota-pgdata and rota-kafkadata are never
-  deleted, so the database, topics and offsets survive. Deleting a volume is a destructive action
-  and needs Samet's explicit ONAY (AGENTS.md); this script never does it.
+  Never removes volumes: no -v / --volumes is ever passed, so rota-pgdata and rota-kafkadata
+  (database, topics, offsets, Connect's config/offset/status topics and therefore the registered
+  connector) survive. Deleting a volume is a destructive action and needs Samet's explicit ONAY
+  (AGENTS.md); this script never does it.
 
-  The postgres compose file needs its variables only to parse; .env is used when present,
-  otherwise .env.example (values are not used by "down"). kafka.yml needs no variables.
+  All three compose files (project "rota") are always passed, so the model is complete:
+    -Stack all      docker compose down                     (all containers + network; volumes kept)
+    -Stack connect  stop + remove connect only
+    -Stack kafka    stop + remove connect and kafka          (connect cannot run without Kafka)
+    -Stack postgres stop + remove connect and postgres       (connect cannot run without PostgreSQL)
+  "rm -s -f <service>" removes containers only; it never touches named volumes.
+
+  The compose files need their variables only to parse; .env is used when present, otherwise
+  .env.example (values are not used by stop/rm/down).
+
+  The Debezium replication slot rota_outbox stays in PostgreSQL while Connect is stopped, so the
+  WAL is retained until Connect resumes (QUESTIONS.md P11 T6).
 
 .PARAMETER Stack
-  postgres | kafka | all. Default postgres (P09 behaviour).
+  postgres | kafka | connect | all. Default postgres (P09 behaviour).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-down.ps1
@@ -20,7 +31,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all')]
+    [ValidateSet('postgres', 'kafka', 'connect', 'all')]
     [string]$Stack = 'postgres'
 )
 
@@ -29,6 +40,11 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env.ps1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$composeDir = Join-Path $repoRoot 'platform\compose'
+$composeArgs = @(
+    '-f', (Join-Path $composeDir 'postgres.yml'),
+    '-f', (Join-Path $composeDir 'kafka.yml'),
+    '-f', (Join-Path $composeDir 'connect.yml'))
 $envFile = Join-Path $repoRoot '.env'
 if (-not (Test-Path $envFile -PathType Leaf)) { $envFile = Join-Path $repoRoot '.env.example' }
 
@@ -37,21 +53,26 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     exit 2
 }
 
-# Volumes are kept: no volume-removal flag is ever passed to "down".
-if ($Stack -in @('kafka', 'all')) {
-    & docker compose -f (Join-Path $repoRoot 'platform\compose\kafka.yml') down | Out-Host
+# Volumes are kept: no volume-removal flag is ever passed to "down" or "rm".
+if ($Stack -eq 'all') {
+    & docker compose --env-file $envFile @composeArgs down | Out-Host
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "docker compose down failed for Kafka (exit $LASTEXITCODE)." -ForegroundColor Red
+        Write-Host "docker compose down failed (exit $LASTEXITCODE)." -ForegroundColor Red
         exit $LASTEXITCODE
     }
-    Write-Host 'Kafka stopped; volume rota-kafkadata kept.' -ForegroundColor Green
+    Write-Host 'PostgreSQL, Kafka and Connect stopped; volumes rota-pgdata and rota-kafkadata kept.' -ForegroundColor Green
+    exit 0
 }
-if ($Stack -in @('postgres', 'all')) {
-    & docker compose --env-file $envFile -f (Join-Path $repoRoot 'platform\compose\postgres.yml') down | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "docker compose down failed for PostgreSQL (exit $LASTEXITCODE)." -ForegroundColor Red
-        exit $LASTEXITCODE
-    }
-    Write-Host 'PostgreSQL stopped; volume rota-pgdata kept.' -ForegroundColor Green
+
+$services = @{
+    connect  = @('connect')
+    kafka    = @('connect', 'kafka')
+    postgres = @('connect', 'postgres')
+}[$Stack]
+& docker compose --env-file $envFile @composeArgs rm -s -f @services | Out-Host
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "docker compose rm failed for $($services -join ', ') (exit $LASTEXITCODE)." -ForegroundColor Red
+    exit $LASTEXITCODE
 }
+Write-Host "Stopped $($services -join ', '); volumes kept." -ForegroundColor Green
 exit 0

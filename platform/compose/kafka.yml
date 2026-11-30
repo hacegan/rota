@@ -1,10 +1,12 @@
 # Local Kafka for Rota (P10): single node, KRaft (broker + controller in one process), no ZooKeeper.
 # Compose v2 file: no "version:" key.
-# Start/stop only through scripts/dev-up.ps1 -Stack kafka|all and scripts/dev-down.ps1 -Stack kafka|all.
+# Start/stop only through scripts/dev-up.ps1 -Stack kafka|all|connect and scripts/dev-down.ps1.
 # dev-down.ps1 never removes the named volume: topics and offsets survive restarts.
-# Own compose project ("rota-kafka") so it starts and stops independently of postgres.yml.
-# No secrets: the local broker uses PLAINTEXT on loopback only.
-name: rota-kafka
+# P11: same compose project as postgres.yml and connect.yml ("rota"), so connect.yml can depend on
+# this service's health (depends_on only works inside one project). P10 used project "rota-kafka";
+# dev-up.ps1 stops a container left from that project once (no -v; the volume is kept).
+# No secrets: the local broker uses PLAINTEXT on loopback and on the compose network only.
+name: rota
 
 services:
   kafka:
@@ -15,11 +17,12 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      # Clients run on the host (the API, scripts), so the broker advertises the host address.
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # PLAINTEXT: host clients (API, scripts) on 127.0.0.1:9092.
+      # DOCKER: containers on the compose network (Kafka Connect, P11) on kafka:29092; not published.
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,DOCKER://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,DOCKER://kafka:29092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,DOCKER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       # Single node: every internal topic has replication factor 1.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
