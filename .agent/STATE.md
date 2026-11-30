@@ -5,7 +5,7 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P10 - Transactional outbox + Kafka
-- **Status:** CODE_WRITTEN_UNVERIFIED
+- **Status:** DONE
 - **Updated:** 2026-11-30
 - **Previous phase:** P09 - DONE (local verify green, 2026-11-27)
 
@@ -1303,6 +1303,7 @@ P07 verify passed.
 | P07 | `pwsh -NoProfile -File scripts/verify.ps1 p07` | DONE - exit code 0, 6 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P09 | `pwsh -NoProfile -File scripts/verify.ps1 p09` | DONE - exit code 0, 11 OK / 0 WARN / 0 FAIL | 2026-11-27 |
+| P10 | `pwsh -NoProfile -File scripts/verify.ps1 p10` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-11-30 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
 
 ## Files changed
@@ -1357,12 +1358,6 @@ P07 verify passed.
 
 ## Next action
 
-- **P09 DONE.** All nine verifies exit 0. PostgreSQL persistence (Flyway migrations,
-  JPA repository, Testcontainers) implemented and tested. p09 verify: 11 OK, 0 WARN, 0 FAIL.
-- **P10 CODE_WRITTEN_UNVERIFIED (2026-11-30).** Local machine:
-  1. `git pull --rebase origin main`;
-  2. start Docker Desktop;
-  3. run `scripts/verify.ps1 p08`, `p09`, `p10`;
-  4. on mechanical failures, apply only the fixes listed in QUESTIONS.md P10 §R; semantic
-     failures go back to Opus;
-  5. when green, record the output and mark P10 DONE.
+- **P10 DONE.** All ten verifies exit 0. Transactional outbox + Kafka (Flyway V5 migration,
+  OutboxEventWriter, OutboxRelay with FOR UPDATE SKIP LOCKED, KafkaEventSender, polling
+  loop, domain events, application ports) implemented and tested. p10 verify: 13 OK, 0 WARN, 0 FAIL.
