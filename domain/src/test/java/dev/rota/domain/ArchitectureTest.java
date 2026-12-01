@@ -42,4 +42,13 @@ class ArchitectureTest {
                 .resideInAnyPackage("org.apache.kafka..", "org.springframework.kafka..");
         rule.check(domainClasses);
     }
+
+    /** P12: the Redis cache lives in the projection module. */
+    @Test
+    void domainMustNotDependOnRedis() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.data.redis..", "io.lettuce..", "redis.clients..");
+        rule.check(domainClasses);
+    }
 }

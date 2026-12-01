@@ -27,7 +27,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P09 | PostgreSQL persistence | Rosters in PostgreSQL (JPA, Flyway) under profile `postgres`; local compose; Testcontainers tests | `pwsh -NoProfile -File scripts/verify.ps1 p09` exits 0 |
 | P10 | Transactional outbox + Kafka | RosterSolved / RosterRepaired via a PostgreSQL outbox, polled to Kafka, under profile `events` | `pwsh -NoProfile -File scripts/verify.ps1 p10` exits 0 |
 | P11 | Debezium CDC outbox routing | Debezium reads the outbox from the WAL and routes events to Kafka; `rota.outbox.relay=polling\|cdc` | `pwsh -NoProfile -File scripts/verify.ps1 p11` exits 0 |
-| P12 | Export | CSV / PDF / ICS roster output | Exports re-parse and validate |
+| P12 | CQRS read model + Redis cache + idempotent consumer | read_roster from routed events, processed_event dedup, Redis cache-aside, `GET /api/read/rosters/{id}` | `pwsh -NoProfile -File scripts/verify.ps1 p12` exits 0 |
 | P13 | Persistence | Repository + SQLite storage | Round-trip tests pass |
 | P14 | API | REST endpoints for schedules | Integration tests pass |
 | P15 | UI | Schedule board | Smoke test + manual walkthrough |
@@ -469,22 +469,48 @@ Expected: exit code 0 with Docker running. The first run pulls the debezium/conn
 
 ---
 
-## P12 — Export
+## P12 — CQRS read model + Redis cache + idempotent consumer
 
-**Goal:** Get rosters out.
+**Goal:** A query side built from the roster events, which deduplicates redelivered events and is
+cached in Redis, without touching the write side.
+
+**Scope changed 2026-12-01 (Samet's P12 brief).** The original P12 was "Export: CSV / iCal / PDF
+roster output". Samet's P12 brief replaces it with the CQRS read side below. Export is not
+dropped. It moves unscheduled to a later phase that Samet places.
 
 **Deliverables**
 
-- CSV roster, iCal feed, print-friendly/PDF report.
-- Export preserves ids and times exactly.
+- Flyway V6: `read_roster` (one row per roster, from its latest event) + `processed_event`
+  (`event_id` primary key = unique).
+- New module `projection`:
+  - Kafka consumer on the routed topics (`rota[.].+[.]events`);
+  - per event, one transaction: insert into `processed_event` (on conflict do nothing) and upsert
+    `read_roster`. A duplicate event is a no-op.
+- Redis cache adapter: cache-aside for the read-model JSON, TTL, evicted on RosterRepaired.
+- `GET /api/read/rosters/{id}` returns the read model; contract in `rota.yaml` (`getReadRoster`,
+  `ReadRoster`).
+- Everything only under Spring profile `projection` (with `postgres`). The default profile is
+  unchanged, so the P08 E2E stays green.
+- `platform/compose/redis.yml`: redis tag from VERSIONS.md, `127.0.0.1:6379`, named volume,
+  healthcheck, no `version:` key. `dev-up.ps1` / `dev-down.ps1 -Stack redis`; never `down -v`.
+- Testcontainers tests (PostgreSQL + Kafka + Redis):
+  1. event -> read model updated;
+  2. duplicate event -> no double processing;
+  3. cache hit after the first read;
+  4. a repair event evicts the cache.
+- ArchUnit: domain and application must not depend on Spring, Timefold, JPA, Kafka or Redis.
+- `scripts/verify_p12.ps1`: compose config + build + tests + ArchUnit.
+
+**Not in scope:** read-model rebuild/replay tooling, cache stampede protection, Redis auth/TLS,
+read endpoints for lists or search.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p12
+pwsh -NoProfile -File scripts/verify.ps1 p12
 ```
 
-Expected: exports re-parse (CSV/ICS) and match the source schedule.
+Expected: exit code 0 with Docker running. The first run pulls the redis image.
 
 ---
 

@@ -1,15 +1,17 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Start the local PostgreSQL, Kafka and/or Kafka Connect and wait until they are healthy.
+  Start the local PostgreSQL, Kafka, Kafka Connect and/or Redis and wait until they are healthy.
 
 .DESCRIPTION
-  platform/compose/postgres.yml, kafka.yml and connect.yml form one compose project ("rota").
-  This script always passes all three files and starts only the services of -Stack:
+  platform/compose/postgres.yml, kafka.yml, connect.yml and redis.yml form one compose project
+  ("rota"). This script always passes all four files and starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
     all       (P10)           postgres + kafka
     connect   (P11)           postgres + kafka + connect (Debezium, 127.0.0.1:8083)
+    redis     (P12)           redis               127.0.0.1:6379, volume rota-redisdata
+  For the P12 read side (profile projection) run -Stack all, then -Stack redis.
   Stacks with postgres need the repo-root .env (copy .env.example to .env first; never commit
   .env). -Stack kafka uses .env when present, else .env.example (its values are then unused).
 
@@ -22,7 +24,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect. Default postgres.
+  postgres | kafka | all | connect | redis. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -33,7 +35,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -47,18 +49,21 @@ $composeDir = Join-Path $repoRoot 'platform\compose'
 $composeArgs = @(
     '-f', (Join-Path $composeDir 'postgres.yml'),
     '-f', (Join-Path $composeDir 'kafka.yml'),
-    '-f', (Join-Path $composeDir 'connect.yml'))
+    '-f', (Join-Path $composeDir 'connect.yml'),
+    '-f', (Join-Path $composeDir 'redis.yml'))
 
 $services = @{
     postgres = @('postgres')
     kafka    = @('kafka')
     all      = @('postgres', 'kafka')
     connect  = @('postgres', 'kafka', 'connect')
+    redis    = @('redis')
 }[$Stack]
 $targets = @{
     postgres = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
     kafka    = @{ Container = 'rota-kafka'; Address = '127.0.0.1:9092' }
     connect  = @{ Container = 'rota-connect'; Address = 'http://127.0.0.1:8083' }
+    redis    = @{ Container = 'rota-redis'; Address = '127.0.0.1:6379' }
 }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {

@@ -4,10 +4,63 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P11 - Debezium CDC outbox routing
-- **Status:** DONE
-- **Updated:** 2026-11-30
-- **Previous phase:** P10 - DONE (local verify green, 2026-11-30)
+- **Phase:** P12 - CQRS read model + Redis cache + idempotent consumer
+- **Status:** CODE_WRITTEN_UNVERIFIED
+- **Updated:** 2026-12-01
+- **Previous phase:** P11 - DONE (local verify green, 2026-11-30)
+
+## P12 code (company Claude sandbox, 2026-12-01)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only).
+Nothing was built, tested or run, and no git or docker command was run. Verify has **not** been
+run; there is no verify output to record. Not marked DONE: the local machine verifies and marks DONE.
+
+Scope:
+- Flyway V6: `read_roster` + `processed_event` (`event_id uuid primary key`).
+- New module `projection` (`dev.rota.projection`, profile `projection`):
+  - `ProjectionListener`: spring-kafka listener container on pattern `rota[.].+[.]events`,
+    commit per record;
+  - `ReadRosterStore`: in one transaction, processed_event `on conflict do nothing returning`,
+    then the read_roster upsert (newest `occurred_at` wins); JSON parsed and built by PostgreSQL;
+  - `ReadRosterCache`: Redis cache-aside, key `rota:read-roster:<id>`, TTL PT10M; Redis errors
+    degrade to PostgreSQL;
+  - `ReadRosters`: find (cache-aside), onEvent (evicts on RosterRepaired after commit);
+  - `ProjectionConfiguration`.
+- Bootstrap:
+  - `ReadRosterController` GET `/api/read/rosters/{id}` (profile `projection`; 404 `roster_not_found`);
+  - `RotaConfiguration` imports `ProjectionConfiguration`; `projection` without `postgres` fails fast;
+  - `application-projection.properties`.
+- `rota.yaml`: `getReadRoster` path + `ReadRoster` schema.
+- `platform/compose/redis.yml`: redis:8.12.0 (VERSIONS.md), `127.0.0.1:6379`, volume
+  `rota-redisdata`, healthcheck, project `rota`, no `version:` key.
+- Scripts:
+  - `dev-up.ps1` / `dev-down.ps1 -Stack redis` (four compose files, never `-v`);
+  - `run-api-postgres.ps1 -Projection`;
+  - `.env.example` gains `REDIS_HOST` / `REDIS_PORT`.
+- Tests:
+  - bootstrap `ProjectionApiTest` (Testcontainers postgres + apache/kafka + redis): 1. event ->
+    read model; 2. duplicate -> processed once; 3. cache hit after the first read (TTL set, row
+    changed underneath still served from the cache); 4. RosterRepaired evicts, and the next read
+    shows the repair.
+  - `DefaultProfileWiringTest` +1 (no projection beans).
+  - ArchUnit: Redis rules added to domain and application; new `ProjectionArchitectureTest`.
+- `scripts/verify_p12.ps1` registered as `p12`.
+
+ROADMAP P12 changed from "Export" to this scope (Samet's P12 brief). The reason is recorded there
+and in QUESTIONS.md P12 W1.
+
+Unverified points (Boot-managed spring-data-redis / lettuce versions, Spring Data Redis and
+listener-container API, no Boot auto-config, jsonb SQL, placeholder escaping, Redis readiness
+log): `.agent/QUESTIONS.md` P12 §V. Decisions: §W. Details, risks and the file list:
+`.agent/HANDOFF.md`.
+
+Verify commands for local Windows (Docker Desktop running):
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p08
+pwsh -NoProfile -File scripts/verify.ps1 p11
+pwsh -NoProfile -File scripts/verify.ps1 p12
+```
 
 ## P11 code (company Claude sandbox, 2026-11-30)
 
@@ -1415,10 +1468,18 @@ P07 verify passed.
 - P08 files: see `.agent/HANDOFF.md` history (P08 commit)
 - P09 files: see `.agent/HANDOFF.md` history (P09 commit)
 - P10 files: see `.agent/HANDOFF.md` history (P10 commit)
-- P11 files: see `.agent/HANDOFF.md`
+- P11 files: see `.agent/HANDOFF.md` history (P11 commit)
+- P12 files: see `.agent/HANDOFF.md`
 
 ## Next action
 
 - **P11 DONE.** All eleven verifies exit 0. Debezium CDC outbox routing (connect compose,
   outbox connector, OutboxRelayMode, CdcOutboxApiTest) implemented and tested.
   p11 verify: 12 OK, 0 WARN, 0 FAIL.
+- **P12 CODE_WRITTEN_UNVERIFIED (2026-12-01).** Local machine:
+  1. `git pull --rebase origin main`;
+  2. start Docker Desktop;
+  3. run `scripts/verify.ps1` p08, p11, p12;
+  4. on mechanical failures, apply only the fixes listed in QUESTIONS.md P12 §V; semantic
+     failures go back to Opus;
+  5. when green, record the output and mark P12 DONE.

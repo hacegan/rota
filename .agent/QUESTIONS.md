@@ -559,3 +559,91 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
   before an offset commit), so consumers keep deduplicating on `eventId`.
 - **U8 No Debezium dependency in any Maven module.** Debezium runs only inside Kafka Connect; the
   tests talk to it over REST. ArchUnit rules are unchanged.
+
+## P12 — CQRS read model + Redis cache + idempotent consumer (2026-12-01)
+
+### V. UNVERIFIED (no sandbox build, no Docker; confirm on the local run)
+
+- **V1 Redis client versions.** VERSIONS.md lists only the `redis` image (8.12.0). The projection pom
+  declares `org.springframework.data:spring-data-redis` and `io.lettuce:lettuce-core` without
+  versions, taking them from the Boot 4.1.2 parent's dependency management (as P10 did for
+  `spring-jdbc` and `kafka-clients`).
+  - If the build reports a missing version, Samet adds the versions to VERSIONS.md and they go in
+    the pom (mechanical once the numbers exist).
+- **V2 Spring Data Redis API.** Used:
+  - `new LettuceConnectionFactory(new RedisStandaloneConfiguration(host, port))` as a bean
+    (InitializingBean + SmartLifecycle, started by the context);
+  - `new StringRedisTemplate(factory)`;
+  - `opsForValue().get/set(key, value, Duration)`, `delete(key)`, `hasKey`, and
+    `getExpire(key, TimeUnit)` in the test.
+- **V3 No Boot Redis/Kafka auto-configuration.** The projection module uses plain
+  spring-data-redis + spring-kafka, not the Boot starters, so Boot creates no
+  `RedisConnectionFactory` in the default profile. `DefaultProfileWiringTest` asserts this. If Boot
+  4.1.2 does auto-configure Redis from spring-data-redis on the classpath, that test fails: exclude
+  the auto-configuration in `RotaApplication` (Opus decision).
+- **V4 spring-kafka listener container.** Used:
+  - `new ContainerProperties(Pattern)`, `setAckMode(AckMode.RECORD)`,
+    `setMessageListener(MessageListener)`;
+  - `new KafkaMessageListenerContainer<>(DefaultKafkaConsumerFactory, ContainerProperties)` as a
+    bean, started by the context (SmartLifecycle);
+  - the default error handler (DefaultErrorHandler: about 10 attempts, then log and skip).
+  - Pattern subscription with `metadata.max.age.ms=5000`, so new routed topics are picked up within
+    seconds.
+- **V5 PostgreSQL jsonb handling.**
+  - `cast(? as jsonb)` with a String parameter, `->>` / `->`, `insert ... on conflict do nothing
+    returning ...` through `JdbcTemplate.query`.
+  - `jsonb_build_object(...)::text` with timestamptz values gives ISO-8601 strings
+    (`2026-12-01T08:00:00+00:00`, in the session time zone).
+- **V6 Placeholder escaping.** The topic pattern default is written `rota[.].+[.]events` (no
+  backslash), because Spring 6.2+ placeholders and `.properties` files both treat backslash as an
+  escape character.
+- **V7 Redis container readiness.** `ProjectionApiTest` waits for the log line "Ready to accept
+  connections" (redis 8.x). If the line differs, use the new line or a port wait (mechanical).
+
+### W. P12 assumptions and decisions
+
+- **W1 ROADMAP P12 was "Export".** Replaced by Samet's P12 brief (CQRS read side). Export moves
+  unscheduled to a later phase.
+- **W2 Where the read side lives.**
+  - Module `projection` (`dev.rota.projection`) depends on no other Rota module (ArchUnit
+    `ProjectionArchitectureTest`). It sees only Kafka records, its two tables and Redis.
+  - The read side does not go through application ports: a CQRS read model bypasses the domain on
+    purpose. Domain and application stay pure (new Redis ArchUnit rules).
+  - The HTTP endpoint is in bootstrap (`ReadRosterController`, profile `projection`), because
+    Spring MVC lives there.
+- **W3 Profiles.**
+  - `projection` requires `postgres` (V6 tables, DataSource, transaction manager); `projection`
+    alone fails at startup.
+  - `projection` is independent of `events`. Run `postgres,events,projection` for one process
+    that writes and reads, or the read side alone.
+  - Default profile: no consumer, no Redis client, no endpoint (asserted).
+- **W4 No JSON library.**
+  - PostgreSQL parses the event JSON (`->>`) and builds the API JSON (`jsonb_build_object`).
+  - Redis stores that JSON text, and the controller returns it unchanged.
+  - No Jackson-version coupling (same reasoning as EventPayloads, P09 J1).
+- **W5 Idempotency.**
+  - `insert into processed_event ... on conflict (event_id) do nothing returning ...` and the
+    `read_roster` upsert run in one transaction. A duplicate returns no row and changes nothing.
+  - A failure rolls back both, so the event is retried, never half-applied.
+  - The event id comes from the `eventId` header (both relays set it) or else the payload envelope.
+  - Unknown event types are recorded as processed but not projected.
+- **W6 Ordering.** The upsert only replaces a row when the event's `occurred_at` is not older than
+  the stored one, so a late redelivered older event cannot roll the read model back. `assigned_seats`
+  is kept from RosterSolved when a RosterRepaired (which has no such field) is applied.
+- **W7 Cache.**
+  - Key `rota:read-roster:<rosterId>`, value = API JSON, TTL `rota.projection.cache-ttl` (PT10M).
+  - Misses (404) are not cached.
+  - Eviction only on RosterRepaired, as the brief says (a RosterSolved always creates a new roster
+    id, so nothing is cached for it yet). The eviction runs after the database transaction
+    committed.
+  - A Redis error is logged and treated as a miss or a no-op: reads fall back to PostgreSQL, and
+    event processing never fails because of Redis.
+- **W8 Remaining staleness.** A read that loads the old row just before a repair commits can put it
+  back into the cache after the eviction. It stays stale until the TTL expires. Accepted for now
+  (`shortcut:` comment in `ReadRosters.find`); a versioned key or delete-after-delay would close it.
+- **W9 Compose.** `redis.yml` joins project `rota`. The scripts pass all four files.
+  `dev-up/dev-down -Stack redis`; `dev-down -Stack all` stops Redis too, never with `-v`. No Redis
+  password: loopback only, local dev.
+- **W10 Consumer group.** `rota-projection`, `auto.offset.reset=earliest`, commit per record. A new
+  group replays every routed event into the read model, and processed_event keeps the replay
+  idempotent.

@@ -26,6 +26,16 @@
   Overrides ROTA_OUTBOX_RELAY from .env. For cdc start the stack with scripts/dev-up.ps1 -Stack
   connect and register the connector with scripts/register-outbox-connector.ps1.
 
+.PARAMETER Projection
+  P12: also activate Spring profile "projection" (Kafka consumer -> read_roster, Redis cache,
+  GET /api/read/rosters/{id}). Start Kafka and Redis first: scripts/dev-up.ps1 -Stack all, then
+  -Stack redis. REDIS_HOST / REDIS_PORT are read from .env when present (localhost / 6379).
+
+.EXAMPLE
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack all
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack redis
+  pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Events -Projection
+
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1
   pwsh -NoProfile -File scripts/run-api-postgres.ps1
@@ -44,6 +54,7 @@ param(
     [int]$Port = 8080,
     [switch]$SkipBuild,
     [switch]$Events,
+    [switch]$Projection,
     [ValidateSet('polling', 'cdc')]
     [string]$Relay = ''
 )
@@ -68,7 +79,7 @@ foreach ($line in Get-Content $envFile) {
     if ($eq -lt 1) { continue }
     $name = $trimmed.Substring(0, $eq).Trim()
     $value = $trimmed.Substring($eq + 1).Trim().Trim('"')
-    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY')) {
+    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY', 'REDIS_HOST', 'REDIS_PORT')) {
         [Environment]::SetEnvironmentVariable($name, $value, 'Process')
     }
 }
@@ -97,6 +108,7 @@ if (-not $jar) {
 
 $fixtures = Join-Path $repoRoot 'fixtures'
 $profiles = if ($Events) { 'postgres,events' } else { 'postgres' }
+if ($Projection) { $profiles += ',projection' }
 Write-Host ("Starting {0} (profile {1}, database {2} on localhost:5432) on http://localhost:{3}" -f `
         $jar.Name, $profiles, $env:POSTGRES_DB, $Port) -ForegroundColor Cyan
 $javaArgs = @('-jar', $jar.FullName, "--server.port=$Port", "--rota.fixtures-dir=$fixtures", "--spring.profiles.active=$profiles")

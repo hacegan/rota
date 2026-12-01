@@ -10,6 +10,7 @@ import dev.rota.application.SolveRoster;
 import dev.rota.application.UnitOfWork;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
+import dev.rota.projection.ProjectionConfiguration;
 import dev.rota.solver.RosterRepairer;
 import dev.rota.solver.RosterSolver;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +36,10 @@ import java.time.Duration;
  *       outbox table in the same transaction as the roster, and the relay publishes them to Kafka
  *       ({@link MessagingConfiguration}, ADR 0002).</li>
  *   <li>{@code events} without {@code postgres}: refused at startup (the outbox lives in PostgreSQL).</li>
+ *   <li>{@code postgres,projection} (P12): CQRS read side, independent of {@code events}: consumes the
+ *       routed topics into read_roster (idempotent), Redis cache, GET /api/read/rosters/{id}
+ *       ({@link ProjectionConfiguration}, {@link ReadRosterController}).</li>
+ *   <li>{@code projection} without {@code postgres}: refused at startup (read_roster lives in PostgreSQL).</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -48,7 +53,7 @@ import java.time.Duration;
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
-@Import({PersistenceConfiguration.class, MessagingConfiguration.class})
+@Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
@@ -98,6 +103,15 @@ public class RotaConfiguration {
         throw new IllegalStateException(
                 "Spring profile 'events' requires profile 'postgres' (the outbox table lives in PostgreSQL). "
                         + "Use spring.profiles.active=postgres,events");
+    }
+
+    /** Fail fast, as for "events": the read model and processed_event live in PostgreSQL. */
+    @Bean
+    @Profile("projection & !postgres")
+    Object projectionRequiresPostgres() {
+        throw new IllegalStateException(
+                "Spring profile 'projection' requires profile 'postgres' (read_roster lives in PostgreSQL). "
+                        + "Use spring.profiles.active=postgres,projection");
     }
 
     @Bean
