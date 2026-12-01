@@ -7,6 +7,8 @@ import dev.rota.messaging.OutboxPollingLoop;
 import dev.rota.messaging.OutboxRelay;
 import dev.rota.persistence.OutboxEventWriter;
 import dev.rota.projection.ReadRosters;
+import dev.rota.search.RosterSearch;
+import dev.rota.search.SearchIndex;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -55,5 +57,13 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(KafkaMessageListenerContainer.class).length);
         assertEquals(0, context.getBeanNamesForType(RedisConnectionFactory.class).length);
         assertEquals(0, context.getBeanNamesForType(ReadRosterController.class).length);
+    }
+
+    /** P13: without profile "search" there is no Elasticsearch client, no search consumer, no endpoints. */
+    @Test
+    void noSearchBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(RosterSearch.class).length);
+        assertEquals(0, context.getBeanNamesForType(SearchIndex.class).length);
+        assertEquals(0, context.getBeanNamesForType(SearchController.class).length);
     }
 }

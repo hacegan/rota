@@ -53,11 +53,19 @@ class ApplicationArchitectureTest {
         rule.check(APPLICATION);
     }
 
+    /** P13: Elasticsearch lives in the search module. */
+    @Test
+    void applicationMustNotDependOnElasticsearch() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("co.elastic..", "org.elasticsearch..", "org.springframework.data.elasticsearch..");
+        rule.check(APPLICATION);
+    }
+
     @Test
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.bootstrap..");
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
 }

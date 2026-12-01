@@ -1,160 +1,183 @@
-# Handoff — P12 CQRS read model + Redis cache + idempotent consumer (company Claude sandbox → local Windows)
+# Handoff — P13 Elasticsearch search projection (company Claude sandbox → local Windows)
 
 Date: 2026-12-01. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was built, tested, run or committed; no git or docker command was run. P11 is DONE (see
-STATE.md). Do not mark P12 DONE until `verify p12` exits 0 and p08/p11 stay green.
+Nothing was built, tested, run or committed; no git or docker command was run. P12 is DONE (see
+STATE.md). Do not mark P13 DONE until `verify p13` exits 0 and p08/p12 stay green.
+
+## Blocker first: Elasticsearch tag
+
+VERSIONS.md has no Elasticsearch image row, and AGENTS.md forbids invented versions, so **no tag
+is written anywhere**:
+- `elasticsearch.yml` uses `elasticsearch:${ELASTICSEARCH_TAG:-unresolved-...}`;
+- `dev-up.ps1` reads the tag from VERSIONS.md;
+- `SearchApiTest` reads VERSIONS.md at run time.
+
+Add this one row to VERSIONS.md (highest stable tag of Docker Hub `library/elasticsearch`, resolved
+like the redis tag in "P12 — Debezium audit + Redis"):
+
+```
+| `elasticsearch` (Docker image) | <tag> | https://hub.docker.com/v2/repositories/library/elasticsearch/tags |
+```
+
+No other file needs to change. Until then `verify p13` fails `versions` and SearchApiTest fails
+with "VERSIONS.md has no `elasticsearch` (Docker image) row".
 
 ## Scope
 
-- **Migration V6** (`persistence/.../V6__create_read_model.sql`):
-  - `read_roster`: roster_id pk, fixture, last_event_type, hard/medium/soft score,
-    assigned_seats (nullable), unassigned_seats, changed_seat_ids jsonb, last_event_id uuid,
-    occurred_at, events_applied, updated_at;
-  - `processed_event`: event_id uuid **primary key**, event_type, aggregate_id, processed_at.
-- **Module `projection`** (`dev.rota.projection`, depends on no other Rota module):
-  - `ReadRosterStore` (JdbcTemplate + TransactionTemplate). `apply(eventId, eventType, payload)`
-    runs in one transaction:
-    - `insert into processed_event ... on conflict (event_id) do nothing returning ...`; no row
-      returned means a duplicate, and nothing else runs;
-    - otherwise, for RosterSolved / RosterRepaired, upsert `read_roster`. It only overwrites when
-      the event is not older than the stored row, and keeps `assigned_seats` across a repair.
-
-    The payload is parsed by PostgreSQL (`->>`). `findJson(id)` builds the API JSON with
-    `jsonb_build_object`.
-  - `ReadRosterCache` (StringRedisTemplate):
-    - key `rota:read-roster:<id>`, `set` with TTL, `delete`;
-    - Redis errors are logged and become a miss or a no-op.
-  - `ReadRosters`:
-    - `find(id)`: cache-aside; misses are not cached;
-    - `onEvent(...)`: `apply`, then evict when it was a new RosterRepaired (after commit).
-  - `ProjectionListener`: spring-kafka `MessageListener`. It reads the `eventId` / `eventType`
-    headers (quotes stripped, falling back to the payload) and skips tombstones.
-  - `ProjectionConfiguration` (`@Profile("projection")`):
-    - `LettuceConnectionFactory` / `StringRedisTemplate`;
-    - `KafkaMessageListenerContainer` on pattern `rota[.].+[.]events`, AckMode.RECORD, earliest,
-      no auto-commit, `metadata.max.age.ms=5000`.
-
-    Properties: `rota.redis.host/port`, `rota.projection.cache-ttl` (PT10M),
-    `rota.projection.group-id`, `rota.projection.topic-pattern`, `rota.kafka.bootstrap-servers`.
-  - pom: spring-kafka 4.2.0; spring-jdbc, spring-data-redis and lettuce-core Boot-managed (V1).
+- **Compose:** `platform/compose/elasticsearch.yml`.
+  - Project `rota`, container `rota-elasticsearch`.
+  - `discovery.type=single-node`, `xpack.security.enabled=false`,
+    `ES_JAVA_OPTS=-Xms512m -Xmx1g`.
+  - `127.0.0.1:9200:9200`, volume `rota-esdata`, healthcheck `_cluster/health?wait_for_status=yellow`.
+  - No `version:` key. **DEV ONLY** warning at the top: security off, never expose it.
+- **Module `search`** (`dev.rota.search`, depends on no other Rota module):
+  - `SearchIndex`: JDK HttpClient to the REST API, index `rota-rosters`.
+    - Strict mapping: keyword ids, dates, nested `assignments` {seatId, employeeId, skill, start, end}.
+    - `ensureIndex`, `put(id)` with `refresh=wait_for`, `bulk`, `search` (with `filter_path`),
+      `deleteIndex`.
+  - `RosterSearch`:
+    - `onEvent(rosterId)`: document from `roster` + `assignment` (PostgreSQL `jsonb_build_object`),
+      `PUT _doc/<rosterId>`; an unknown roster is skipped with a warning.
+    - `reindex()`: delete index, recreate, one bulk NDJSON from `read_roster` + `assignment`;
+      returns the count.
+    - `search(q, employeeId, from, to)`: query DSL (escaped), reply reshaped by PostgreSQL into
+      `{total, rosters}`.
+    - `onEvent` / `reindex` are synchronized.
+  - `SearchListener`: record key = roster id → `onEvent`.
+  - `SearchConfiguration` (`@Profile("search")`):
+    - listener container on `rota[.].+[.]events`, group `rota-search` (own group), earliest,
+      commit per record, `metadata.max.age.ms=5000`;
+    - properties `rota.search.elasticsearch-url`, `rota.search.group-id`,
+      `rota.search.topic-pattern`, `rota.kafka.bootstrap-servers`.
+  - pom: spring-kafka 4.2.0 and spring-jdbc (Boot-managed). No Elasticsearch library.
 - **Bootstrap:**
-  - `ReadRosterController` `GET /api/read/rosters/{id}` (`@Profile("projection")`). It returns
-    the JSON as-is; 404 goes through `RosterNotFoundException` → `roster_not_found`.
-  - `RotaConfiguration` imports `ProjectionConfiguration`; `projection & !postgres` fails at
-    startup.
-  - `application-projection.properties`.
-  - pom: `rota-projection`.
-- **Contract:** `rota.yaml` path `/api/read/rosters/{id}` (`getReadRoster`) and schema `ReadRoster`.
-- **Compose:** `platform/compose/redis.yml`:
-  - `redis:8.12.0` (VERSIONS.md), container `rota-redis`, `127.0.0.1:6379:6379`;
-  - volume `rota-redisdata`, AOF on, healthcheck `redis-cli ping`;
-  - project `rota`, no `version:`, no password.
+  - `SearchController` (`@Profile("search")`):
+    - `GET /api/search/rosters` (from/to as ISO-8601 offset date-times; `from < to`; else 400
+      `invalid_parameter`);
+    - `POST /api/search/reindex` → `{"indexed": n}`.
+  - `ErrorResponse.INVALID_PARAMETER`.
+  - `RotaConfiguration` imports `SearchConfiguration`; `search & !postgres` fails at startup.
+  - `application-search.properties`.
+  - pom: `rota-search`.
+- **Contract:** `rota.yaml`:
+  - paths `/api/search/rosters` (`searchRosters`, query q/employeeId/from/to) and
+    `/api/search/reindex` (`reindexSearch`);
+  - schemas `SearchResult`, `SearchRoster`, `ReindexResult`; Error enum `invalid_parameter`.
 - **Scripts:**
-  - `dev-up.ps1 -Stack redis`, `dev-down.ps1 -Stack redis`. Both now pass all four compose files;
-    `dev-down -Stack all` stops Redis too; never `-v`.
-  - `run-api-postgres.ps1 -Projection`.
-  - `.env.example`: `REDIS_HOST`, `REDIS_PORT`.
+  - `dev-up.ps1 -Stack elasticsearch`: sets `ELASTICSEARCH_TAG` from VERSIONS.md and refuses
+    without the row.
+  - `dev-down.ps1 -Stack elasticsearch`. Both pass all five compose files; never `-v`.
+  - `run-api-postgres.ps1 -Search`.
+  - `.env.example`: `ELASTICSEARCH_URL`.
 - **Tests:**
-  - `bootstrap/ProjectionApiTest` (Testcontainers postgres:19.0, apache/kafka:4.4.0,
-    redis:8.12.0; profiles `postgres,projection`; events produced straight to
-    `rota.Roster.events`, one partition, in the EventPayloads format with headers):
-    1. GET is 404 first; after a RosterSolved it returns 200 with the fields (eventsApplied 1).
-    2. The same event twice + a marker: processed_event has one row and events_applied = 1.
-    3. The first GET fills Redis (TTL > 0). The row is changed in the database; the second GET
-       still returns the cached JSON (cache hit).
-    4. GET caches; a RosterRepaired is processed; the key disappears; GET shows RosterRepaired,
-       changedSeatIds, kept assignedSeats, eventsApplied 2.
-  - `DefaultProfileWiringTest` +1: no ReadRosters, listener container, RedisConnectionFactory or
-    ReadRosterController.
-  - ArchUnit: `domainMustNotDependOnRedis`, `applicationMustNotDependOnRedis`; application must not
-    depend on `dev.rota.projection`; new `projection/ProjectionArchitectureTest`.
-- **`scripts/verify_p12.ps1`** (registered as `p12`):
-  - static checks: layout, compose, migration + idempotency, profile, contract, versions;
-  - then docker, `compose config` with all four files, build, test;
-  - reports: projection, wiring, archunit (domain, application, persistence, messaging,
-    projection), plus a static check that the archunit rules exist.
+  - `bootstrap/SearchApiTest` (Testcontainers postgres:19.0, apache/kafka:4.4.0,
+    elasticsearch:<VERSIONS.md>; profiles `postgres,events,search`; rosters solved through the
+    API, published by the P10 poller):
+    1. The document `_id = rosterId` exists with lastEventType, employeeIds and assignments.
+    2. The roster's outbox event is re-sent with the same eventId. The document `_version` rises,
+       and `_count` for the rosterId is 1.
+    3. employeeId plus a ±30 min window around one of its shifts finds the roster; a window in 2000
+       does not; `from=yesterday` gives 400 `invalid_parameter`.
+    4. The read model is filled with the real P12 `ReadRosterStore` from the outbox rows. Then:
+       `DELETE rota-rosters` → 404; `POST /api/search/reindex` returns indexed = read_roster count;
+       both documents are back; `q=<rosterId>` finds it.
+  - `search/SearchQueryTest` (4, no Docker): match-all, one nested query for employee + range,
+    escaping of quotes/backslashes/newlines/control characters.
+  - `search/SearchArchitectureTest` (2).
+  - `DefaultProfileWiringTest` +1: no RosterSearch, SearchIndex or SearchController.
+  - ArchUnit: `domainMustNotDependOnElasticsearch`, `applicationMustNotDependOnElasticsearch`;
+    application must not depend on `dev.rota.search`.
+- **`scripts/verify_p13.ps1`** (registered as `p13`):
+  - static checks: layout, compose, versions (incl. the VERSIONS.md row), search (own group, id),
+    profile, contract;
+  - then docker, `compose config` for all five files, build, test;
+  - reports: searchtests, wiring, archunit, plus the static archrules check.
 
 ## What local must run
 
 ```powershell
-git pull --rebase origin main        # after company Windows commits/pushes these files
-# Docker Desktop must be running (Testcontainers)
+# 1. add the elasticsearch row to VERSIONS.md (see Blocker), commit it with the local verify
+git pull --rebase origin main
+# Docker Desktop must be running (Testcontainers); Elasticsearch needs ~1 GB heap
 pwsh -NoProfile -File scripts/verify.ps1 p08   # default profile unchanged (E2E)
-pwsh -NoProfile -File scripts/verify.ps1 p11   # CDC unchanged; dev-up/down now pass redis.yml too
-pwsh -NoProfile -File scripts/verify.ps1 p12   # first run pulls redis:8.12.0
+pwsh -NoProfile -File scripts/verify.ps1 p12   # projection unchanged; dev-up/down now pass elasticsearch.yml
+pwsh -NoProfile -File scripts/verify.ps1 p13
 ```
 
 Then:
 
 1. Record the exact outputs and exit codes in `.agent/STATE.md`.
 2. Optional manual check:
-   - `dev-up.ps1 -Stack all`, then `dev-up.ps1 -Stack redis`, then
-     `run-api-postgres.ps1 -Events -Projection`.
-   - `POST /api/rosters/solve?fixture=mini`, then `GET /api/read/rosters/<id>` (eventually 200).
+   - `dev-up.ps1 -Stack all`, then `dev-up.ps1 -Stack elasticsearch`, then
+     `run-api-postgres.ps1 -Events -Projection -Search` (projection needs `-Stack redis` too).
+   - `POST /api/rosters/solve?fixture=mini`, then `GET /api/search/rosters?q=mini`.
    - `dev-down.ps1 -Stack all`.
 3. Failures:
    - Mechanical fixes are allowed:
-     - a missing Boot-managed version (V1, but the numbers come from Samet);
-     - the Redis readiness log line (V7);
-     - moved imports, script plumbing.
+     - a REST detail for the resolved Elasticsearch major (X2);
+     - the healthcheck probe (X3);
+     - script plumbing and timeouts.
    - These go back to Opus:
-     - Boot auto-configuring Redis in the default profile (V3);
-     - SQL or transaction semantics;
-     - test expectations, cache or eviction behaviour.
-4. Mark P12 DONE only if `verify p12` exits 0 and p08/p11 stay green.
+     - document shape or mapping;
+     - search semantics;
+     - test expectations.
+4. Mark P13 DONE only if `verify p13` exits 0 and p08/p12 stay green.
 
 ## Expected result (predicted, not observed)
 
 | Check | Prediction |
 | --- | --- |
-| p08 | Green; the default profile has no projection beans |
-| p11 | Green; CDC unchanged |
-| p12 static checks, docker, config | OK |
-| p12 build, test | OK if V1-V4 hold. ProjectionApiTest adds about 30-60 s (Redis + Spring context) |
-| p12 projection, wiring, archunit, archrules | OK |
+| p08 | Green; the default profile has no search beans |
+| p12 | Green; projection unchanged |
+| p13 versions | FAIL until the VERSIONS.md row exists, then OK |
+| p13 other static checks, docker, config | OK |
+| p13 build, test | OK if X2/X3 hold. SearchApiTest adds about 1-2 min (Elasticsearch startup) |
+| p13 searchtests, wiring, archunit, archrules | OK |
 
 ## Known risks
 
-- **Boot-managed Redis client versions** (V1) and **possible Boot Redis auto-config** (V3).
-- **spring-kafka listener-container wiring by hand** (V4): if the container does not start as a
-  bean, the tests time out waiting for processed_event.
-- **Stale cache window** (W8): a read racing a repair commit can re-cache old JSON until the TTL
-  expires.
-- **Read side is eventually consistent:** 404 until the event is projected.
-- **ROADMAP:** P12 "Export" was replaced by this scope (W1). Export needs a new slot.
+- **Version blocker** (X1): nothing runs Elasticsearch until the VERSIONS.md row exists.
+- **REST API differences in the resolved major** (X2), e.g. a 9.x change to a parameter.
+- **Index deleted outside the app** (X4): the next event auto-creates a dynamic mapping; run
+  reindex.
+- **Search documents read write-side assignment rows** (Y2): a deliberate coupling, because
+  neither the events nor the read model carry employees or times.
+- **Elasticsearch is dev-only and insecure** (Y9).
+- **ROADMAP:** P13 "Persistence (SQLite)" was replaced (Y1).
 
 ## Changed files
 
 Modified:
 
-- `pom.xml`: module `projection` (before `bootstrap`)
-- `.env.example`: `REDIS_HOST`, `REDIS_PORT`
-- `domain/src/test/java/dev/rota/domain/ArchitectureTest.java`: Redis rule
-- `application/src/test/java/dev/rota/application/ApplicationArchitectureTest.java`: Redis rule,
-  projection package
-- `bootstrap/pom.xml`: `rota-projection`
+- `pom.xml`: module `search` (before `bootstrap`)
+- `.env.example`: `ELASTICSEARCH_URL`
+- `domain/src/test/java/dev/rota/domain/ArchitectureTest.java`: Elasticsearch rule
+- `application/src/test/java/dev/rota/application/ApplicationArchitectureTest.java`: Elasticsearch
+  rule, search package
+- `bootstrap/pom.xml`: `rota-search`
 - `bootstrap/src/main/java/dev/rota/bootstrap/RotaConfiguration.java`: import
-  `ProjectionConfiguration`, fail-fast bean
+  `SearchConfiguration`, fail-fast bean
+- `bootstrap/src/main/java/dev/rota/bootstrap/ErrorResponse.java`: `INVALID_PARAMETER`
 - `bootstrap/src/test/java/dev/rota/bootstrap/DefaultProfileWiringTest.java`: +1 test
-- `docs/contracts/openapi/rota.yaml`: read endpoint + `ReadRoster`
-- `scripts/dev-up.ps1`, `scripts/dev-down.ps1`: `-Stack redis`, `redis.yml`
-- `scripts/run-api-postgres.ps1`: `-Projection`
-- `scripts/verify.ps1`: register `p12`
-- `docs/plan/ROADMAP.md`: P12 row and section, with the reason
+- `docs/contracts/openapi/rota.yaml`: search + reindex endpoints, schemas, error code
+- `scripts/dev-up.ps1`, `scripts/dev-down.ps1`: `-Stack elasticsearch`, `elasticsearch.yml`,
+  tag from VERSIONS.md
+- `scripts/run-api-postgres.ps1`: `-Search`
+- `scripts/verify.ps1`: register `p13`
+- `docs/plan/ROADMAP.md`: P13 row and section, with the reason
 - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 New:
 
-- `persistence/src/main/resources/db/migration/V6__create_read_model.sql`
-- `projection/pom.xml`
-- `projection/src/main/java/dev/rota/projection/`: `ProjectionConfiguration.java`,
-  `ProjectionListener.java`, `ReadRosterCache.java`, `ReadRosterStore.java`, `ReadRosters.java`
-- `projection/src/test/java/dev/rota/projection/ProjectionArchitectureTest.java`
-- `bootstrap/src/main/java/dev/rota/bootstrap/ReadRosterController.java`
-- `bootstrap/src/main/resources/application-projection.properties`
-- `bootstrap/src/test/java/dev/rota/bootstrap/ProjectionApiTest.java`
-- `platform/compose/redis.yml`
-- `scripts/verify_p12.ps1`
+- `platform/compose/elasticsearch.yml`
+- `search/pom.xml`
+- `search/src/main/java/dev/rota/search/`: `RosterSearch.java`, `SearchConfiguration.java`,
+  `SearchIndex.java`, `SearchListener.java`
+- `search/src/test/java/dev/rota/search/`: `SearchArchitectureTest.java`, `SearchQueryTest.java`
+- `bootstrap/src/main/java/dev/rota/bootstrap/SearchController.java`
+- `bootstrap/src/main/resources/application-search.properties`
+- `bootstrap/src/test/java/dev/rota/bootstrap/SearchApiTest.java`
+- `scripts/verify_p13.ps1`
 
-Not changed: messaging, persistence code, earlier migrations, connect/kafka/postgres compose files,
-VERSIONS.md, STACK.md, AGENTS.md, earlier verify scripts, P09-P11 tests.
+Not changed: VERSIONS.md (the tag must be resolved locally), messaging, persistence (no migration),
+projection, other compose files, STACK.md, AGENTS.md, earlier verify scripts, P09-P12 tests.

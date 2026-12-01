@@ -4,10 +4,71 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P12 - CQRS read model + Redis cache + idempotent consumer
-- **Status:** DONE
+- **Phase:** P13 - Elasticsearch search projection
+- **Status:** CODE_WRITTEN_UNVERIFIED
 - **Updated:** 2026-12-01
-- **Previous phase:** P11 - DONE (local verify green, 2026-11-30)
+- **Previous phase:** P12 - DONE (local verify green, 2026-12-01)
+- **Blocker:** VERSIONS.md has no `elasticsearch` image row (QUESTIONS.md P13 X1). Add it before
+  verifying.
+
+## P13 code (company Claude sandbox, 2026-12-01)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only).
+Nothing was built, tested or run, and no git or docker command was run. Verify has **not** been
+run; there is no verify output to record. Not marked DONE: the local machine verifies and marks DONE.
+
+Scope:
+- `platform/compose/elasticsearch.yml`:
+  - single node, `127.0.0.1:9200`, `ES_JAVA_OPTS -Xms512m -Xmx1g`, volume `rota-esdata`,
+    healthcheck, project `rota`, no `version:` key;
+  - `xpack.security.enabled=false` with a DEV ONLY warning;
+  - image `elasticsearch:${ELASTICSEARCH_TAG}`; the tag comes only from VERSIONS.md (read by
+    `dev-up.ps1`).
+- New module `search` (`dev.rota.search`, profile `search`):
+  - `SearchListener`: own consumer group `rota-search`, pattern `rota[.].+[.]events`, commit per
+    record;
+  - `RosterSearch`: document = roster/read-model fields + assignment rows, built as JSON by
+    PostgreSQL; id = rosterId; reindex = drop + recreate + bulk from `read_roster`; query DSL with
+    an escaped nested employee/time filter;
+  - `SearchIndex`: JDK HttpClient to the Elasticsearch REST API, strict mapping with nested
+    assignments;
+  - `SearchConfiguration`.
+- Bootstrap:
+  - `SearchController`: `GET /api/search/rosters?q=&employeeId=&from=&to=` (400
+    `invalid_parameter` on bad dates) and `POST /api/search/reindex`;
+  - `RotaConfiguration` imports `SearchConfiguration`; `search` without `postgres` fails fast;
+  - `application-search.properties`; `ErrorResponse.INVALID_PARAMETER`.
+- `rota.yaml`: `searchRosters`, `reindexSearch`, schemas `SearchResult`, `SearchRoster`,
+  `ReindexResult`, Error `invalid_parameter`.
+- Scripts:
+  - `dev-up.ps1` / `dev-down.ps1 -Stack elasticsearch` (five compose files, never `-v`);
+  - `run-api-postgres.ps1 -Search`;
+  - `.env.example` gains `ELASTICSEARCH_URL`.
+- Tests:
+  - bootstrap `SearchApiTest` (Testcontainers postgres + apache/kafka + elasticsearch; profiles
+    `postgres,events,search`): 1. event -> document; 2. duplicate event -> one document (version
+    bumped, count 1); 3. employee + date range finds the roster, another range does not, a bad
+    date gives 400; 4. reindex after the index was deleted rebuilds one document per read_roster
+    row.
+  - search `SearchQueryTest` (DSL + escaping, no Docker), `SearchArchitectureTest`.
+  - `DefaultProfileWiringTest` +1.
+  - ArchUnit: Elasticsearch rules added to domain and application.
+- `scripts/verify_p13.ps1` registered as `p13`.
+
+ROADMAP P13 changed from "Persistence (SQLite)", already superseded by P09, to this scope
+(Samet's P13 brief). The reason is recorded there and in QUESTIONS.md P13 Y1.
+
+Unverified points (Elasticsearch REST details, image defaults, auto-create after an external
+delete, timestamp formats) and the version blocker: `.agent/QUESTIONS.md` P13 §X. Decisions: §Y.
+Details, risks and the file list: `.agent/HANDOFF.md`.
+
+Verify commands for local Windows (Docker Desktop running, after adding the VERSIONS.md row):
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p08
+pwsh -NoProfile -File scripts/verify.ps1 p12
+pwsh -NoProfile -File scripts/verify.ps1 p13
+```
 
 ## P12 code (company Claude sandbox, 2026-12-01)
 
@@ -1493,10 +1554,20 @@ P12 verify passed.
 - P09 files: see `.agent/HANDOFF.md` history (P09 commit)
 - P10 files: see `.agent/HANDOFF.md` history (P10 commit)
 - P11 files: see `.agent/HANDOFF.md` history (P11 commit)
-- P12 files: see `.agent/HANDOFF.md`
+- P12 files: see `.agent/HANDOFF.md` history (P12 commit)
+- P13 files: see `.agent/HANDOFF.md`
 
 ## Next action
 
 - **P12 DONE.** All twelve verifies exit 0. CQRS read model + Redis cache + idempotent
   consumer (projection module, V6 migration, ReadRosterStore, ReadRosterCache, ProjectionListener)
   implemented and tested. p12 verify: 13 OK, 0 WARN, 0 FAIL.
+- **P13 CODE_WRITTEN_UNVERIFIED (2026-12-01).** Local machine:
+  1. Resolve the Elasticsearch image tag (Docker Hub `library/elasticsearch`, highest stable) and
+     add the `elasticsearch` (Docker image) row to VERSIONS.md (QUESTIONS.md P13 X1);
+  2. `git pull --rebase origin main`;
+  3. start Docker Desktop;
+  4. run `scripts/verify.ps1` p08, p12, p13;
+  5. on mechanical failures, apply only the fixes listed in QUESTIONS.md P13 §X; semantic
+     failures go back to Opus;
+  6. when green, record the output and mark P13 DONE.
