@@ -23,14 +23,21 @@ import java.util.Optional;
  */
 public class RosterSearch {
 
-    /** Assignments of one roster as document fields; %s = the roster id column of the outer query. */
+    /**
+     * Assignments of one roster as document fields; %s = the roster id column of the outer query.
+     * Times are written as UTC with seconds ({@code 2026-11-23T05:00:00Z}), the same form
+     * {@link #utc} uses in queries, so neither side depends on the session time zone.
+     */
     private static final String ASSIGNMENTS = """
             select jsonb_build_object(
                     'assignments', coalesce(jsonb_agg(jsonb_build_object('seatId', a.seat_id, 'employeeId', a.employee_id,
-                            'skill', a.skill, 'start', a.start_at, 'end', a.end_at) order by a.position), '[]'::jsonb),
+                            'skill', a.skill,
+                            'start', to_char(a.start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                            'end', to_char(a.end_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+                            order by a.position), '[]'::jsonb),
                     'employeeIds', coalesce(jsonb_agg(distinct a.employee_id), '[]'::jsonb),
-                    'periodStart', min(a.start_at),
-                    'periodEnd', max(a.end_at)) as doc
+                    'periodStart', to_char(min(a.start_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                    'periodEnd', to_char(max(a.end_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) as doc
             from assignment a where a.roster_id = %s""";
 
     static final String DOC_FROM_WRITE_SIDE = """
@@ -139,10 +146,10 @@ public class RosterSearch {
             assignment.add("{\"term\":{\"assignments.employeeId\":" + json(employeeId) + "}}");
         }
         if (to != null) {
-            assignment.add("{\"range\":{\"assignments.start\":{\"lt\":" + json(to.toString()) + "}}}");
+            assignment.add("{\"range\":{\"assignments.start\":{\"lt\":" + json(utc(to)) + "}}}");
         }
         if (from != null) {
-            assignment.add("{\"range\":{\"assignments.end\":{\"gt\":" + json(from.toString()) + "}}}");
+            assignment.add("{\"range\":{\"assignments.end\":{\"gt\":" + json(utc(from)) + "}}}");
         }
         if (!assignment.isEmpty()) {
             filters.add("{\"nested\":{\"path\":\"assignments\",\"query\":{\"bool\":{\"filter\":["
@@ -150,6 +157,15 @@ public class RosterSearch {
         }
         return "{\"size\":" + size + ",\"sort\":[{\"rosterId\":\"asc\"}],\"query\":{\"bool\":{\"filter\":["
                 + String.join(",", filters) + "]}}}";
+    }
+
+    /**
+     * Query bound as UTC with seconds, e.g. {@code 2026-11-23T04:30:00Z} (Instant.toString), the same
+     * form the documents use. OffsetDateTime.toString() drops zero seconds ("04:30Z") and keeps the
+     * caller's offset, which depends on the Elasticsearch date parser being lenient.
+     */
+    static String utc(OffsetDateTime time) {
+        return time.toInstant().toString();
     }
 
     /** JSON string literal; escapes quote, backslash and control characters (user input). */

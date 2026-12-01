@@ -732,3 +732,29 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
   - `xpack.security.enabled=false`, bound to 127.0.0.1, with a DEV ONLY warning in the compose file
     and in `.env.example`.
   - Never use it exposed. Production would need security, TLS and credentials (not in scope).
+
+## P13 §Z — search fix (searchByEmployeeAndDateRange empty), 2026-12-01
+
+- **Z1 Root cause (decision, test-side).**
+  - Realtime `GET _doc` is not a readiness signal for `_search`.
+  - Integration tests that search wait with `awaitSearchable` (`_count` by rosterId == 1).
+  - The listener keeps `refresh=wait_for`. Production is unchanged.
+- **Z2 Date normalization (decision).**
+  - Index documents and query bounds are both written as UTC ISO-8601 with seconds and `Z`.
+  - UNVERIFIED (not run):
+    - PostgreSQL `to_char(timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` should
+      produce e.g. `2026-11-23T05:00:00Z`.
+    - The `"T"`/`"Z"` quoted literals should survive inside a Java text block (no escaping
+      needed).
+- **Z3 If test 3 still fails (UNVERIFIED path).**
+  - Capture the query JSON (`RosterSearch.queryJson`) and the raw `_search` reply for the roster.
+  - Capture `GET /rota-rosters/_mapping`.
+  - Attach all three to STATE.md.
+  - Remaining suspects: the nested `range` on `assignments.start`/`end` vs the stored values, and
+    `filter_path` hiding an error body.
+- **Z4 Not done (deliberate).**
+  - No explicit `format` on the date fields: the default `strict_date_optional_time||epoch_millis`
+    already parses the UTC form.
+  - No nested-mapping check in `ensureIndex`: the mapping is created explicitly before any write,
+    and a flat mapping would make the nested query fail loudly (400), not return empty.
+

@@ -25,8 +25,9 @@ class SearchQueryTest {
         assertEquals(1, query.split("\"nested\"", -1).length - 1, query);
         assertTrue(query.contains("{\"term\":{\"assignments.employeeId\":\"E1\"}}"), query);
         // overlap: start < to and end > from
-        assertTrue(query.contains("{\"range\":{\"assignments.start\":{\"lt\":\"2026-11-23T10:00+03:00\"}}}"), query);
-        assertTrue(query.contains("{\"range\":{\"assignments.end\":{\"gt\":\"2026-11-23T08:00+03:00\"}}}"), query);
+        // bounds normalized to UTC with seconds, the same form the documents use
+        assertTrue(query.contains("{\"range\":{\"assignments.start\":{\"lt\":\"2026-11-23T07:00:00Z\"}}}"), query);
+        assertTrue(query.contains("{\"range\":{\"assignments.end\":{\"gt\":\"2026-11-23T05:00:00Z\"}}}"), query);
     }
 
     @Test
