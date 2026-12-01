@@ -4,7 +4,60 @@ Date: 2026-12-01. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Cl
 Nothing was built, tested, run or committed; no git or docker command was run. P12 is DONE (see
 STATE.md). Do not mark P13 DONE until `verify p13` exits 0 and p08/p12 stay green.
 
-## Blocker first: Elasticsearch tag
+## P13 fix: searchByEmployeeAndDateRange returned empty (latest)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Nothing was run, nothing was committed.
+
+**Root cause: a test race.** The search logic was not wrong for this case.
+- `awaitDocument` polls `GET /rota-rosters/_doc/<id>`. That GET is realtime (it reads the
+  translog), so it returns 200 while the listener's `PUT ...?refresh=wait_for` is still waiting
+  for the refresh.
+- `_search` sees only refreshed documents (default refresh interval: 1 s).
+- Test 3 searched immediately and got `[]`. Tests 1, 2 and 4 never search right after
+  `awaitDocument`. (Test 4 searches after a bulk with `refresh=wait_for` has returned.)
+
+**The likely causes the brief listed, checked:**
+- `employeeId` mapping: already `keyword` (strict mapping in `SearchIndex.MAPPING`). Unchanged.
+- `assignments`: already `nested`, and the query is a `nested` query on the same path. A flat
+  mapping would make the query fail with HTTP 400, not return empty. Unchanged.
+- `must` / `filter`: every criterion is in `bool.filter`, an AND that does not affect scoring.
+  Correct, unchanged.
+- **Refresh not awaited: the root cause.** The test fix is described below.
+- **Date format / time zone: hardened.** This could break other environments.
+  - Documents used to carry `timestamptz` rendered by jsonb in the PostgreSQL *session* time zone.
+  - Queries sent `OffsetDateTime.toString()`, e.g. `2026-11-23T04:30Z` (no seconds).
+  - Both are now UTC with seconds: SQL `to_char(x at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`
+    in `RosterSearch.ASSIGNMENTS`, and `RosterSearch.utc(t)` = `t.toInstant().toString()`.
+
+**Changed files:**
+- `search/src/main/java/dev/rota/search/RosterSearch.java`: UTC dates in documents and query bounds.
+- `search/src/test/java/dev/rota/search/SearchQueryTest.java`: range expectations now in UTC
+  (`...07:00:00Z`, `...05:00:00Z`).
+- `bootstrap/src/test/java/dev/rota/bootstrap/SearchApiTest.java`:
+  - new `awaitSearchable` (polls `_count` by rosterId until 1);
+  - test 3 uses `awaitSearchable`, all of its assertions are kept;
+  - new regression tests `searchByEmployeeOnly`, `searchByDateRangeOnly` and
+    `searchByEmployeeAndDateRangeCombined`. The combined test sends bounds in -05:00 and +09:00
+    offsets to prove the bounds are instants.
+- `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` (P13 §Z).
+
+**Default profile:** unchanged. No new beans, properties or profiles.
+
+**Existing index:** documents indexed before this fix keep their old date strings. Elasticsearch
+stores dates as epoch millis, so ranges still work. Run `POST /api/search/reindex` only if you
+want the `_source` normalized.
+
+**Local verify:**
+
+```
+verify p08
+verify p12
+verify p13
+```
+
+Mark P13 DONE only if all three exit 0.
+
+## (Resolved) Elasticsearch tag: now 9.5.7 in VERSIONS.md
 
 VERSIONS.md has no Elasticsearch image row, and AGENTS.md forbids invented versions, so **no tag
 is written anywhere**:

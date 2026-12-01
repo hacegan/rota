@@ -5,11 +5,10 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P13 - Elasticsearch search projection
-- **Status:** BLOCKED (SearchApiTest.searchByEmployeeAndDateRange fails: search returns empty)
+- **Status:** CODE_WRITTEN_UNVERIFIED (search fix for searchByEmployeeAndDateRange written; not run)
 - **Updated:** 2026-12-01
 - **Previous phase:** P12 - DONE (local verify green, 2026-12-01)
-- **Blocker:** VERSIONS.md has no `elasticsearch` image row (QUESTIONS.md P13 X1). Add it before
-  verifying.
+- **Blocker:** none. The Elasticsearch tag is resolved (9.5.7 in VERSIONS.md).
 
 ## P13 code (company Claude sandbox, 2026-12-01)
 
@@ -1559,9 +1558,17 @@ P12 verify passed.
 
 ## Next action
 
-- **P13 BLOCKED.** SearchApiTest.searchByEmployeeAndDateRange fails: search returns empty
-  (JSON path `$.rosters[*].rosterId` expected 'r1' but was empty). The document is indexed
-  (awaitDocument passes) but the search query returns no results. Likely a logic issue in
-  the nested query or date range filtering. Requires Opus investigation.
+- **P13 fix written (CODE_WRITTEN_UNVERIFIED).** Next: local verify `verify p08`, `verify p12`,
+  `verify p13`. Mark P13 DONE only if all three exit 0.
+  - Root cause: a test race. `awaitDocument` polls realtime `GET _doc`, which returns 200 before
+    the refresh that makes the document visible to `_search`. Test 3 searched in that window.
+    The fix is `awaitSearchable` (polls `_count` by rosterId); test 3's assertions are unchanged.
+  - Hardening: document and query times are both UTC with seconds (`2026-11-23T05:00:00Z`).
+    Before, the document side depended on the PostgreSQL session time zone, and the query side
+    used `OffsetDateTime.toString()`, which drops zero seconds.
+  - New regression tests: employee only, date range only, combined.
+  - Details: `.agent/HANDOFF.md` "P13 fix" and `.agent/QUESTIONS.md` P13 §Z.
+- If test 3 still returns empty after the fix, attach the `_search` request/response
+  (QUESTIONS P13 Z3).
 - Elasticsearch tag resolved: 9.5.7 (recorded in VERSIONS.md).
 - Mechanical fix applied: added elasticsearch row to VERSIONS.md (was missing).

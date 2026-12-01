@@ -38,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -65,7 +66,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ol>
  *   <li>event -> document indexed (id = roster id);</li>
  *   <li>duplicate event -> still exactly one document (same id overwritten);</li>
- *   <li>search by employee and date range returns the roster; a range elsewhere does not;</li>
+ *   <li>search by employee and date range returns the roster; a range elsewhere does not
+ *       (plus regression tests: employee only, date range only, combined);</li>
  *   <li>reindex rebuilds the index from the read model after the documents were deleted.</li>
  * </ol>
  */
@@ -195,7 +197,7 @@ class SearchApiTest {
     @Test
     void searchByEmployeeAndDateRange() throws Exception {
         String rosterId = solve();
-        awaitDocument(rosterId);
+        awaitSearchable(rosterId);
         String employeeId = jdbc.queryForObject(
                 "select employee_id from assignment where roster_id = ? order by position limit 1", String.class, rosterId);
         OffsetDateTime start = jdbc.queryForObject(
@@ -217,6 +219,65 @@ class SearchApiTest {
         mockMvc.perform(get("/api/search/rosters").param("from", "yesterday"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("invalid_parameter"));
+    }
+
+    // --- regression (P13 fix): each criterion alone, then combined --------------------------------
+
+    @Test
+    void searchByEmployeeOnly() throws Exception {
+        String rosterId = solve();
+        awaitSearchable(rosterId);
+        String employeeId = firstAssignment(rosterId, "employee_id", String.class);
+
+        mockMvc.perform(get("/api/search/rosters").param("employeeId", employeeId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[*].rosterId", hasItem(rosterId)));
+
+        mockMvc.perform(get("/api/search/rosters").param("employeeId", "no-such-employee-" + UUID.randomUUID()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[?(@.rosterId == '" + rosterId + "')]").isEmpty());
+    }
+
+    @Test
+    void searchByDateRangeOnly() throws Exception {
+        String rosterId = solve();
+        awaitSearchable(rosterId);
+        OffsetDateTime start = firstAssignment(rosterId, "start_at", OffsetDateTime.class);
+
+        mockMvc.perform(get("/api/search/rosters")
+                        .param("from", start.minusMinutes(30).toString()).param("to", start.plusMinutes(30).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[*].rosterId", hasItem(rosterId)));
+
+        mockMvc.perform(get("/api/search/rosters").param("from", "2000-01-01T00:00Z").param("to", "2000-01-02T00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[?(@.rosterId == '" + rosterId + "')]").isEmpty());
+    }
+
+    @Test
+    void searchByEmployeeAndDateRangeCombined() throws Exception {
+        String rosterId = solve();
+        awaitSearchable(rosterId);
+        String employeeId = firstAssignment(rosterId, "employee_id", String.class);
+        OffsetDateTime start = firstAssignment(rosterId, "start_at", OffsetDateTime.class);
+        // window given in another offset than the stored one: the bound is an instant, not a wall clock
+        OffsetDateTime from = start.minusMinutes(30).withOffsetSameInstant(ZoneOffset.ofHours(-5));
+        OffsetDateTime to = start.plusMinutes(30).withOffsetSameInstant(ZoneOffset.ofHours(9));
+
+        mockMvc.perform(get("/api/search/rosters").param("employeeId", employeeId)
+                        .param("from", from.toString()).param("to", to.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[*].rosterId", hasItem(rosterId)));
+
+        // right employee, wrong window; right window, unknown employee
+        mockMvc.perform(get("/api/search/rosters").param("employeeId", employeeId)
+                        .param("from", start.plusYears(5).toString()).param("to", start.plusYears(5).plusHours(1).toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[?(@.rosterId == '" + rosterId + "')]").isEmpty());
+        mockMvc.perform(get("/api/search/rosters").param("employeeId", "no-such-employee-" + UUID.randomUUID())
+                        .param("from", from.toString()).param("to", to.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rosters[?(@.rosterId == '" + rosterId + "')]").isEmpty());
     }
 
     // --- test 4 ---------------------------------------------------------------------------------
@@ -269,6 +330,23 @@ class SearchApiTest {
             return response.statusCode() == 200;
         }, Duration.ofSeconds(60), "document " + rosterId + " indexed");
         return body[0];
+    }
+
+    /**
+     * Waits until _search can see the document. GET _doc is realtime (translog) and returns 200
+     * before the refresh that makes the document searchable, so awaitDocument is not enough here.
+     */
+    private static void awaitSearchable(String rosterId) throws InterruptedException {
+        await(() -> compact(es("POST", "/" + SearchIndex.INDEX + "/_count",
+                        "{\"query\":{\"term\":{\"rosterId\":\"" + rosterId + "\"}}}").body()).contains("\"count\":1"),
+                Duration.ofSeconds(60), "document " + rosterId + " searchable");
+    }
+
+    private <T> T firstAssignment(String rosterId, String column, Class<T> type) {
+        T value = jdbc.queryForObject("select " + column + " from assignment where roster_id = ? order by position limit 1",
+                type, rosterId);
+        assertNotNull(value);
+        return value;
     }
 
     private static String compact(String json) {
