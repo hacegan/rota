@@ -51,4 +51,13 @@ class ArchitectureTest {
                 .resideInAnyPackage("org.springframework.data.redis..", "io.lettuce..", "redis.clients..");
         rule.check(domainClasses);
     }
+
+    /** P13: Elasticsearch lives in the search module. */
+    @Test
+    void domainMustNotDependOnElasticsearch() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("co.elastic..", "org.elasticsearch..", "org.springframework.data.elasticsearch..");
+        rule.check(domainClasses);
+    }
 }

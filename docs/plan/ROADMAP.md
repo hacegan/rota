@@ -28,7 +28,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P10 | Transactional outbox + Kafka | RosterSolved / RosterRepaired via a PostgreSQL outbox, polled to Kafka, under profile `events` | `pwsh -NoProfile -File scripts/verify.ps1 p10` exits 0 |
 | P11 | Debezium CDC outbox routing | Debezium reads the outbox from the WAL and routes events to Kafka; `rota.outbox.relay=polling\|cdc` | `pwsh -NoProfile -File scripts/verify.ps1 p11` exits 0 |
 | P12 | CQRS read model + Redis cache + idempotent consumer | read_roster from routed events, processed_event dedup, Redis cache-aside, `GET /api/read/rosters/{id}` | `pwsh -NoProfile -File scripts/verify.ps1 p12` exits 0 |
-| P13 | Persistence | Repository + SQLite storage | Round-trip tests pass |
+| P13 | Elasticsearch search projection | Own consumer group indexes rota-rosters; `GET /api/search/rosters`, `POST /api/search/reindex` | `pwsh -NoProfile -File scripts/verify.ps1 p13` exits 0 |
 | P14 | API | REST endpoints for schedules | Integration tests pass |
 | P15 | UI | Schedule board | Smoke test + manual walkthrough |
 | P16 | Auth & tenants | Accounts, roles, isolation | Authz tests pass |
@@ -514,25 +514,51 @@ Expected: exit code 0 with Docker running. The first run pulls the redis image.
 
 ---
 
-## P13 — Persistence
+## P13 — Elasticsearch search projection
 
-> **Note 2026-11-27:** roster persistence on PostgreSQL (the stack's database, not SQLite) is
-> delivered by P09. This phase needs re-scoping by Samet (for example employees/shifts storage).
+**Goal:** Full-text and employee/date search over rosters, fed by the same events as the P12 read
+model but with its own consumer, and rebuildable from the read model.
 
-**Goal:** Save and reload state.
+**Scope changed 2026-12-01 (Samet's P13 brief).** The original P13 was "Persistence: repository +
+SQLite storage". It was already superseded by P09 (PostgreSQL) and marked for re-scoping on
+2026-11-27. Samet's P13 brief replaces it with the search projection below. Employee/shift storage,
+if still wanted, needs a new phase.
 
 **Deliverables**
 
-- Repository interface + SQLite implementation.
-- Migrations/versioned schema.
+- `platform/compose/elasticsearch.yml`:
+  - image tag from VERSIONS.md, single node, `127.0.0.1:9200`, `ES_JAVA_OPTS -Xms512m -Xmx1g`;
+  - named volume, healthcheck, no `version:` key;
+  - dev only: `xpack.security.enabled=false`, loopback, with a warning comment.
+- New module `search`:
+  - Kafka consumer with its own group (`rota-search`, separate from `rota-projection`);
+  - indexes roster documents into `rota-rosters`;
+  - document id = roster id, so redelivery overwrites and never duplicates.
+- Endpoints, documented in `rota.yaml`:
+  - `GET /api/search/rosters?q=&employeeId=&from=&to=`;
+  - `POST /api/search/reindex` (rebuilds the index from the read model).
+- Everything only under Spring profile `search` (with `postgres`). The default profile is
+  unchanged, so the P08 E2E stays green.
+- `dev-up.ps1` / `dev-down.ps1 -Stack elasticsearch`; never `down -v`.
+- Testcontainers tests (PostgreSQL + Kafka + Elasticsearch):
+  1. event -> document indexed;
+  2. duplicate event -> still exactly one document;
+  3. search by employee and date range returns the expected roster;
+  4. reindex rebuilds the index from the read model after the documents are deleted.
+- ArchUnit: domain and application must not depend on Spring, Timefold, JPA, Kafka, Redis or
+  Elasticsearch.
+- `scripts/verify_p13.ps1`.
+
+**Not in scope:** Elasticsearch security/TLS (dev only), paging beyond 50 hits, aliases or
+zero-downtime reindex, analyzers for fuzzy text.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/test.ps1
+pwsh -NoProfile -File scripts/verify.ps1 p13
 ```
 
-Expected: round-trip tests for employees, shifts, schedules.
+Expected: exit code 0 with Docker running, once VERSIONS.md has the `elasticsearch` image row.
 
 ---
 

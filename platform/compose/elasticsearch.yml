@@ -1,0 +1,39 @@
+# Local Elasticsearch for Rota (P13): search projection index rota-rosters (profile "search").
+#
+# !!! DEV ONLY. Security is switched OFF (xpack.security.enabled=false: no TLS, no users, no auth).
+# !!! The port is bound to 127.0.0.1 only. Never publish it on another interface, never expose it to
+# !!! a network, and never reuse this file for anything but a local developer machine.
+#
+# Compose v2 file: no "version:" key. Part of compose project "rota" with postgres.yml, kafka.yml,
+# connect.yml and redis.yml; start/stop only through scripts/dev-up.ps1 -Stack elasticsearch and
+# scripts/dev-down.ps1 -Stack elasticsearch|all. dev-down.ps1 never removes the named volume.
+#
+# Image tag: from VERSIONS.md (row `elasticsearch` (Docker image)). dev-up.ps1 / dev-down.ps1 read it
+# and pass it as ELASTICSEARCH_TAG; the tag is not repeated here so it cannot drift. Without the
+# row, the placeholder below makes "up" fail on the image pull (QUESTIONS.md P13 X1).
+name: rota
+
+services:
+  elasticsearch:
+    image: elasticsearch:${ELASTICSEARCH_TAG:-unresolved-add-elasticsearch-to-VERSIONS.md}
+    container_name: rota-elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx1g"
+    ports:
+      # loopback only (dev-only, see the warning above)
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - rota-esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      # UNVERIFIED (QUESTIONS.md P13 X3): curl is present in the official image.
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  rota-esdata:
+    name: rota-esdata

@@ -9,6 +9,7 @@ info:
     Scope (P06): solve a fixture, repair the sick fixture, read back a stored roster.
     Rosters are kept in memory only (no database); they are lost on restart.
     P12 adds the CQRS read endpoint `/api/read/rosters/{id}` (profile `projection` only).
+    P13 adds `/api/search/rosters` and `/api/search/reindex` (profile `search` only).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -137,6 +138,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/search/rosters:
+    get:
+      operationId: searchRosters
+      summary: Search rosters in Elasticsearch (P13, profile search)
+      description: |
+        Served only when the API runs with Spring profiles `postgres,search`; otherwise the path does
+        not exist. Eventually consistent: a roster is searchable once its event was indexed. All
+        parameters are optional and combine with AND; none returns all rosters. `employeeId`, `from`
+        and `to` must match the same assignment: the employee works a shift that overlaps
+        [`from`, `to`). At most 50 hits, sorted by `rosterId`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Free text (simple query string) over rosterId, fixture, lastEventType and employee ids.
+          schema:
+            type: string
+        - name: employeeId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          description: ISO-8601 date-time with offset, for example `2026-11-23T07:00+03:00`.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: ISO-8601 date-time with offset; must be after `from` when both are given.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Matching rosters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '400':
+          description: '`invalid_parameter`: `from`/`to` is not an ISO-8601 date-time with offset, or `from` is not before `to`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/search/reindex:
+    post:
+      operationId: reindexSearch
+      summary: Rebuild the search index from the read model (P13, profile search)
+      description: |
+        Drops the `rota-rosters` index and indexes one document per `read_roster` row (P12 read
+        model) with that roster's assignments. Events consumed while it runs wait for it.
+      responses:
+        '200':
+          description: The index was rebuilt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReindexResult'
 components:
   responses:
     BadRequest:
@@ -161,7 +225,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter]
         message:
           type: string
     Roster:
@@ -307,3 +371,75 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SearchResult:
+      type: object
+      required: [total, rosters]
+      properties:
+        total:
+          type: integer
+          description: Number of matching rosters (may exceed the returned page of 50).
+        rosters:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchRoster'
+    SearchRoster:
+      type: object
+      description: Search document (index rota-rosters, document id = rosterId).
+      required: [rosterId, fixture, lastEventType, score, employeeIds, assignments]
+      properties:
+        rosterId:
+          type: string
+        fixture:
+          type: string
+        lastEventType:
+          type: string
+          enum: [RosterSolved, RosterRepaired]
+        score:
+          type: object
+          required: [hard, medium, soft]
+          properties:
+            hard:
+              type: integer
+              format: int64
+            medium:
+              type: integer
+              format: int64
+            soft:
+              type: integer
+              format: int64
+        employeeIds:
+          type: array
+          items:
+            type: string
+        periodStart:
+          type: [string, 'null']
+          format: date-time
+          description: Earliest assignment start; null when the roster has no assignment.
+        periodEnd:
+          type: [string, 'null']
+          format: date-time
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [seatId, employeeId, start, end]
+            properties:
+              seatId:
+                type: string
+              employeeId:
+                type: string
+              skill:
+                type: [string, 'null']
+              start:
+                type: string
+                format: date-time
+              end:
+                type: string
+                format: date-time
+    ReindexResult:
+      type: object
+      required: [indexed]
+      properties:
+        indexed:
+          type: integer
+          description: Documents written (one per read_roster row).

@@ -647,3 +647,88 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
 - **W10 Consumer group.** `rota-projection`, `auto.offset.reset=earliest`, commit per record. A new
   group replays every routed event into the read model, and processed_event keeps the replay
   idempotent.
+
+## P13 — Elasticsearch search projection (2026-12-01)
+
+### X. Blocker + UNVERIFIED (no sandbox build, no Docker; confirm on the local run)
+
+- **X1 BLOCKER: Elasticsearch image tag is not in VERSIONS.md.** The brief says "image tag from
+  VERSIONS.md", and AGENTS.md forbids invented versions, so no tag is written anywhere.
+  - `elasticsearch.yml` uses `elasticsearch:${ELASTICSEARCH_TAG:-unresolved-...}`.
+  - `dev-up.ps1` reads the tag from VERSIONS.md into `ELASTICSEARCH_TAG`, and `-Stack
+    elasticsearch` stops when the row is missing.
+  - `SearchApiTest` reads VERSIONS.md at run time and fails with a clear message without the row.
+  - `verify_p13` fails `versions` until the row exists.
+
+  **Action for local/Samet:** resolve the highest stable tag of the Docker Hub official image
+  `elasticsearch` (as was done for redis in "P12 — Debezium audit + Redis"). Add the row
+  `| \`elasticsearch\` (Docker image) | <tag> | https://hub.docker.com/v2/repositories/library/elasticsearch/tags |`.
+  No other file changes are needed.
+- **X2 Elasticsearch REST API** (version-dependent details, plain HTTP).
+  - Calls used: `HEAD /rota-rosters`; `PUT /rota-rosters` with a mapping (`dynamic: strict`,
+    nested `assignments`); `PUT /rota-rosters/_doc/<id>?refresh=wait_for`;
+    `POST /rota-rosters/_bulk?refresh=wait_for` (NDJSON, checked for `"errors":false`);
+    `DELETE /rota-rosters`; `POST /rota-rosters/_search?filter_path=hits.total.value,hits.hits._source`;
+    `_count` in the test.
+  - Query DSL: `bool.filter`, `simple_query_string` on keyword fields, `nested` with `term` + `range`.
+  - Assumed stable across 8.x/9.x. If a newer major changes one of them, adapting the
+    request is mechanical; changing the semantics needs Opus.
+- **X3 Image defaults.**
+  - `curl` in the official image (compose healthcheck).
+  - `discovery.type=single-node` skips the production bootstrap checks (vm.max_map_count) on
+    Docker Desktop.
+  - The data dir `/usr/share/elasticsearch/data` is writable through the named volume.
+  - If the healthcheck probe is missing: mechanical fix, use another probe.
+- **X4 Elasticsearch auto-create.** If the index is deleted outside the app (not through
+  reindex), the next event PUT auto-creates `rota-rosters` with a dynamic mapping. Nested queries
+  then fail until `POST /api/search/reindex`. In-app reindex holds a lock, so it cannot race its own
+  consumer (Y6).
+- **X5 Timestamps.** jsonb renders timestamptz as `2026-11-23T05:00:00+00:00`, which Elasticsearch's
+  default `date` format accepts. The `from` / `to` query values are `OffsetDateTime.toString()`
+  (e.g. `2026-11-23T07:00+03:00`), also accepted.
+
+### Y. P13 assumptions and decisions
+
+- **Y1 ROADMAP P13 was "Persistence (SQLite)".** It was already superseded by P09 and marked for
+  re-scoping on 2026-11-27. Replaced by Samet's P13 brief.
+- **Y2 Where employees and times come from.**
+  - Neither the events (RosterSolved/RosterRepaired payload) nor `read_roster` contain employees
+    or shift times. The document's assignments therefore come from the write-side `assignment`
+    rows of that roster.
+  - Event path: roster + assignment rows, which are committed in the same transaction as the
+    outbox row, so they exist before the event can be read.
+  - Reindex path: `read_roster` (fixture, scores, last event type) + assignment rows.
+  - Alternative not taken: adding assignments to the events/read model (changes domain events,
+    P10-P12 payloads and tests).
+- **Y3 Idempotency by document id.** Document `_id` = roster id. The event is only a trigger and
+  the document is rebuilt from committed state, so duplicates and reordering converge to the same
+  document. No processed-event table is needed.
+- **Y4 Own consumer group.** `rota-search` (property `rota.search.group-id`), independent of
+  `rota-projection`, so each side gets every event and can be replayed separately.
+- **Y5 No client library, no JSON library.**
+  - Elasticsearch is called over HTTP with the JDK HttpClient.
+  - PostgreSQL builds the documents and the bulk NDJSON (`jsonb_build_object`, `string_agg`) and
+    reshapes the search reply into `{total, rosters}`.
+  - The query DSL is built in Java with a small JSON string escaper (unit-tested in
+    `SearchQueryTest`, user input escaped).
+  - Same reasoning as P12 W4: no Jackson or client-version coupling.
+- **Y6 Reindex.**
+  - Drops `rota-rosters`, recreates the mapping, and bulk-loads one document per `read_roster` row.
+  - `onEvent` and `reindex` are `synchronized` (one JVM), so an event cannot auto-create the
+    index mid-reindex.
+  - Code comments mark the shortcuts: one bulk request for the whole read model; a per-JVM lock
+    only.
+  - Reindex needs the read model filled (profile `projection` somewhere, or P12 replay).
+- **Y7 Search semantics.**
+  - All parameters are optional and combined with AND.
+  - `employeeId` / `from` / `to` share one nested query, so they must match the same assignment:
+    an overlap `start < to` and `end > from`.
+  - `q` is a `simple_query_string` over rosterId, fixture, lastEventType and employeeIds.
+  - At most 50 hits sorted by rosterId (shortcut: no paging).
+  - A bad `from`/`to` or `from >= to` gives 400 `invalid_parameter` (new Error code in rota.yaml).
+- **Y8 Profiles.** `search` requires `postgres`; `search` alone fails at startup. It is independent
+  of `events` and `projection`. The default profile has no search beans (asserted).
+- **Y9 Dev-only Elasticsearch.**
+  - `xpack.security.enabled=false`, bound to 127.0.0.1, with a DEV ONLY warning in the compose file
+    and in `.env.example`.
+  - Never use it exposed. Production would need security, TLS and credentials (not in scope).

@@ -31,6 +31,17 @@
   GET /api/read/rosters/{id}). Start Kafka and Redis first: scripts/dev-up.ps1 -Stack all, then
   -Stack redis. REDIS_HOST / REDIS_PORT are read from .env when present (localhost / 6379).
 
+.PARAMETER Search
+  P13: also activate Spring profile "search" (own Kafka consumer group -> Elasticsearch index
+  rota-rosters, GET /api/search/rosters, POST /api/search/reindex). Start Kafka and Elasticsearch
+  first: scripts/dev-up.ps1 -Stack all, then -Stack elasticsearch. ELASTICSEARCH_URL is read from
+  .env when present (http://localhost:9200). Reindex reads the P12 read model: add -Projection.
+
+.EXAMPLE
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack all
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack elasticsearch
+  pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Events -Search
+
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack all
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack redis
@@ -55,6 +66,7 @@ param(
     [switch]$SkipBuild,
     [switch]$Events,
     [switch]$Projection,
+    [switch]$Search,
     [ValidateSet('polling', 'cdc')]
     [string]$Relay = ''
 )
@@ -79,7 +91,7 @@ foreach ($line in Get-Content $envFile) {
     if ($eq -lt 1) { continue }
     $name = $trimmed.Substring(0, $eq).Trim()
     $value = $trimmed.Substring($eq + 1).Trim().Trim('"')
-    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY', 'REDIS_HOST', 'REDIS_PORT')) {
+    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY', 'REDIS_HOST', 'REDIS_PORT', 'ELASTICSEARCH_URL')) {
         [Environment]::SetEnvironmentVariable($name, $value, 'Process')
     }
 }
@@ -109,6 +121,7 @@ if (-not $jar) {
 $fixtures = Join-Path $repoRoot 'fixtures'
 $profiles = if ($Events) { 'postgres,events' } else { 'postgres' }
 if ($Projection) { $profiles += ',projection' }
+if ($Search) { $profiles += ',search' }
 Write-Host ("Starting {0} (profile {1}, database {2} on localhost:5432) on http://localhost:{3}" -f `
         $jar.Name, $profiles, $env:POSTGRES_DB, $Port) -ForegroundColor Cyan
 $javaArgs = @('-jar', $jar.FullName, "--server.port=$Port", "--rota.fixtures-dir=$fixtures", "--spring.profiles.active=$profiles")

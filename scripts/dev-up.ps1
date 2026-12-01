@@ -1,17 +1,21 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Start the local PostgreSQL, Kafka, Kafka Connect and/or Redis and wait until they are healthy.
+  Start the local PostgreSQL, Kafka, Kafka Connect, Redis and/or Elasticsearch and wait until they are healthy.
 
 .DESCRIPTION
-  platform/compose/postgres.yml, kafka.yml, connect.yml and redis.yml form one compose project
-  ("rota"). This script always passes all four files and starts only the services of -Stack:
+  platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml and elasticsearch.yml form one
+  compose project ("rota"). This script always passes all five files and starts only the services
+  of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
     all       (P10)           postgres + kafka
     connect   (P11)           postgres + kafka + connect (Debezium, 127.0.0.1:8083)
     redis     (P12)           redis               127.0.0.1:6379, volume rota-redisdata
-  For the P12 read side (profile projection) run -Stack all, then -Stack redis.
+    elasticsearch (P13)       elasticsearch       127.0.0.1:9200, volume rota-esdata (DEV ONLY, security off)
+  For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
+  -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
+  (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
   Stacks with postgres need the repo-root .env (copy .env.example to .env first; never commit
   .env). -Stack kafka uses .env when present, else .env.example (its values are then unused).
 
@@ -24,7 +28,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -35,7 +39,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -50,20 +54,34 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'postgres.yml'),
     '-f', (Join-Path $composeDir 'kafka.yml'),
     '-f', (Join-Path $composeDir 'connect.yml'),
-    '-f', (Join-Path $composeDir 'redis.yml'))
+    '-f', (Join-Path $composeDir 'redis.yml'),
+    '-f', (Join-Path $composeDir 'elasticsearch.yml'))
 
 $services = @{
-    postgres = @('postgres')
-    kafka    = @('kafka')
-    all      = @('postgres', 'kafka')
-    connect  = @('postgres', 'kafka', 'connect')
-    redis    = @('redis')
+    postgres      = @('postgres')
+    kafka         = @('kafka')
+    all           = @('postgres', 'kafka')
+    connect       = @('postgres', 'kafka', 'connect')
+    redis         = @('redis')
+    elasticsearch = @('elasticsearch')
 }[$Stack]
 $targets = @{
-    postgres = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
-    kafka    = @{ Container = 'rota-kafka'; Address = '127.0.0.1:9092' }
-    connect  = @{ Container = 'rota-connect'; Address = 'http://127.0.0.1:8083' }
-    redis    = @{ Container = 'rota-redis'; Address = '127.0.0.1:6379' }
+    postgres      = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
+    kafka         = @{ Container = 'rota-kafka'; Address = '127.0.0.1:9092' }
+    connect       = @{ Container = 'rota-connect'; Address = 'http://127.0.0.1:8083' }
+    redis         = @{ Container = 'rota-redis'; Address = '127.0.0.1:6379' }
+    elasticsearch = @{ Container = 'rota-elasticsearch'; Address = 'http://127.0.0.1:9200' }
+}
+
+# Elasticsearch image tag from VERSIONS.md (elasticsearch.yml does not repeat it).
+$esRow = Select-String -Path (Join-Path $repoRoot 'VERSIONS.md') -Pattern '^\|\s*`elasticsearch`[^|]*\|\s*([^|\s]+)\s*\|' |
+    Select-Object -First 1
+if ($esRow) {
+    $env:ELASTICSEARCH_TAG = $esRow.Matches[0].Groups[1].Value
+}
+elseif ($services -contains 'elasticsearch') {
+    Write-Host 'VERSIONS.md has no `elasticsearch` (Docker image) row. Resolve the tag and add it first (QUESTIONS.md P13 X1).' -ForegroundColor Red
+    exit 2
 }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {

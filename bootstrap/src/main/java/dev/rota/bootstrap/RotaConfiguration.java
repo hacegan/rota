@@ -11,6 +11,7 @@ import dev.rota.application.UnitOfWork;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
 import dev.rota.projection.ProjectionConfiguration;
+import dev.rota.search.SearchConfiguration;
 import dev.rota.solver.RosterRepairer;
 import dev.rota.solver.RosterSolver;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +41,9 @@ import java.time.Duration;
  *       routed topics into read_roster (idempotent), Redis cache, GET /api/read/rosters/{id}
  *       ({@link ProjectionConfiguration}, {@link ReadRosterController}).</li>
  *   <li>{@code projection} without {@code postgres}: refused at startup (read_roster lives in PostgreSQL).</li>
+ *   <li>{@code postgres,search} (P13): Elasticsearch search projection with its own consumer group;
+ *       GET /api/search/rosters, POST /api/search/reindex ({@link SearchConfiguration},
+ *       {@link SearchController}). {@code search} without {@code postgres}: refused at startup.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -53,7 +57,8 @@ import java.time.Duration;
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
-@Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class})
+@Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
+        SearchConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
@@ -112,6 +117,15 @@ public class RotaConfiguration {
         throw new IllegalStateException(
                 "Spring profile 'projection' requires profile 'postgres' (read_roster lives in PostgreSQL). "
                         + "Use spring.profiles.active=postgres,projection");
+    }
+
+    /** Fail fast: search documents are built from the roster tables and the read model in PostgreSQL. */
+    @Bean
+    @Profile("search & !postgres")
+    Object searchRequiresPostgres() {
+        throw new IllegalStateException(
+                "Spring profile 'search' requires profile 'postgres' (documents are built from PostgreSQL). "
+                        + "Use spring.profiles.active=postgres,search");
     }
 
     @Bean
