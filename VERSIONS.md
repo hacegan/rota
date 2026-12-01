@@ -342,3 +342,20 @@ Highest stable numeric tag (no "latest", no "alpine", no rc/beta/alpha, no distr
 | Artifact | Version | Source URL |
 | --- | --- | --- |
 | `redis` (Docker image) | 8.12.0 | https://hub.docker.com/v2/repositories/library/redis/tags |
+
+## P13 — Elasticsearch (resolved 2026-12-01)
+
+### Elasticsearch image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/elasticsearch/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Highest stable numeric tag (no "latest", no "alpine", no rc/beta/alpha): **9.5.7**
+
+Note: the Elasticsearch Java client comes from the Spring Boot BOM; no separate pin.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `elasticsearch` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/elasticsearch/tags |
