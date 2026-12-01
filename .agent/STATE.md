@@ -1401,6 +1401,29 @@ P07 verify: 6 OK, 0 WARN, 0 FAIL
 P07 verify passed.
 ```
 
+## Local verify (green, 2026-12-01, P12)
+
+Phase: P12. Machine role: local. All twelve exit 0. P12 marked DONE.
+
+### p12 - exit code 0
+
+```text
+Rota P12 verify: 14 OK, 0 WARN, 0 FAIL
+OK    layout             projection module, V6, compose, scripts
+OK    compose            redis:8.12.0, 127.0.0.1:6379, rota-redisdata, healthcheck, no version key
+OK    versions           redis 8.12.0, spring-data-redis, testcontainers 2.0.5
+OK    secrets            .env ignored and untracked; .env.example has the 3 keys
+OK    docker             daemon reachable
+OK    config             docker compose config --quiet (redis.yml)
+OK    build              mvnw -q -DskipTests package
+OK    test               mvnw -q test
+OK    projection         tests 1-4: read model, duplicate no-op, cache hit, repair evicts
+OK    wiring             default profile unchanged; postgres/events API tests green
+OK    archunit           domain/application: no Spring, Timefold, JPA, Kafka, Redis; adapters isolated
+OK    archrules          Spring, Timefold, JPA, Kafka, Redis rules present for domain + application
+P12 verify passed.
+```
+
 ## Verify log
 
 | Phase | Command | Result | Date |
