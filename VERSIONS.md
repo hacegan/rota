@@ -316,3 +316,29 @@ Highest stable numeric tag with `.Final` suffix (no Alpha, Beta, CR, Nightly, la
 | Artifact | Version | Source URL |
 | --- | --- | --- |
 | `debezium/connect` (Docker image) | 3.0.0.Final | https://hub.docker.com/v2/repositories/debezium/connect/tags |
+
+## P12 — Debezium audit + Redis (resolved 2026-12-01)
+
+### Debezium Connect image tag (re-resolved with pagination)
+
+Command:
+```powershell
+$tags=@(); $url='https://hub.docker.com/v2/repositories/debezium/connect/tags?page_size=100'; while($url){ $r=Invoke-RestMethod $url; $tags += $r.results.name; $url=$r.next }; $tags | Where-Object { $_ -match '^\d+\.\d+\.\d+\.Final$' } | Sort-Object { [version]($_ -replace '\.Final$','') } -Descending | Select-Object -First 5
+```
+
+Result (top 5): 3.0.0.Final, 2.7.3.Final, 2.7.2.Final, 2.7.1.Final, 2.7.0.Final
+
+Highest stable: **3.0.0.Final** — unchanged from previous resolution. No update to VERSIONS.md or connect.yml needed.
+
+### Redis image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/redis/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Highest stable numeric tag (no "latest", no "alpine", no rc/beta/alpha, no distro suffix like trixie/bookworm): **8.12.0**
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `redis` (Docker image) | 8.12.0 | https://hub.docker.com/v2/repositories/library/redis/tags |
