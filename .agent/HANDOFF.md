@@ -1,172 +1,160 @@
-# Handoff — P11 Debezium CDC outbox routing (company Claude sandbox → local Windows)
+# Handoff — P12 CQRS read model + Redis cache + idempotent consumer (company Claude sandbox → local Windows)
 
-Date: 2026-11-30. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was built, tested, run or committed; no git or docker command was run. P10 is DONE (see
-STATE.md). Do not mark P11 DONE until `verify p11` exits 0 and p09/p10 stay green.
+Date: 2026-12-01. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
+Nothing was built, tested, run or committed; no git or docker command was run. P11 is DONE (see
+STATE.md). Do not mark P12 DONE until `verify p12` exits 0 and p08/p11 stay green.
 
 ## Scope
 
-- **Compose (one project `rota`):**
-  - `platform/compose/connect.yml`:
-    - `debezium/connect:3.0.0.Final` (VERSIONS.md), container `rota-connect`;
-    - `127.0.0.1:8083:8083`;
-    - `depends_on` kafka + postgres with `condition: service_healthy`;
-    - healthcheck `curl /connectors`, no `version:` key, no secrets;
-    - Connect state topics `rota_connect_{configs,offsets,statuses}` with replication factor 1.
-  - `postgres.yml`: `command` with `wal_level=logical`, `max_wal_senders=10`,
-    `max_replication_slots=10`. Volume `rota-pgdata` and port `127.0.0.1:5432` unchanged.
-  - `kafka.yml`:
-    - `name: rota` (was `rota-kafka`, so `depends_on` can resolve);
-    - extra listener `DOCKER://kafka:29092` (compose network only); host listener unchanged.
-- **Connector:** `platform/connect/outbox-connector.json` (flat config for
-  `PUT /connectors/<name>/config`).
-  - PostgresConnector settings:
-    - `plugin.name=pgoutput`, `slot.name=rota_outbox`;
-    - `publication.name=rota_outbox_publication`, `publication.autocreate.mode=filtered`;
-    - `table.include.list=public.outbox`, `snapshot.mode=no_data`;
-    - String key/value converters.
-  - EventRouter SMT:
-    - topic `rota.${routedByValue}.events` routed by `aggregate_type` (Roster → `rota.Roster.events`);
-    - key `aggregate_id`, payload `payload`, event id `id`;
-    - headers `eventId`, `eventType`, `aggregateType` (the poller's names).
-  - DB host, port, name, user and password are `__POSTGRES_*__` placeholders.
-- **`scripts/register-outbox-connector.ps1`:**
-  - loads `.env` into memory and fills the placeholders (host `postgres`, port 5432 as seen from
-    Connect);
-  - PUTs `http://localhost:8083/connectors/rota-outbox/config`, then polls `/status` until the
-    connector and its tasks are RUNNING;
-  - exit 1 on HTTP error, FAILED or timeout; exit 2 on missing `.env`, missing config or
-    unreachable Connect;
-  - never prints the password.
-- **Relay selection:**
-  - `rota.outbox.relay=polling|cdc` (`OutboxRelayMode`, default `polling`; anything else fails
-    startup);
-  - `MessagingConfiguration.outboxPollingLoop` builds the loop disabled for `cdc`;
-  - `application-events.properties` reads `ROTA_OUTBOX_RELAY`; `.env.example` documents it;
-  - `run-api-postgres.ps1 -Events -Relay cdc`;
-  - the poller's default topic is now `rota.Roster.events` (same as CDC; QUESTIONS U4);
-  - the default profile is unchanged (no event beans).
-- **Scripts:**
-  - `dev-up.ps1 -Stack postgres|kafka|all|connect`:
-    - always passes all three files and `up -d <services>`;
-    - waits for health;
-    - migrates the P10 `rota-kafka` project once with `docker compose -p rota-kafka ... down`,
-      never `-v`.
-  - `dev-down.ps1 -Stack postgres|kafka|connect|all`:
-    - `all` runs `down`;
-    - the other stacks run `rm -s -f <services>`; stopping postgres or kafka also removes
-      connect;
-    - never `-v`.
-- **Tests:**
-  - `bootstrap/CdcOutboxApiTest` (Testcontainers on one network: postgres with logical WAL,
-    apache/kafka with listener `kafka:19092`, debezium/connect). It registers the repo's
-    connector config once, then waits for RUNNING and an active slot.
-    1. The PUT returns 200/201; connector and task are RUNNING; slot `rota_outbox` is active; the
-       publication covers `public.outbox`.
-    2. `rota.outbox.relay=cdc` → `OutboxPollingLoop.enabled()` is false. API solve leads to one
-       record on `rota.Roster.events`: key = roster id, header `eventId` = outbox id, header
-       `eventType` = RosterSolved. `published_at` stays null (proof it was not the poller).
-    3. Three solves + one repair give one record per outbox row on the topic; no `eventId` occurs
-       twice; topic records = outbox rows.
-    4. An outbox write inside a rolled-back unit of work leaves no row. After a committed marker
-       solve arrives on the topic, no record for the rolled-back key exists.
-  - `messaging/OutboxRelayModeTest` (4, no Docker): parsing, default, unknown value, and cdc
-    building the loop disabled.
-  - ArchUnit tests unchanged. No Maven module depends on Debezium.
-- **ADR 0003:** why CDC replaces polling, the costs, the fallback (pause the connector, set
-  `rota.outbox.relay=polling`, duplicates absorbed by `eventId`, optional manual mark of
-  already-streamed rows), and switching polling → cdc (drain first).
-- **`scripts/verify_p11.ps1`** (registered as `p11`):
-  - static checks: layout, compose, connector, relay, versions;
-  - then docker, `compose config` with all three files, build, test;
-  - reports: cdc, p10, archunit.
+- **Migration V6** (`persistence/.../V6__create_read_model.sql`):
+  - `read_roster`: roster_id pk, fixture, last_event_type, hard/medium/soft score,
+    assigned_seats (nullable), unassigned_seats, changed_seat_ids jsonb, last_event_id uuid,
+    occurred_at, events_applied, updated_at;
+  - `processed_event`: event_id uuid **primary key**, event_type, aggregate_id, processed_at.
+- **Module `projection`** (`dev.rota.projection`, depends on no other Rota module):
+  - `ReadRosterStore` (JdbcTemplate + TransactionTemplate). `apply(eventId, eventType, payload)`
+    runs in one transaction:
+    - `insert into processed_event ... on conflict (event_id) do nothing returning ...`; no row
+      returned means a duplicate, and nothing else runs;
+    - otherwise, for RosterSolved / RosterRepaired, upsert `read_roster`. It only overwrites when
+      the event is not older than the stored row, and keeps `assigned_seats` across a repair.
 
-  It never starts or stops the stack and never registers a connector locally.
+    The payload is parsed by PostgreSQL (`->>`). `findJson(id)` builds the API JSON with
+    `jsonb_build_object`.
+  - `ReadRosterCache` (StringRedisTemplate):
+    - key `rota:read-roster:<id>`, `set` with TTL, `delete`;
+    - Redis errors are logged and become a miss or a no-op.
+  - `ReadRosters`:
+    - `find(id)`: cache-aside; misses are not cached;
+    - `onEvent(...)`: `apply`, then evict when it was a new RosterRepaired (after commit).
+  - `ProjectionListener`: spring-kafka `MessageListener`. It reads the `eventId` / `eventType`
+    headers (quotes stripped, falling back to the payload) and skips tombstones.
+  - `ProjectionConfiguration` (`@Profile("projection")`):
+    - `LettuceConnectionFactory` / `StringRedisTemplate`;
+    - `KafkaMessageListenerContainer` on pattern `rota[.].+[.]events`, AckMode.RECORD, earliest,
+      no auto-commit, `metadata.max.age.ms=5000`.
+
+    Properties: `rota.redis.host/port`, `rota.projection.cache-ttl` (PT10M),
+    `rota.projection.group-id`, `rota.projection.topic-pattern`, `rota.kafka.bootstrap-servers`.
+  - pom: spring-kafka 4.2.0; spring-jdbc, spring-data-redis and lettuce-core Boot-managed (V1).
+- **Bootstrap:**
+  - `ReadRosterController` `GET /api/read/rosters/{id}` (`@Profile("projection")`). It returns
+    the JSON as-is; 404 goes through `RosterNotFoundException` → `roster_not_found`.
+  - `RotaConfiguration` imports `ProjectionConfiguration`; `projection & !postgres` fails at
+    startup.
+  - `application-projection.properties`.
+  - pom: `rota-projection`.
+- **Contract:** `rota.yaml` path `/api/read/rosters/{id}` (`getReadRoster`) and schema `ReadRoster`.
+- **Compose:** `platform/compose/redis.yml`:
+  - `redis:8.12.0` (VERSIONS.md), container `rota-redis`, `127.0.0.1:6379:6379`;
+  - volume `rota-redisdata`, AOF on, healthcheck `redis-cli ping`;
+  - project `rota`, no `version:`, no password.
+- **Scripts:**
+  - `dev-up.ps1 -Stack redis`, `dev-down.ps1 -Stack redis`. Both now pass all four compose files;
+    `dev-down -Stack all` stops Redis too; never `-v`.
+  - `run-api-postgres.ps1 -Projection`.
+  - `.env.example`: `REDIS_HOST`, `REDIS_PORT`.
+- **Tests:**
+  - `bootstrap/ProjectionApiTest` (Testcontainers postgres:19.0, apache/kafka:4.4.0,
+    redis:8.12.0; profiles `postgres,projection`; events produced straight to
+    `rota.Roster.events`, one partition, in the EventPayloads format with headers):
+    1. GET is 404 first; after a RosterSolved it returns 200 with the fields (eventsApplied 1).
+    2. The same event twice + a marker: processed_event has one row and events_applied = 1.
+    3. The first GET fills Redis (TTL > 0). The row is changed in the database; the second GET
+       still returns the cached JSON (cache hit).
+    4. GET caches; a RosterRepaired is processed; the key disappears; GET shows RosterRepaired,
+       changedSeatIds, kept assignedSeats, eventsApplied 2.
+  - `DefaultProfileWiringTest` +1: no ReadRosters, listener container, RedisConnectionFactory or
+    ReadRosterController.
+  - ArchUnit: `domainMustNotDependOnRedis`, `applicationMustNotDependOnRedis`; application must not
+    depend on `dev.rota.projection`; new `projection/ProjectionArchitectureTest`.
+- **`scripts/verify_p12.ps1`** (registered as `p12`):
+  - static checks: layout, compose, migration + idempotency, profile, contract, versions;
+  - then docker, `compose config` with all four files, build, test;
+  - reports: projection, wiring, archunit (domain, application, persistence, messaging,
+    projection), plus a static check that the archunit rules exist.
 
 ## What local must run
 
 ```powershell
 git pull --rebase origin main        # after company Windows commits/pushes these files
 # Docker Desktop must be running (Testcontainers)
-pwsh -NoProfile -File scripts/verify.ps1 p09   # postgres.yml gained a command; checks unchanged
-pwsh -NoProfile -File scripts/verify.ps1 p10   # polling relay unchanged
-pwsh -NoProfile -File scripts/verify.ps1 p11   # first run pulls debezium/connect:3.0.0.Final
+pwsh -NoProfile -File scripts/verify.ps1 p08   # default profile unchanged (E2E)
+pwsh -NoProfile -File scripts/verify.ps1 p11   # CDC unchanged; dev-up/down now pass redis.yml too
+pwsh -NoProfile -File scripts/verify.ps1 p12   # first run pulls redis:8.12.0
 ```
 
 Then:
 
 1. Record the exact outputs and exit codes in `.agent/STATE.md`.
 2. Optional manual check:
-   - Run `dev-up.ps1 -Stack connect`. The first run moves Kafka from project `rota-kafka`;
-     `rota-postgres` restarts with logical WAL.
-   - Run `register-outbox-connector.ps1`, then `run-api-postgres.ps1 -Events -Relay cdc`, then
-     `POST /api/rosters/solve?fixture=mini`.
-   - Read the topic:
-     `docker exec rota-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic rota.Roster.events --from-beginning --property print.headers=true`.
+   - `dev-up.ps1 -Stack all`, then `dev-up.ps1 -Stack redis`, then
+     `run-api-postgres.ps1 -Events -Projection`.
+   - `POST /api/rosters/solve?fixture=mini`, then `GET /api/read/rosters/<id>` (eventually 200).
    - `dev-down.ps1 -Stack all`.
 3. Failures:
    - Mechanical fixes are allowed:
-     - the Testcontainers listener method name (T1);
-     - Connect image env, healthcheck probe (T2);
-     - a renamed connector option (T3);
-     - `header.converter` (T4);
-     - script plumbing and timeouts.
+     - a missing Boot-managed version (V1, but the numbers come from Samet);
+     - the Redis readiness log line (V7);
+     - moved imports, script plumbing.
    - These go back to Opus:
-     - routing, key or payload semantics;
-     - test expectations;
-     - a Connect / Kafka 4.4 protocol clash (T7, needs a version from Samet);
-     - anything that would delete a volume or drop the slot.
-4. Mark P11 DONE only if `verify p11` exits 0 and p09/p10 stay green.
+     - Boot auto-configuring Redis in the default profile (V3);
+     - SQL or transaction semantics;
+     - test expectations, cache or eviction behaviour.
+4. Mark P12 DONE only if `verify p12` exits 0 and p08/p11 stay green.
 
 ## Expected result (predicted, not observed)
 
 | Check | Prediction |
 | --- | --- |
-| p09 | Green; `postgres.yml` checks still match (image, port, volume, healthcheck) |
-| p10 | Green; poller unchanged with the default `rota.outbox.relay=polling`; `kafka.yml` checks still match |
-| p11 static checks, docker, config | OK |
-| p11 build, test | OK if T1-T3 hold. CdcOutboxApiTest adds about 1-3 min (Connect startup, slot creation) |
-| p11 cdc, p10, archunit | OK |
+| p08 | Green; the default profile has no projection beans |
+| p11 | Green; CDC unchanged |
+| p12 static checks, docker, config | OK |
+| p12 build, test | OK if V1-V4 hold. ProjectionApiTest adds about 30-60 s (Redis + Spring context) |
+| p12 projection, wiring, archunit, archrules | OK |
 
 ## Known risks
 
-- **Debezium 3.0 option names** (T3) and the **image's env conventions** (T2): most likely to
-  need a mechanical rename.
-- **Testcontainers `withListener`** (T1) for the Connect → Kafka hop inside Docker.
-- **Header format** through Connect's header converter (T4).
-- **WAL retention** while Connect is stopped and the slot stays (T6).
-- **Topic default changed** to `rota.Roster.events` (U4): nothing consumes the old topic yet.
-- **Compose project migration** from `rota-kafka` (T8): one-time; the volume is kept.
-- **ROADMAP:** P11 "CLI" was replaced by this scope (U1). The CLI needs a new slot after
-  Validation.
+- **Boot-managed Redis client versions** (V1) and **possible Boot Redis auto-config** (V3).
+- **spring-kafka listener-container wiring by hand** (V4): if the container does not start as a
+  bean, the tests time out waiting for processed_event.
+- **Stale cache window** (W8): a read racing a repair commit can re-cache old JSON until the TTL
+  expires.
+- **Read side is eventually consistent:** 404 until the event is projected.
+- **ROADMAP:** P12 "Export" was replaced by this scope (W1). Export needs a new slot.
 
 ## Changed files
 
 Modified:
 
-- `platform/compose/postgres.yml`: logical WAL `command`, project note
-- `platform/compose/kafka.yml`: project `rota`, internal listener `kafka:29092`
-- `messaging/src/main/java/dev/rota/messaging/MessagingConfiguration.java`: `rota.outbox.relay`
-  gates the poller; default topic `rota.Roster.events`
-- `bootstrap/src/main/resources/application-events.properties`: `rota.outbox.relay`, topic default
-- `.env.example`: `ROTA_OUTBOX_RELAY`, topic default
-- `scripts/dev-up.ps1`, `scripts/dev-down.ps1`: one project, `-Stack connect`, P10 migration
-- `scripts/run-api-postgres.ps1`: `-Relay polling|cdc`
-- `scripts/verify.ps1`: register `p11`
-- `docs/plan/ROADMAP.md`: P11 row and section, with the reason; CLI references updated
+- `pom.xml`: module `projection` (before `bootstrap`)
+- `.env.example`: `REDIS_HOST`, `REDIS_PORT`
+- `domain/src/test/java/dev/rota/domain/ArchitectureTest.java`: Redis rule
+- `application/src/test/java/dev/rota/application/ApplicationArchitectureTest.java`: Redis rule,
+  projection package
+- `bootstrap/pom.xml`: `rota-projection`
+- `bootstrap/src/main/java/dev/rota/bootstrap/RotaConfiguration.java`: import
+  `ProjectionConfiguration`, fail-fast bean
+- `bootstrap/src/test/java/dev/rota/bootstrap/DefaultProfileWiringTest.java`: +1 test
+- `docs/contracts/openapi/rota.yaml`: read endpoint + `ReadRoster`
+- `scripts/dev-up.ps1`, `scripts/dev-down.ps1`: `-Stack redis`, `redis.yml`
+- `scripts/run-api-postgres.ps1`: `-Projection`
+- `scripts/verify.ps1`: register `p12`
+- `docs/plan/ROADMAP.md`: P12 row and section, with the reason
 - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 New:
 
-- `platform/compose/connect.yml`
-- `platform/connect/outbox-connector.json`
-- `scripts/register-outbox-connector.ps1`
-- `scripts/verify_p11.ps1`
-- `messaging/src/main/java/dev/rota/messaging/OutboxRelayMode.java`
-- `messaging/src/test/java/dev/rota/messaging/OutboxRelayModeTest.java`
-- `bootstrap/src/test/java/dev/rota/bootstrap/CdcOutboxApiTest.java`
-- `docs/adr/0003-debezium-cdc-outbox.md`
+- `persistence/src/main/resources/db/migration/V6__create_read_model.sql`
+- `projection/pom.xml`
+- `projection/src/main/java/dev/rota/projection/`: `ProjectionConfiguration.java`,
+  `ProjectionListener.java`, `ReadRosterCache.java`, `ReadRosterStore.java`, `ReadRosters.java`
+- `projection/src/test/java/dev/rota/projection/ProjectionArchitectureTest.java`
+- `bootstrap/src/main/java/dev/rota/bootstrap/ReadRosterController.java`
+- `bootstrap/src/main/resources/application-projection.properties`
+- `bootstrap/src/test/java/dev/rota/bootstrap/ProjectionApiTest.java`
+- `platform/compose/redis.yml`
+- `scripts/verify_p12.ps1`
 
-Not changed: domain, application, persistence (code, migrations, tests), the other messaging
-classes, ArchUnit tests, poms, VERSIONS.md, STACK.md, AGENTS.md, `.gitignore`, earlier verify
-scripts, P10 tests.
+Not changed: messaging, persistence code, earlier migrations, connect/kafka/postgres compose files,
+VERSIONS.md, STACK.md, AGENTS.md, earlier verify scripts, P09-P11 tests.

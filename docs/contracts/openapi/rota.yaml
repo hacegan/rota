@@ -8,6 +8,7 @@ info:
 
     Scope (P06): solve a fixture, repair the sick fixture, read back a stored roster.
     Rosters are kept in memory only (no database); they are lost on restart.
+    P12 adds the CQRS read endpoint `/api/read/rosters/{id}` (profile `projection` only).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -103,6 +104,35 @@ paths:
                 $ref: '#/components/schemas/Roster'
         '404':
           description: No roster with this id (rosters are in memory and lost on restart).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/read/rosters/{id}:
+    get:
+      operationId: getReadRoster
+      summary: Read the CQRS read model of a roster (P12, profile projection)
+      description: |
+        Served only when the API runs with Spring profiles `postgres,projection`; otherwise the
+        path does not exist (404 without the `Error` body). Built from RosterSolved /
+        RosterRepaired events consumed from Kafka, so it is eventually consistent: a roster appears
+        here shortly after its event was published. Cached in Redis (cache-aside, TTL); a
+        RosterRepaired event evicts the entry.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The read model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadRoster'
+        '404':
+          description: No event for this roster id has been projected (yet).
           content:
             application/json:
               schema:
@@ -238,3 +268,42 @@ components:
         kind:
           type: string
           enum: [REASSIGNED, LEFT_EMPTY, FILLED]
+    ReadRoster:
+      type: object
+      description: Denormalized read model (table read_roster), one per roster, from its latest event.
+      required: [rosterId, fixture, lastEventType, score, assignedSeats, unassignedSeats, changedSeatIds,
+                 lastEventId, occurredAt, eventsApplied, updatedAt]
+      properties:
+        rosterId:
+          type: string
+        fixture:
+          type: string
+        lastEventType:
+          type: string
+          enum: [RosterSolved, RosterRepaired]
+        score:
+          $ref: '#/components/schemas/ScoreSummary'
+        assignedSeats:
+          type: [integer, 'null']
+          description: From RosterSolved; a later RosterRepaired keeps the previous value (null if never solved).
+        unassignedSeats:
+          type: integer
+        changedSeatIds:
+          type: array
+          description: Seats changed by the last RosterRepaired; empty after a RosterSolved.
+          items:
+            type: string
+        lastEventId:
+          type: string
+          format: uuid
+          description: Outbox event id of the event this state reflects.
+        occurredAt:
+          type: string
+          format: date-time
+          description: When that event occurred. Older events delivered late never overwrite newer state.
+        eventsApplied:
+          type: integer
+          description: Number of distinct events applied to this row (duplicates are not counted).
+        updatedAt:
+          type: string
+          format: date-time

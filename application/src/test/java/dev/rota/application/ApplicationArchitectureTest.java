@@ -45,11 +45,19 @@ class ApplicationArchitectureTest {
         rule.check(APPLICATION);
     }
 
+    /** P12: the Redis cache lives in the projection module. */
+    @Test
+    void applicationMustNotDependOnRedis() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.data.redis..", "io.lettuce..", "redis.clients..");
+        rule.check(APPLICATION);
+    }
+
     @Test
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.bootstrap..");
+                        "dev.rota.projection..", "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
 }

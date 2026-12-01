@@ -6,8 +6,11 @@ import dev.rota.application.UnitOfWork;
 import dev.rota.messaging.OutboxPollingLoop;
 import dev.rota.messaging.OutboxRelay;
 import dev.rota.persistence.OutboxEventWriter;
+import dev.rota.projection.ReadRosters;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -43,5 +46,14 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(KafkaTemplate.class).length);
         assertEquals(1, context.getBeanNamesForType(DomainEventPort.class).length);
         assertEquals(1, context.getBeanNamesForType(UnitOfWork.class).length);
+    }
+
+    /** P12: without profile "projection" there is no consumer, no Redis client and no read endpoint. */
+    @Test
+    void noProjectionBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(ReadRosters.class).length);
+        assertEquals(0, context.getBeanNamesForType(KafkaMessageListenerContainer.class).length);
+        assertEquals(0, context.getBeanNamesForType(RedisConnectionFactory.class).length);
+        assertEquals(0, context.getBeanNamesForType(ReadRosterController.class).length);
     }
 }

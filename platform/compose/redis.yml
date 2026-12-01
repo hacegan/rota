@@ -1,0 +1,28 @@
+# Local Redis for Rota (P12): cache for the CQRS read model (profile "projection").
+# Compose v2 file: no "version:" key.
+# Part of compose project "rota" with postgres.yml, kafka.yml and connect.yml; start/stop only through
+# scripts/dev-up.ps1 -Stack redis and scripts/dev-down.ps1 -Stack redis|all.
+# dev-down.ps1 never removes the named volume. No secrets: no password, bound to loopback only.
+name: rota
+
+services:
+  redis:
+    # Tag from VERSIONS.md ("redis (Docker image)"). Keep in step with ProjectionApiTest.
+    image: redis:8.12.0
+    container_name: rota-redis
+    # Append-only file so the cache survives restarts in rota-redisdata (it is only a cache; losing
+    # it is harmless, entries are rebuilt from PostgreSQL on the next read).
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - rota-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  rota-redisdata:
+    name: rota-redisdata
