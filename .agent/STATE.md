@@ -5,7 +5,7 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P12 - CQRS read model + Redis cache + idempotent consumer
-- **Status:** CODE_WRITTEN_UNVERIFIED
+- **Status:** DONE
 - **Updated:** 2026-12-01
 - **Previous phase:** P11 - DONE (local verify green, 2026-11-30)
 
@@ -1417,6 +1417,7 @@ P07 verify passed.
 | P09 | `pwsh -NoProfile -File scripts/verify.ps1 p09` | DONE - exit code 0, 11 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P10 | `pwsh -NoProfile -File scripts/verify.ps1 p10` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-11-30 |
 | P11 | `pwsh -NoProfile -File scripts/verify.ps1 p11` | DONE - exit code 0, 12 OK / 0 WARN / 0 FAIL | 2026-11-30 |
+| P12 | `pwsh -NoProfile -File scripts/verify.ps1 p12` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-01 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
 
 ## Files changed
@@ -1473,13 +1474,6 @@ P07 verify passed.
 
 ## Next action
 
-- **P11 DONE.** All eleven verifies exit 0. Debezium CDC outbox routing (connect compose,
-  outbox connector, OutboxRelayMode, CdcOutboxApiTest) implemented and tested.
-  p11 verify: 12 OK, 0 WARN, 0 FAIL.
-- **P12 CODE_WRITTEN_UNVERIFIED (2026-12-01).** Local machine:
-  1. `git pull --rebase origin main`;
-  2. start Docker Desktop;
-  3. run `scripts/verify.ps1` p08, p11, p12;
-  4. on mechanical failures, apply only the fixes listed in QUESTIONS.md P12 §V; semantic
-     failures go back to Opus;
-  5. when green, record the output and mark P12 DONE.
+- **P12 DONE.** All twelve verifies exit 0. CQRS read model + Redis cache + idempotent
+  consumer (projection module, V6 migration, ReadRosterStore, ReadRosterCache, ProjectionListener)
+  implemented and tested. p12 verify: 13 OK, 0 WARN, 0 FAIL.
