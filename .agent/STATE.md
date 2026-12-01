@@ -5,7 +5,7 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P13 - Elasticsearch search projection
-- **Status:** CODE_WRITTEN_UNVERIFIED
+- **Status:** BLOCKED (SearchApiTest.searchByEmployeeAndDateRange fails: search returns empty)
 - **Updated:** 2026-12-01
 - **Previous phase:** P12 - DONE (local verify green, 2026-12-01)
 - **Blocker:** VERSIONS.md has no `elasticsearch` image row (QUESTIONS.md P13 X1). Add it before
@@ -1559,15 +1559,9 @@ P12 verify passed.
 
 ## Next action
 
-- **P12 DONE.** All twelve verifies exit 0. CQRS read model + Redis cache + idempotent
-  consumer (projection module, V6 migration, ReadRosterStore, ReadRosterCache, ProjectionListener)
-  implemented and tested. p12 verify: 13 OK, 0 WARN, 0 FAIL.
-- **P13 CODE_WRITTEN_UNVERIFIED (2026-12-01).** Local machine:
-  1. Resolve the Elasticsearch image tag (Docker Hub `library/elasticsearch`, highest stable) and
-     add the `elasticsearch` (Docker image) row to VERSIONS.md (QUESTIONS.md P13 X1);
-  2. `git pull --rebase origin main`;
-  3. start Docker Desktop;
-  4. run `scripts/verify.ps1` p08, p12, p13;
-  5. on mechanical failures, apply only the fixes listed in QUESTIONS.md P13 §X; semantic
-     failures go back to Opus;
-  6. when green, record the output and mark P13 DONE.
+- **P13 BLOCKED.** SearchApiTest.searchByEmployeeAndDateRange fails: search returns empty
+  (JSON path `$.rosters[*].rosterId` expected 'r1' but was empty). The document is indexed
+  (awaitDocument passes) but the search query returns no results. Likely a logic issue in
+  the nested query or date range filtering. Requires Opus investigation.
+- Elasticsearch tag resolved: 9.5.7 (recorded in VERSIONS.md).
+- Mechanical fix applied: added elasticsearch row to VERSIONS.md (was missing).
