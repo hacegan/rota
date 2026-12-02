@@ -65,7 +65,7 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.bootstrap..");
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
 
@@ -82,6 +82,13 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnRabbit() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("com.rabbitmq..", "org.springframework.amqp..");
+        rule.check(APPLICATION);
+    }
+
+    /** P15: Resilience4j lives in the saga module. */
+    @Test
+    void applicationMustNotDependOnResilience4j() {
+        ArchRule rule = noClasses().should().dependOnClassesThat().resideInAPackage("io.github.resilience4j..");
         rule.check(APPLICATION);
     }
 }

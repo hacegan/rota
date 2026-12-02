@@ -78,4 +78,12 @@ class ArchitectureTest {
                 .resideInAnyPackage("com.rabbitmq..", "org.springframework.amqp..");
         rule.check(domainClasses);
     }
+
+    /** P15: Resilience4j lives in the saga module. */
+    @Test
+    void domainMustNotDependOnResilience4j() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat().resideInAPackage("io.github.resilience4j..");
+        rule.check(domainClasses);
+    }
 }

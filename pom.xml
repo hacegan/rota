@@ -33,6 +33,7 @@
     <module>projection</module>
     <module>search</module>
     <module>jobs</module>
+    <module>saga</module>
     <module>bootstrap</module>
   </modules>
 </project>

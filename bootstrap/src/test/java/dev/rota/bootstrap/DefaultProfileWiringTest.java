@@ -10,6 +10,10 @@ import dev.rota.messaging.OutboxPollingLoop;
 import dev.rota.messaging.OutboxRelay;
 import dev.rota.persistence.OutboxEventWriter;
 import dev.rota.projection.ReadRosters;
+import dev.rota.saga.PublishRepairSaga;
+import dev.rota.saga.SagaResilience;
+import dev.rota.saga.SagaStore;
+import dev.rota.saga.Sagas;
 import dev.rota.search.RosterSearch;
 import dev.rota.search.SearchIndex;
 import com.mongodb.client.MongoClient;
@@ -83,5 +87,15 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(ConnectionFactory.class).length);
         assertEquals(0, context.getBeanNamesForType(SimpleMessageListenerContainer.class).length);
         assertEquals(0, context.getBeanNamesForType(JobsController.class).length);
+    }
+
+    /** P15: without profile "saga" there is no saga store, orchestrator, Resilience4j guard or endpoint. */
+    @Test
+    void noSagaBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(Sagas.class).length);
+        assertEquals(0, context.getBeanNamesForType(SagaStore.class).length);
+        assertEquals(0, context.getBeanNamesForType(PublishRepairSaga.class).length);
+        assertEquals(0, context.getBeanNamesForType(SagaResilience.class).length);
+        assertEquals(0, context.getBeanNamesForType(SagaController.class).length);
     }
 }
