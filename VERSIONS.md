@@ -426,3 +426,49 @@ separate pin.
 | `mongo` (Docker image) | 9.0.8 | https://hub.docker.com/v2/repositories/library/mongo/tags |
 | `rabbitmq` (Docker image) | 4.4.1-management | https://hub.docker.com/v2/repositories/library/rabbitmq/tags |
 | `org.springframework.amqp:spring-rabbit` | 4.2.0 | https://repo1.maven.org/maven2/org/springframework/amqp/spring-rabbit/maven-metadata.xml |
+
+## P15 — Resilience4j (resolved 2026-12-02)
+
+### Resilience4j BOM (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-bom/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>2.4.0</latest>
+<release>2.4.0</release>
+...
+<version>2.3.0</version>
+<version>2.4.0</version>
+```
+
+Latest GA is **2.4.0**.
+
+### Resilience4j core (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-core/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>2.4.0</latest>
+<release>2.4.0</release>
+...
+<version>2.3.0</version>
+<version>2.4.0</version>
+```
+
+Latest GA is **2.4.0**.
+
+Note: use programmatic Resilience4j core, not a Spring Boot starter, to avoid Boot 4 starter
+compatibility assumptions.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `io.github.resilience4j:resilience4j-bom` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-bom/maven-metadata.xml |
+| `io.github.resilience4j:resilience4j-core` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-core/maven-metadata.xml |
