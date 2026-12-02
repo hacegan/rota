@@ -472,3 +472,113 @@ compatibility assumptions.
 | --- | --- | --- |
 | `io.github.resilience4j:resilience4j-bom` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-bom/maven-metadata.xml |
 | `io.github.resilience4j:resilience4j-core` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-core/maven-metadata.xml |
+
+## P16 — Observability (resolved 2026-12-02)
+
+### Prometheus image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/prom/prometheus/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^v?\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v','') } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+v3.16.0
+v3.15.1
+v3.15.0
+v3.14.0
+v3.13.5
+```
+
+Highest stable numeric tag: **v3.16.0** (`v3.17.0-rc.0` is a release candidate, excluded).
+
+### Grafana image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/grafana/grafana/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+13.3.2
+13.3.1
+13.3.0
+13.2.7
+13.2.6
+```
+
+Highest stable numeric tag: **13.3.2** (no `-slim`/`-ubuntu`/`-distroless`/`nightly`).
+
+### Loki image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/grafana/loki/tags?page_size=100&name=3.").results.name | Where-Object { $_ -match '^3\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+3.7.11
+3.7.10
+3.7.9
+3.7.8
+3.7.7
+```
+
+Highest stable numeric tag: **3.7.11** (`4.0.0-rc.6` is a release candidate, excluded; no
+stable `4.x.y` tag exists).
+
+### Tempo image tag (Docker Hub)
+
+Command:
+```powershell
+$tags=@(); $url='https://hub.docker.com/v2/repositories/grafana/tempo/tags?page_size=100'; for($i=0; $i -lt 8 -and $url; $i++){ $r=Invoke-RestMethod $url; $tags += $r.results.name; $url=$r.next }; $tags | Where-Object { $_ -match '^v?\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v','') } -Descending | Select-Object -First 5
+```
+
+Output (top 4 numeric tags found):
+```text
+3.1.1
+3.0.5
+2.10.10
+2.10.9
+```
+
+Highest stable numeric tag: **3.1.1**. Verified there is no `3.2.x`-`3.5.x` or `4.x.y` tag:
+
+```powershell
+foreach($p in '3.2','3.3','3.4','3.5'){ (Invoke-RestMethod "https://hub.docker.com/v2/repositories/grafana/tempo/tags?page_size=100&name=$p").results.name | Where-Object { $_ -match "^$([regex]::Escape($p))\.\d+$" } }
+```
+
+Output: empty for every prefix. Most Tempo tags are `main-<sha>-<build>-1` CI builds.
+
+### Loki logback appender (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/com/github/loki4j/loki-logback-appender/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>2.1.0</latest>
+<release>2.1.0</release>
+...
+<version>2.0.3</version>
+<version>2.1.0-rc1</version>
+<version>2.1.0</version>
+```
+
+Latest GA is **2.1.0** (`2.1.0-rc1` is pre-release).
+
+Note: `micrometer-registry-prometheus`, `micrometer-tracing-bridge-otel` and
+`opentelemetry-exporter-otlp` come from the Spring Boot BOM; no separate pin.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `prom/prometheus` (Docker image) | v3.16.0 | https://hub.docker.com/v2/repositories/prom/prometheus/tags |
+| `grafana/grafana` (Docker image) | 13.3.2 | https://hub.docker.com/v2/repositories/grafana/grafana/tags |
+| `grafana/loki` (Docker image) | 3.7.11 | https://hub.docker.com/v2/repositories/grafana/loki/tags |
+| `grafana/tempo` (Docker image) | 3.1.1 | https://hub.docker.com/v2/repositories/grafana/tempo/tags |
+| `com.github.loki4j:loki-logback-appender` | 2.1.0 | https://repo1.maven.org/maven2/com/github/loki4j/loki-logback-appender/maven-metadata.xml |

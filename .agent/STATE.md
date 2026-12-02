@@ -4,12 +4,38 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P15 - Publish-repair saga + compensation + Resilience4j
-- **Status:** DONE (local verify green, 2026-12-02)
+- **Phase:** P16 - Observability (versions resolved)
+- **Status:** VERSIONS_RESOLVED (no feature code, no verify yet)
 - **Updated:** 2026-12-02
-- **Previous phase:** P14 - DONE (local verify green, 2026-12-02)
+- **Previous phase:** P15 - DONE (local verify green, 2026-12-02)
 - **Latest verify:** p08 exit 0 (10 OK), p14 exit 0 (14 OK), p15 exit 0 (13 OK) — see
   "Local verify (green, 2026-12-02, P08/P14/P15)" below.
+
+## P16 version resolution (local Windows, 2026-12-02)
+
+Resolved and recorded in `VERSIONS.md` (section "P16 — Observability"):
+
+| Artifact | Version | Source |
+| --- | --- | --- |
+| `prom/prometheus` (Docker image) | v3.16.0 | https://hub.docker.com/v2/repositories/prom/prometheus/tags |
+| `grafana/grafana` (Docker image) | 13.3.2 | https://hub.docker.com/v2/repositories/grafana/grafana/tags |
+| `grafana/loki` (Docker image) | 3.7.11 | https://hub.docker.com/v2/repositories/grafana/loki/tags |
+| `grafana/tempo` (Docker image) | 3.1.1 | https://hub.docker.com/v2/repositories/grafana/tempo/tags |
+| `com.github.loki4j:loki-logback-appender` | 2.1.0 | https://repo1.maven.org/maven2/com/github/loki4j/loki-logback-appender/maven-metadata.xml |
+
+Real output (2026-12-02):
+
+```text
+prometheus top 5: v3.16.0, v3.15.1, v3.15.0, v3.14.0, v3.13.5   (v3.17.0-rc.0 excluded)
+grafana    top 5: 13.3.2, 13.3.1, 13.3.0, 13.2.7, 13.2.6
+loki       top 5: 3.7.11, 3.7.10, 3.7.9, 3.7.8, 3.7.7         (4.0.0-rc.6 excluded)
+tempo      numeric: 3.1.1, 3.0.5, 2.10.10, 2.10.9             (no 3.2-3.5 or 4.x tag)
+loki4j:    <latest>2.1.0</latest> <release>2.1.0</release>    (2.1.0-rc1 excluded)
+```
+
+Note recorded in VERSIONS.md: `micrometer-registry-prometheus`,
+`micrometer-tracing-bridge-otel` and `opentelemetry-exporter-otlp` come from the Spring Boot BOM;
+no separate pin. No feature code written.
 
 ## Local verify (green, 2026-12-02, P08/P14/P15)
 
@@ -1833,6 +1859,10 @@ P12 verify passed.
 
 ## Next action
 
+- **P16 versions resolved; commit pending.** `VERSIONS.md` now pins `prom/prometheus:v3.16.0`,
+  `grafana/grafana:13.3.2`, `grafana/loki:3.7.11`, `grafana/tempo:3.1.1`,
+  `loki-logback-appender 2.1.0`. Micrometer/OTel artifacts come from the Spring Boot BOM.
+  Next: commit and push with "chore: resolve observability versions [P16]". No feature code yet.
 - **P15 DONE (2026-12-02).** Local verify exit 0 on all three commands:
   `p08` 10 OK / `p14` 14 OK / `p15` 13 OK, 0 WARN, 0 FAIL. Real outputs are recorded in
   "Local verify (green, 2026-12-02, P08/P14/P15)" above.
