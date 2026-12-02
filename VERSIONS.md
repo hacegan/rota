@@ -359,3 +359,70 @@ Note: the Elasticsearch Java client comes from the Spring Boot BOM; no separate 
 | Artifact | Version | Source URL |
 | --- | --- | --- |
 | `elasticsearch` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/elasticsearch/tags |
+
+## P14 — MongoDB and RabbitMQ (resolved 2026-12-02)
+
+### MongoDB image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/mongo/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+9.0.8
+9.0.4
+8.3.17
+8.3.13
+8.0.38
+```
+
+Highest stable numeric tag (no "latest", no rc/beta/alpha, no distro/windows suffix): **9.0.8**
+
+### RabbitMQ image tag (Docker Hub)
+
+Resolved from Docker Hub:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/rabbitmq/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^\d+\.\d+\.\d+-management$' } | Sort-Object { [version]($_ -replace '-management$','') } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+4.4.1-management
+4.4.0-management
+4.3.8-management
+4.3.7-management
+4.3.6-management
+```
+
+Highest stable `X.Y.Z-management` tag (no "latest", no "alpine", no rc/beta/alpha): **4.4.1-management**
+
+### Spring AMQP / Spring Rabbit (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/springframework/amqp/spring-rabbit/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>4.2.0</latest>
+<release>4.2.0</release>
+...
+<version>4.2.0-M1</version>
+<version>4.2.0-M2</version>
+<version>4.2.0-RC1</version>
+<version>4.2.0</version>
+```
+
+Latest GA is **4.2.0** (`4.2.0-M1`/`M2`/`RC1` are pre-release).
+
+Note: the MongoDB driver and the Spring AMQP starters are managed by the Spring Boot BOM; no
+separate pin.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `mongo` (Docker image) | 9.0.8 | https://hub.docker.com/v2/repositories/library/mongo/tags |
+| `rabbitmq` (Docker image) | 4.4.1-management | https://hub.docker.com/v2/repositories/library/rabbitmq/tags |
+| `org.springframework.amqp:spring-rabbit` | 4.2.0 | https://repo1.maven.org/maven2/org/springframework/amqp/spring-rabbit/maven-metadata.xml |
