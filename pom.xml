@@ -32,6 +32,7 @@
     <module>messaging</module>
     <module>projection</module>
     <module>search</module>
+    <module>jobs</module>
     <module>bootstrap</module>
   </modules>
 </project>

@@ -10,6 +10,8 @@ info:
     Rosters are kept in memory only (no database); they are lost on restart.
     P12 adds the CQRS read endpoint `/api/read/rosters/{id}` (profile `projection` only).
     P13 adds `/api/search/rosters` and `/api/search/reindex` (profile `search` only).
+    P14 adds async jobs under `/api/jobs` (profile `jobs` only): submit returns 202 with a job id,
+    RabbitMQ carries the job, the consumer writes the job dossier to MongoDB.
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -201,6 +203,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReindexResult'
+  /api/jobs/solve:
+    post:
+      operationId: submitSolveJob
+      summary: Queue a solve of a fixture (P14, profile jobs)
+      description: |
+        Validates the fixture, stores the job as QUEUED and puts it on RabbitMQ (queue `rota.jobs`).
+        Poll `GET /api/jobs/{id}` for the result. Served only with Spring profile `jobs`.
+      parameters:
+        - name: fixture
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [mini, tight]
+      responses:
+        '202':
+          description: Job accepted and queued.
+          headers:
+            Location:
+              description: URL of the job, `/api/jobs/{id}`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/jobs/repair:
+    post:
+      operationId: submitRepairJob
+      summary: Queue a sick-call repair of a fixture (P14, profile jobs)
+      parameters:
+        - name: fixture
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [sick]
+      responses:
+        '202':
+          description: Job accepted and queued.
+          headers:
+            Location:
+              description: URL of the job, `/api/jobs/{id}`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/jobs/{id}:
+    get:
+      operationId: getJob
+      summary: Read a job's status and, once it succeeded, its result dossier (P14, profile jobs)
+      description: |
+        A failed attempt is retried; after 3 attempts the job is FAILED and its message is moved to
+        the dead-letter queue `rota.jobs.dlq`. A duplicate delivery of a job never runs it twice.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The job dossier.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '404':
+          description: '`job_not_found`: no job with this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/jobs/dlq:
+    get:
+      operationId: getJobDeadLetters
+      summary: Number of job messages in the dead-letter queue (P14, profile jobs)
+      responses:
+        '200':
+          description: Ready messages in `rota.jobs.dlq`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeadLetterQueue'
 components:
   responses:
     BadRequest:
@@ -225,7 +317,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found]
         message:
           type: string
     Roster:
@@ -443,3 +535,73 @@ components:
         indexed:
           type: integer
           description: Documents written (one per read_roster row).
+    JobAccepted:
+      type: object
+      required: [jobId, status]
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+          enum: [QUEUED]
+    Job:
+      type: object
+      description: |
+        Job dossier as stored in MongoDB (collection `jobs`). Result fields (`rosterId` to `changes`)
+        are present once `status` is SUCCEEDED. Times `createdAt`/`startedAt`/`finishedAt` are UTC
+        ISO-8601 instants; assignment times are offset date-times in the roster's zone, as in `Roster`.
+      required: [jobId, fixture, operation, status, attempts, createdAt]
+      properties:
+        jobId:
+          type: string
+        fixture:
+          type: string
+        operation:
+          type: string
+          enum: [SOLVE, REPAIR]
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED]
+        attempts:
+          type: integer
+          description: Attempts started so far (at most 3).
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        error:
+          type: string
+          description: Last failure, when an attempt failed.
+        rosterId:
+          type: string
+        zone:
+          type: string
+        score:
+          $ref: '#/components/schemas/ScoreSummary'
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignment'
+        unassigned:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnassignedSeat'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+    DeadLetterQueue:
+      type: object
+      required: [queue, depth]
+      properties:
+        queue:
+          type: string
+          enum: [rota.jobs.dlq]
+        depth:
+          type: integer
+          format: int64

@@ -1,21 +1,25 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Start the local PostgreSQL, Kafka, Kafka Connect, Redis and/or Elasticsearch and wait until they are healthy.
+  Start the local PostgreSQL, Kafka, Kafka Connect, Redis, Elasticsearch, MongoDB and/or RabbitMQ and wait until they are healthy.
 
 .DESCRIPTION
-  platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml and elasticsearch.yml form one
-  compose project ("rota"). This script always passes all five files and starts only the services
-  of -Stack:
+  platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml
+  and rabbitmq.yml form one compose project ("rota"). This script always passes all seven files and
+  starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
     all       (P10)           postgres + kafka
     connect   (P11)           postgres + kafka + connect (Debezium, 127.0.0.1:8083)
     redis     (P12)           redis               127.0.0.1:6379, volume rota-redisdata
     elasticsearch (P13)       elasticsearch       127.0.0.1:9200, volume rota-esdata (DEV ONLY, security off)
+    mongodb   (P14)           mongodb             127.0.0.1:27017, volume rota-mongodata (local dev, no auth)
+    rabbitmq  (P14)           rabbitmq            127.0.0.1:5672 + UI 127.0.0.1:15672, volume rota-rabbitdata
+    jobs      (P14)           mongodb + rabbitmq  (profile jobs)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
+  Stacks with rabbitmq need RABBITMQ_DEFAULT_USER and RABBITMQ_DEFAULT_PASSWORD in the repo-root .env.
   Stacks with postgres need the repo-root .env (copy .env.example to .env first; never commit
   .env). -Stack kafka uses .env when present, else .env.example (its values are then unused).
 
@@ -28,7 +32,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -36,10 +40,11 @@
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack connect
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack jobs
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -55,7 +60,9 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'kafka.yml'),
     '-f', (Join-Path $composeDir 'connect.yml'),
     '-f', (Join-Path $composeDir 'redis.yml'),
-    '-f', (Join-Path $composeDir 'elasticsearch.yml'))
+    '-f', (Join-Path $composeDir 'elasticsearch.yml'),
+    '-f', (Join-Path $composeDir 'mongodb.yml'),
+    '-f', (Join-Path $composeDir 'rabbitmq.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -64,6 +71,9 @@ $services = @{
     connect       = @('postgres', 'kafka', 'connect')
     redis         = @('redis')
     elasticsearch = @('elasticsearch')
+    mongodb       = @('mongodb')
+    rabbitmq      = @('rabbitmq')
+    jobs          = @('mongodb', 'rabbitmq')
 }[$Stack]
 $targets = @{
     postgres      = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
@@ -71,6 +81,8 @@ $targets = @{
     connect       = @{ Container = 'rota-connect'; Address = 'http://127.0.0.1:8083' }
     redis         = @{ Container = 'rota-redis'; Address = '127.0.0.1:6379' }
     elasticsearch = @{ Container = 'rota-elasticsearch'; Address = 'http://127.0.0.1:9200' }
+    mongodb       = @{ Container = 'rota-mongodb'; Address = '127.0.0.1:27017' }
+    rabbitmq      = @{ Container = 'rota-rabbitmq'; Address = '127.0.0.1:5672 (UI http://127.0.0.1:15672)' }
 }
 
 # Elasticsearch image tag from VERSIONS.md (elasticsearch.yml does not repeat it).
@@ -97,6 +109,17 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
     }
     # Kafka alone: postgres.yml still has to parse; its values are not used.
     $envFile = Join-Path $repoRoot '.env.example'
+}
+
+# RabbitMQ: the user and password come only from .env (rabbitmq.yml has empty defaults so other stacks parse).
+if ($services -contains 'rabbitmq') {
+    $envLines = if ($envFile -eq (Join-Path $repoRoot '.env')) { Get-Content $envFile } else { @() }
+    foreach ($name in @('RABBITMQ_DEFAULT_USER', 'RABBITMQ_DEFAULT_PASSWORD')) {
+        if (-not ($envLines | Where-Object { $_ -match "^\s*$name\s*=\s*\S" })) {
+            Write-Host "$name is not set in the repo-root .env (see .env.example)." -ForegroundColor Red
+            exit 2
+        }
+    }
 }
 
 # One-time P10 -> P11 migration: Kafka container from the old separate project "rota-kafka".

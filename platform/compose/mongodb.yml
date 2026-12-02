@@ -1,0 +1,30 @@
+# Local MongoDB for Rota (P14): job dossiers of the async jobs (profile "jobs", collection rota.jobs).
+#
+# LOCAL DEV ONLY. No authentication; the port is bound to 127.0.0.1 only. Never publish it on another
+# interface and never reuse this file outside a local developer machine.
+#
+# Compose v2 file: no "version:" key. Part of compose project "rota" with the other files in this
+# folder; start/stop only through scripts/dev-up.ps1 -Stack mongodb|jobs and
+# scripts/dev-down.ps1 -Stack mongodb|jobs|all. dev-down.ps1 never removes the named volume.
+name: rota
+
+services:
+  mongodb:
+    # Tag from VERSIONS.md ("mongo (Docker image)"). Keep in step with JobsApiTest (checked by verify_p14).
+    image: mongo:9.0.8
+    container_name: rota-mongodb
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - rota-mongodata:/data/db
+    healthcheck:
+      # UNVERIFIED (QUESTIONS.md P14 M2): mongosh ships in the 9.x image.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  rota-mongodata:
+    name: rota-mongodata

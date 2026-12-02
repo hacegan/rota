@@ -60,4 +60,22 @@ class ArchitectureTest {
                 .resideInAnyPackage("co.elastic..", "org.elasticsearch..", "org.springframework.data.elasticsearch..");
         rule.check(domainClasses);
     }
+
+    /** P14: the job dossier store (MongoDB) lives in the jobs module. */
+    @Test
+    void domainMustNotDependOnMongo() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("com.mongodb..", "org.bson..", "org.springframework.data.mongodb..");
+        rule.check(domainClasses);
+    }
+
+    /** P14: the job queue (RabbitMQ) lives in the jobs module. */
+    @Test
+    void domainMustNotDependOnRabbit() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("com.rabbitmq..", "org.springframework.amqp..");
+        rule.check(domainClasses);
+    }
 }

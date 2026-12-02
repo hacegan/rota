@@ -758,3 +758,58 @@ No new Timefold API. The bootstrap adapter only calls the solver module's own pu
   - No nested-mapping check in `ensureIndex`: the mapping is created explicitly before any write,
     and a flat mapping would make the nested query fail loudly (400), not return empty.
 
+## P14 — Async jobs: RabbitMQ + MongoDB dossier (2026-12-02)
+
+Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED items:
+
+- **M1 Dependencies.**
+  - `org.mongodb:mongodb-driver-sync` has no `<version>` and relies on the Boot 4.1.2 BOM, per the
+    VERSIONS.md P14 note. If the build reports a missing version, add the BOM's version, read from
+    the build, never guessed.
+  - `spring-rabbit` is pinned to 4.2.0 (VERSIONS.md).
+  - No Boot starters are used, so RabbitMQ / MongoDB auto-configuration should not run in the
+    default profile. `DefaultProfileWiringTest.noJobsBeansInDefaultProfile` asserts this.
+  - UNVERIFIED that Boot 4's modular auto-configuration needs the starters (spring-boot-amqp /
+    spring-boot-mongodb modules) to activate.
+- **M2 MongoDB healthcheck.** `mongosh --quiet --eval "db.adminCommand('ping').ok"` assumes
+  `mongosh` ships in the `mongo:9.0.8` image. If it doesn't, the container never turns healthy in
+  `dev-up`; the tests are unaffected because they wait for the port.
+- **M3 Spring AMQP 4.2 API.** These classes are used as in 3.x and are UNVERIFIED in 4.2:
+  - `CachingConnectionFactory(host, port)`;
+  - `RabbitAdmin` auto-declaring the `Declarables` bean on the first connection;
+  - `QueueBuilder.durable(..).deadLetterExchange("").deadLetterRoutingKey(..)`;
+  - `RabbitAdmin.getQueueInfo(..).getMessageCount()`;
+  - `SimpleMessageListenerContainer` with `setDefaultRequeueRejected(true)`.
+
+  Also UNVERIFIED: whether `AmqpRejectAndDontRequeueException` found in the cause chain still
+  rejects without requeue (that is what sends the message to the DLQ).
+- **M4 RabbitMQ readiness in tests.** `JobsApiTest` waits for the log line `Server startup complete`
+  (4.x image). If the line changed, switch to `Wait.forListeningPort()`.
+- **M5 BSON JSON.** `Document.toJson` with `JsonMode.RELAXED` should print int32/int64 as plain
+  numbers, which `GET /api/jobs/{id}` relies on. Times are stored as ISO strings, so no `$date`.
+- **M6 Retry semantics (decision).**
+  - Every exception is retried (also a permanent one such as an unknown fixture, which test 3 uses).
+  - Retries requeue immediately, with no back-off.
+  - The attempt counter lives in the dossier, not in a broker header.
+  - While MongoDB is unreachable, the claim itself throws, so the message is requeued without
+    counting an attempt (a hot loop until MongoDB is back).
+  - Shortcut comments mark the upgrade path: a TTL retry queue and a lease for jobs stuck RUNNING.
+- **M7 Idempotency (decision).**
+  - `findOneAndUpdate(status == QUEUED && attempts < 3)` claims the job atomically.
+  - A delivery for a RUNNING / SUCCEEDED / FAILED / unknown job is acked and skipped (counter
+    `JobProcessor.duplicatesSkipped`).
+  - A job left RUNNING by a crash stays RUNNING (not in scope).
+- **M8 Profiles (decision).** `jobs` does not need `postgres`: it runs the same use cases against
+  whichever roster store is active (in memory by default, PostgreSQL with `postgres,jobs`).
+- **M9 .env names (decision).**
+  - The brief says `RABBITMQ_DEFAULT_USER/PASSWORD`. `.env` uses `RABBITMQ_DEFAULT_USER` and
+    `RABBITMQ_DEFAULT_PASSWORD`, and `rabbitmq.yml` maps the latter to the image's
+    `RABBITMQ_DEFAULT_PASS`.
+  - The values only apply when `rota-rabbitdata` is first created.
+- **M10 MongoDB auth (decision).** None: loopback only, local dev. Production would need users,
+  TLS and a secret store (not in scope).
+- **M11 Existing contract issue (not changed).** `rota.yaml` line ~317, UnassignedSeat.reasons
+  description: an unquoted `` `<employeeId>: <why not>` `` makes strict YAML parsers fail
+  ("mapping values are not allowed"). It predates P14, and verify only greps the file. Quote that
+  description if a validator is added.
+
