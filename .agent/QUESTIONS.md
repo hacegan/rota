@@ -813,3 +813,61 @@ Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED i
   ("mapping values are not allowed"). It predates P14, and verify only greps the file. Quote that
   description if a validator is added.
 
+## P15 — Publish-repair saga + compensation + Resilience4j (2026-12-02)
+
+Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED items and decisions:
+
+- **S1 Resilience4j 2.4.0 API (UNVERIFIED).** Used as in the 2.x docs:
+  - `Bulkhead.of` / `BulkheadConfig.custom().maxConcurrentCalls().maxWaitDuration()` /
+    `Bulkhead.decorateSupplier`;
+  - `CircuitBreaker.of` / `CircuitBreakerConfig.custom()` with a COUNT_BASED window,
+    `minimumNumberOfCalls`, `failureRateThreshold`, `waitDurationInOpenState`, and
+    `CircuitBreaker.decorateRunnable`;
+  - `Retry.of` / `RetryConfig.custom().maxAttempts().waitDuration().ignoreExceptions(CallNotPermittedException.class)` /
+    `Retry.decorateRunnable`;
+  - exceptions `BulkheadFullException` and `CallNotPermittedException`.
+
+  The module artifacts (`resilience4j-bulkhead`, `-circuitbreaker`, `-retry`) take their version
+  from the imported `resilience4j-bom` 2.4.0 (VERSIONS.md). UNVERIFIED that the BOM manages all three.
+- **S2 Step meaning (decision).**
+  - **LOAD_DOSSIER:** reads the fixture's problem, published roster and sick call.
+  - **VALIDATE_REPAIR:** runs the repair behind the bulkhead. It rejects hard != 0, and any pinned
+    seat whose employee differs from the published roster. It then holds the pins
+    (`saga_instance.pinned_seat_ids`).
+  - **PERSIST_READ_MODEL:** stores the roster through the RosterRepository port and upserts the
+    MongoDB repair dossier `rota.repair_dossiers` (READY).
+  - **EMIT_ROSTER_REPAIRED:** sends RosterRepaired directly to Kafka through the messaging
+    EventSender, with the same JSON and headers as the outbox relay. A retry resends the same
+    eventId, and consumers deduplicate on it.
+  - **MARK_PUBLISHED:** sets the dossier to PUBLISHED.
+- **S3 Compensation (decision).** Compensation runs newest first and covers only the completed steps:
+  - VALIDATE_REPAIR releases the pins (emptied, `pins_released_at` set);
+  - PERSIST_READ_MODEL sets the dossier to COMPENSATED; the roster row is kept;
+  - LOAD_DOSSIER and MARK_PUBLISHED have nothing to undo.
+  - EMIT cannot be retracted: a later failure only records that. It is a shortcut, and the upgrade
+    is a compensating event.
+  - Nothing is deleted. If PERSIST_READ_MODEL fails after the roster row was saved, that roster
+    row stays (it is not a completed step, so it is not compensated).
+- **S4 Direct Kafka emit vs outbox (decision).** The saga emits directly; the brief wraps that emit
+  in a circuit breaker and retry. That is a dual write by design: the saga, not a transaction,
+  provides consistency. Saga runs write no outbox rows, so no event is duplicated.
+- **S5 Profiles (decision).** `saga` needs `postgres` (V7, roster store) and `events` (the
+  KafkaEventSender bean). Without either one, startup fails fast in RotaConfiguration.
+- **S6 Executor (UNVERIFIED).**
+  - The `sagaExecutor` bean (fixed pool, `rota.saga.executor-threads`) is a
+    `java.util.concurrent.Executor`. Boot's task-execution auto-configuration backs off when an
+    `Executor` bean exists, so under profile `saga` there is no `applicationTaskExecutor`.
+  - Nothing in Rota uses it today. If something does later, give the saga pool a non-Executor
+    wrapper.
+  - A saga interrupted by shutdown stays RUNNING (shortcut comment in `Sagas`).
+- **S7 Bulkhead default (decision).** `rota.saga.solver.max-concurrent=1` with
+  `rota.saga.solver.max-wait=PT0S`. A second saga solving at the same time fails VALIDATE_REPAIR
+  at once with `BulkheadFullException`, and its LOAD_DOSSIER is compensated. Raise max-wait if
+  sagas should queue for the solver instead.
+- **S8 EventPayloads made public (decision).** The persistence class and its `toJson` became
+  public, so the saga reuses the exact outbox payload format instead of duplicating it.
+- **S9 Test split.**
+  - Tests 1–2 run in bootstrap `SagaApiTest` (PostgreSQL + Kafka + MongoDB). Test 2 runs the real
+    orchestrator, store and steps, with only `emitRosterRepaired` replaced by a failing one.
+  - Tests 3–5 are Docker-free unit tests in `SagaResilienceTest`.
+

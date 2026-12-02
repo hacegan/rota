@@ -12,6 +12,7 @@ info:
     P13 adds `/api/search/rosters` and `/api/search/reindex` (profile `search` only).
     P14 adds async jobs under `/api/jobs` (profile `jobs` only): submit returns 202 with a job id,
     RabbitMQ carries the job, the consumer writes the job dossier to MongoDB.
+    P15 adds the publish-repair saga under `/api/sagas` (profiles `postgres,events,saga` only).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -293,6 +294,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeadLetterQueue'
+  /api/sagas/publish-repair:
+    post:
+      operationId: startPublishRepairSaga
+      summary: Start a publish-repair saga for a fixture (P15, profile saga)
+      description: |
+        Runs in the background: LOAD_DOSSIER, VALIDATE_REPAIR, PERSIST_READ_MODEL, EMIT_ROSTER_REPAIRED,
+        MARK_PUBLISHED. Each step is persisted. When a step fails, the completed steps are compensated
+        (state marked, pins released; nothing is deleted). Poll `GET /api/sagas/{id}`.
+      parameters:
+        - name: fixture
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [sick]
+      responses:
+        '202':
+          description: Saga started.
+          headers:
+            Location:
+              description: URL of the saga, `/api/sagas/{id}`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SagaAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/sagas/{id}:
+    get:
+      operationId: getSaga
+      summary: Read a saga's status and step history (P15, profile saga)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The saga with its steps in execution order (steps never started are absent).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Saga'
+        '404':
+          description: '`saga_not_found`: no saga with this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   responses:
     BadRequest:
@@ -317,7 +370,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found]
         message:
           type: string
     Roster:
@@ -605,3 +658,76 @@ components:
         depth:
           type: integer
           format: int64
+    SagaAccepted:
+      type: object
+      required: [sagaId, status]
+      properties:
+        sagaId:
+          type: string
+        status:
+          type: string
+          enum: [RUNNING]
+    Saga:
+      type: object
+      description: Times are UTC ISO-8601 instants; null until they happen.
+      required: [sagaId, sagaType, fixture, status, pinnedSeatIds, createdAt, updatedAt, steps]
+      properties:
+        sagaId:
+          type: string
+        sagaType:
+          type: string
+          enum: [publish-repair]
+        fixture:
+          type: string
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED]
+        rosterId:
+          type: [string, 'null']
+        pinnedSeatIds:
+          type: array
+          description: Seats held pinned by the saga; emptied when compensation releases them.
+          items:
+            type: string
+        pinsReleasedAt:
+          type: [string, 'null']
+          format: date-time
+        error:
+          type: [string, 'null']
+          description: Which step failed and why.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/SagaStep'
+    SagaStep:
+      type: object
+      required: [step, status, startedAt]
+      properties:
+        step:
+          type: string
+          enum: [LOAD_DOSSIER, VALIDATE_REPAIR, PERSIST_READ_MODEL, EMIT_ROSTER_REPAIRED, MARK_PUBLISHED]
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED, FAILED, COMPENSATED, COMPENSATION_FAILED]
+        detail:
+          type: [string, 'null']
+        error:
+          type: [string, 'null']
+        compensation:
+          type: [string, 'null']
+          description: What the compensation did (or why it failed).
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+        compensatedAt:
+          type: [string, 'null']
+          format: date-time

@@ -4,12 +4,58 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P15 - Resilience4j (versions resolved)
-- **Status:** VERSIONS_RESOLVED (no feature code, no verify yet)
+- **Phase:** P15 - Publish-repair saga + compensation + Resilience4j
+- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-02; nothing built, tested or run)
 - **Updated:** 2026-12-02
 - **Previous phase:** P14 - DONE (local verify green, 2026-12-02)
-- **Latest verify:** p08 exit 0 (10 OK), p13 exit 0 (14 OK), p14 exit 0 (14 OK) — see
-  "Local verify (green, 2026-12-02, P08/P13/P14)" below.
+
+## P15 code (company Claude sandbox, 2026-12-02)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only). No
+git, build, test, docker or verify command was run, so there is no verify output. Not marked DONE.
+
+Scope (ROADMAP P15 re-scoped to Samet's brief; the reason is in ROADMAP):
+- **V7:** `saga_instance` and `saga_step` (the step history; rows are updated in place, never deleted).
+- **Module `saga`, profile `saga`** (needs `postgres,events`; fail-fast otherwise):
+  - `PublishRepairSaga` runs LOAD_DOSSIER, VALIDATE_REPAIR, PERSIST_READ_MODEL, EMIT_ROSTER_REPAIRED
+    and MARK_PUBLISHED, persisting each step.
+  - On failure it compensates the completed steps, newest first: pins released, the MongoDB
+    dossier marked COMPENSATED, the roster kept, nothing deleted.
+  - `SagaResilience` (Resilience4j 2.4.0 core): a bulkhead around the solver; retry +
+    circuit breaker around the Kafka emit and around the MongoDB dossier writes.
+- **Endpoints:**
+  - `POST /api/sagas/publish-repair?fixture=sick` (202 + Location);
+  - `GET /api/sagas/{id}` (status + steps, 404 `saga_not_found`).
+- **Tests:**
+  - `SagaApiTest` (Testcontainers PostgreSQL + Kafka + MongoDB): 1 happy path, 2 EMIT failure ->
+    compensation;
+  - `SagaResilienceTest`: 3 breaker opens, 4 bulkhead rejects, 5 retry succeeds;
+  - `SagaArchitectureTest`;
+  - `DefaultProfileWiringTest` (no saga beans by default);
+  - ArchUnit: domain and application must not depend on Resilience4j.
+- UNVERIFIED APIs and decisions: `.agent/QUESTIONS.md` P15 (S1–S9).
+
+Files:
+- New:
+  - `persistence/src/main/resources/db/migration/V7__create_saga.sql`
+  - `saga/pom.xml`
+  - `saga/src/main/java/dev/rota/saga/`: `SagaConfiguration`, `Sagas`, `SagaStore`, `SagaStep`,
+    `SagaView`, `SagaResilience`, `PublishRepairSaga`, `PublishRepairSteps`, `RepairSagaSteps`
+  - `saga/src/test/java/dev/rota/saga/SagaResilienceTest.java`, `SagaArchitectureTest.java`
+  - `bootstrap/src/main/java/dev/rota/bootstrap/SagaController.java`
+  - `bootstrap/src/main/resources/application-saga.properties`
+  - `bootstrap/src/test/java/dev/rota/bootstrap/SagaApiTest.java`
+  - `scripts/verify_p15.ps1`
+- Changed:
+  - `pom.xml` (module `saga`), `bootstrap/pom.xml` (rota-saga)
+  - `RotaConfiguration` (imports `SagaConfiguration`; fail-fast without postgres / events)
+  - `ErrorResponse` (`saga_not_found`)
+  - `persistence/.../EventPayloads.java` (public)
+  - `DefaultProfileWiringTest` (no saga beans)
+  - domain `ArchitectureTest` and `ApplicationArchitectureTest` (Resilience4j rule; application
+    must not use the saga module)
+  - `docs/contracts/openapi/rota.yaml`, `docs/plan/ROADMAP.md`, `scripts/verify.ps1` (p15)
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 ## P15 version resolution (local Windows, 2026-12-02)
 
@@ -1713,9 +1759,15 @@ P12 verify passed.
 - P11 files: see `.agent/HANDOFF.md` history (P11 commit)
 - P12 files: see `.agent/HANDOFF.md` history (P12 commit)
 - P13 files: see `.agent/HANDOFF.md` history (P13 commit)
-- P14 files: see `.agent/HANDOFF.md`
+- P14 files: see `.agent/HANDOFF.md` history (P14 commit)
+- P15 files: see `.agent/HANDOFF.md`
 
 ## Next action
+
+- **P15 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running:
+  `verify p15`, then `verify p08` (default profile / E2E must stay green). Mark P15 DONE only if
+  both exit 0, and record the real output here. Mechanical fixes only (AGENTS.md) if a P15
+  QUESTIONS item fails (e.g. S1 Resilience4j method names).
 
 - **P15 versions resolved; commit pending.** `VERSIONS.md` now pins
   `resilience4j-bom 2.4.0` and `resilience4j-core 2.4.0`. Use programmatic Resilience4j core, not

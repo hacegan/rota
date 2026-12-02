@@ -13,13 +13,14 @@ import java.util.UUID;
  * {@code aggregateId}, {@code occurredAt} as ISO-8601 UTC), then the event's own fields.
  * Hand-written (no Jackson) so the format does not depend on the Jackson version (QUESTIONS P09 J1).
  * Consumers deduplicate on {@code eventId} (delivery is at-least-once).
+ * Public since P15: the saga module emits RosterRepaired directly to Kafka in the same format.
  */
-final class EventPayloads {
+public final class EventPayloads {
 
     private EventPayloads() {
     }
 
-    static String toJson(UUID eventId, DomainEvent event) {
+    public static String toJson(UUID eventId, DomainEvent event) {
         StringBuilder json = new StringBuilder(256).append('{');
         field(json, "eventId", eventId.toString());
         field(json, "eventType", event.eventType());

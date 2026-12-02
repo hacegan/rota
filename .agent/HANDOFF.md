@@ -1,88 +1,82 @@
-# Handoff — P14 async jobs: RabbitMQ + MongoDB dossier (company Claude sandbox → local Windows)
+# Handoff — P15 publish-repair saga + compensation + Resilience4j (company Claude sandbox → local Windows)
 
 Date: 2026-12-02. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was built, tested, run or committed, and no git or docker command was run. P13 is DONE (see
-STATE.md). Do not mark P14 DONE until `verify p14` exits 0 and `verify p08` stays green.
+Nothing was built, tested, run or committed, and no git or docker command was run. P14 is DONE (see
+STATE.md). Do not mark P15 DONE until `verify p15` exits 0 and `verify p08` stays green.
 
-## What it does
+## What it does (profiles `postgres,events,saga`)
 
-- `POST /api/jobs/solve?fixture=mini|tight` and `POST /api/jobs/repair?fixture=sick` (profile `jobs`):
-  - validate the fixture (same 400s as `/api/rosters/*`);
-  - write a QUEUED dossier to MongoDB `rota.jobs`;
-  - publish the job id to RabbitMQ queue `rota.jobs`;
-  - answer `202 {jobId, status: QUEUED}` with `Location: /api/jobs/{id}`.
-- Consumer (`SimpleMessageListenerContainer`, prefetch 1, AUTO ack) → `JobProcessor.process(jobId)`:
-  - **claim:** `findOneAndUpdate(_id, status=QUEUED, attempts<3)` → RUNNING, attempts+1. If nothing
-    matches (duplicate, running, finished or unknown), the message is acked and skipped
-    (`duplicatesSkipped`).
-  - **run:** `SolveRoster` / `RepairSickCall`, the same use cases as the synchronous API.
-  - **success:** SUCCEEDED, with rosterId, zone, score, assignments, unassigned, changes and finishedAt.
-  - **failure, attempts < 3:** back to QUEUED with `error`, then throw → requeue → redelivery.
-  - **failure on attempt 3:** FAILED, then `AmqpRejectAndDontRequeueException` → dead-lettered to
-    `rota.jobs.dlq` (`x-dead-letter-exchange ""`).
-- `GET /api/jobs/{id}` returns the dossier JSON (no `_id`), or 404 `job_not_found`.
-  `GET /api/jobs/dlq` returns `{queue: rota.jobs.dlq, depth}`.
-- `jobs` does not need `postgres`. With `postgres,jobs` the rosters also land in PostgreSQL
-  (`postgres,events,jobs` would also emit the events).
+`POST /api/sagas/publish-repair?fixture=sick`:
+1. validates the fixture (same 400 as `/api/rosters/repair`);
+2. inserts `saga_instance` (RUNNING);
+3. answers `202 {sagaId, status: RUNNING}` with `Location: /api/sagas/{id}`;
+4. runs the saga on `sagaExecutor`.
+
+Steps, each persisted in `saga_step` (RUNNING, then COMPLETED or FAILED):
+
+| # | Step | Work | Compensation (only when completed and a later step fails) |
+| --- | --- | --- | --- |
+| 1 | LOAD_DOSSIER | read problem, published roster, sick call | nothing (read only) |
+| 2 | VALIDATE_REPAIR | repair **behind the solver bulkhead**; reject hard != 0 or a changed pinned seat; hold pins | **release pins** (emptied, `pins_released_at`) |
+| 3 | PERSIST_READ_MODEL | save roster (RosterRepository); upsert MongoDB `repair_dossiers` READY (**retry + breaker**) | dossier COMPENSATED (retry + breaker); roster kept |
+| 4 | EMIT_ROSTER_REPAIRED | RosterRepaired to Kafka via EventSender, outbox JSON format (**retry + breaker**) | recorded only (a sent event cannot be retracted) |
+| 5 | MARK_PUBLISHED | dossier PUBLISHED (retry + breaker) | — (last step) |
+
+The saga ends COMPLETED, COMPENSATED, or COMPENSATION_FAILED. Nothing is ever deleted: no rows,
+documents, fixtures or volumes.
+
+`GET /api/sagas/{id}` returns the saga, the held or released pins, the error, and the steps in
+order, each with its detail, error, compensation and timestamps.
+
+Resilience4j settings are in `application-saga.properties` only:
+- solver bulkhead: 1 concurrent call, no wait;
+- retry: 3 attempts, 0.5 s apart;
+- circuit breaker: count window 10, opens at 50% failures, stays open 30 s.
+
+There is one breaker and one retry each for Kafka and MongoDB.
 
 ## Local verify
 
 ```powershell
-pwsh -NoProfile -File scripts/verify.ps1 p14
+pwsh -NoProfile -File scripts/verify.ps1 p15
 pwsh -NoProfile -File scripts/verify.ps1 p08
 ```
 
-Docker must be running. The first run pulls `mongo:9.0.8` and `rabbitmq:4.4.1-management`.
+Docker must be running: `SagaApiTest` starts postgres, apache/kafka and mongo.
 
-`verify p14` checks:
-- layout, compose, versions (against VERSIONS.md), job semantics, profile gating and the contract;
-- `docker compose config` over all seven compose files;
-- build and the full test run;
-- the `JobsApiTest` / `DefaultProfileWiringTest` / `RosterApiTest` and ArchUnit reports, and that
-  the ArchUnit rules exist.
+## Run locally
 
-## Dev stack
-
-1. Add to `.env` (see `.env.example`): `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASSWORD`.
-   Optional: `RABBITMQ_HOST`, `RABBITMQ_PORT`, `MONGODB_URI`.
-2. `pwsh -NoProfile -File scripts/dev-up.ps1 -Stack jobs`. This starts:
-   - MongoDB on 127.0.0.1:27017;
-   - RabbitMQ on 127.0.0.1:5672, UI at http://127.0.0.1:15672.
-3. `pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Jobs`. This also needs the postgres stack,
-   as before. Without it, run the jar with `--spring.profiles.active=jobs`.
-4. Stop with `dev-down.ps1 -Stack jobs` (volumes `rota-mongodata` and `rota-rabbitdata` are kept;
-   never `-v`).
+1. `dev-up.ps1 -Stack all`, then `-Stack mongodb`.
+2. Run the jar with `--spring.profiles.active=postgres,events,saga`. `run-api-postgres.ps1` has no
+   `-Saga` switch yet. MongoDB comes from `MONGODB_URI` (default `mongodb://localhost:27017`).
 
 ## Files
 
 - New:
-  - `jobs/pom.xml`
-  - `jobs/src/main/java/dev/rota/jobs/` (`JobsConfiguration`, `Jobs`, `JobStore`, `JobQueue`, `JobProcessor`)
-  - `jobs/src/test/java/dev/rota/jobs/JobsArchitectureTest.java`
-  - `bootstrap/src/main/java/dev/rota/bootstrap/JobsController.java`
-  - `bootstrap/src/main/resources/application-jobs.properties`
-  - `bootstrap/src/test/java/dev/rota/bootstrap/JobsApiTest.java`
-  - `platform/compose/mongodb.yml`, `platform/compose/rabbitmq.yml`
-  - `scripts/verify_p14.ps1`
+  - `persistence/src/main/resources/db/migration/V7__create_saga.sql`
+  - `saga/pom.xml`
+  - `saga/src/main/java/dev/rota/saga/`: `SagaConfiguration`, `Sagas`, `SagaStore`, `SagaStep`,
+    `SagaView`, `SagaResilience`, `PublishRepairSaga`, `PublishRepairSteps`, `RepairSagaSteps`
+  - `saga/src/test/java/dev/rota/saga/SagaResilienceTest.java`, `SagaArchitectureTest.java`
+  - `bootstrap/src/main/java/dev/rota/bootstrap/SagaController.java`
+  - `bootstrap/src/main/resources/application-saga.properties`
+  - `bootstrap/src/test/java/dev/rota/bootstrap/SagaApiTest.java`
+  - `scripts/verify_p15.ps1`
 - Changed:
-  - `pom.xml` (module `jobs`), `bootstrap/pom.xml` (rota-jobs)
-  - `RotaConfiguration` (imports `JobsConfiguration`), `ErrorResponse` (`job_not_found`)
-  - `DefaultProfileWiringTest` (no jobs beans in the default profile)
-  - domain `ArchitectureTest` and `ApplicationArchitectureTest` (MongoDB and RabbitMQ rules)
-  - `docs/contracts/openapi/rota.yaml`, `docs/plan/ROADMAP.md`
-  - `.env.example`, `scripts/dev-up.ps1`, `scripts/dev-down.ps1`, `scripts/verify.ps1` (p14),
-    `scripts/run-api-postgres.ps1` (`-Jobs`)
+  - `pom.xml` (module `saga`), `bootstrap/pom.xml` (rota-saga)
+  - `RotaConfiguration` (imports `SagaConfiguration`; fail-fast without postgres / events)
+  - `ErrorResponse` (`saga_not_found`)
+  - `persistence/.../EventPayloads.java` (public)
+  - `DefaultProfileWiringTest` (no saga beans)
+  - domain `ArchitectureTest` and `ApplicationArchitectureTest` (Resilience4j rule; application
+    must not use the saga module)
+  - `docs/contracts/openapi/rota.yaml`, `docs/plan/ROADMAP.md`, `scripts/verify.ps1` (p15)
   - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
-## Risks / UNVERIFIED (details: QUESTIONS.md P14)
+## Risks / UNVERIFIED (details: QUESTIONS.md P15)
 
-- **M1:** the MongoDB driver version comes from the Boot BOM (no pin).
-- **M2:** the `mongosh` healthcheck.
-- **M3:** Spring AMQP 4.2 API shapes, and DLQ routing via `AmqpRejectAndDontRequeueException`.
-- **M4:** the RabbitMQ wait log line in `JobsApiTest`.
+- **S1:** Resilience4j 2.4.0 method names; the BOM must manage bulkhead, circuitbreaker and retry.
+- **S6:** the saga executor makes Boot skip its `applicationTaskExecutor` under profile `saga`.
 - Shortcuts, marked in code:
-  - immediate retries with no back-off;
-  - no lease for jobs stuck RUNNING after a crash;
-  - no publisher confirms;
-  - a MongoDB outage makes the consumer requeue in a hot loop.
-- Existing `rota.yaml` YAML issue (M11), not changed.
+  - an interrupted saga stays RUNNING;
+  - an emitted event is not retracted.

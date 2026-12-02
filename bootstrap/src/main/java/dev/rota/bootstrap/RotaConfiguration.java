@@ -12,6 +12,7 @@ import dev.rota.jobs.JobsConfiguration;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
 import dev.rota.projection.ProjectionConfiguration;
+import dev.rota.saga.SagaConfiguration;
 import dev.rota.search.SearchConfiguration;
 import dev.rota.solver.RosterRepairer;
 import dev.rota.solver.RosterSolver;
@@ -48,6 +49,9 @@ import java.time.Duration;
  *   <li>{@code jobs} (P14): async solve/repair jobs over RabbitMQ with a MongoDB dossier, retry and DLQ;
  *       POST /api/jobs/solve|repair, GET /api/jobs/{id}, GET /api/jobs/dlq ({@link JobsConfiguration},
  *       {@link JobsController}). Works with or without {@code postgres}.</li>
+ *   <li>{@code postgres,events,saga} (P15): publish-repair saga with compensation and Resilience4j;
+ *       POST /api/sagas/publish-repair, GET /api/sagas/{id} ({@link SagaConfiguration},
+ *       {@link SagaController}). {@code saga} without {@code postgres} or {@code events}: refused at startup.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -62,7 +66,8 @@ import java.time.Duration;
  */
 @Configuration(proxyBeanMethods = false)
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
-        SearchConfiguration.class, JobsConfiguration.class})
+        SearchConfiguration.class, JobsConfiguration.class,
+        SagaConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
@@ -130,6 +135,23 @@ public class RotaConfiguration {
         throw new IllegalStateException(
                 "Spring profile 'search' requires profile 'postgres' (documents are built from PostgreSQL). "
                         + "Use spring.profiles.active=postgres,search");
+    }
+
+    /** Fail fast: saga steps are persisted in PostgreSQL (V7) and the event goes out through Kafka. */
+    @Bean
+    @Profile("saga & !postgres")
+    Object sagaRequiresPostgres() {
+        throw new IllegalStateException(
+                "Spring profile 'saga' requires profile 'postgres' (saga_instance / saga_step live in PostgreSQL). "
+                        + "Use spring.profiles.active=postgres,events,saga");
+    }
+
+    @Bean
+    @Profile("saga & !events")
+    Object sagaRequiresEvents() {
+        throw new IllegalStateException(
+                "Spring profile 'saga' requires profile 'events' (RosterRepaired is sent with the Kafka EventSender). "
+                        + "Use spring.profiles.active=postgres,events,saga");
     }
 
     @Bean

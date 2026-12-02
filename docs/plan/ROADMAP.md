@@ -30,7 +30,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P12 | CQRS read model + Redis cache + idempotent consumer | read_roster from routed events, processed_event dedup, Redis cache-aside, `GET /api/read/rosters/{id}` | `pwsh -NoProfile -File scripts/verify.ps1 p12` exits 0 |
 | P13 | Elasticsearch search projection | Own consumer group indexes rota-rosters; `GET /api/search/rosters`, `POST /api/search/reindex` | `pwsh -NoProfile -File scripts/verify.ps1 p13` exits 0 |
 | P14 | Async jobs: RabbitMQ + MongoDB dossier | `POST /api/jobs/solve\|repair` -> 202, consumer runs the solver, dossier in MongoDB; idempotent; 3 attempts then DLQ; profile `jobs` | `pwsh -NoProfile -File scripts/verify.ps1 p14` exits 0 |
-| P15 | UI | Schedule board | Smoke test + manual walkthrough |
+| P15 | Publish-repair saga + compensation + Resilience4j | 5 persisted steps (V7), compensation of completed steps, bulkhead / circuit breaker / retry; profile `saga` | `pwsh -NoProfile -File scripts/verify.ps1 p15` exits 0 |
 | P16 | Auth & tenants | Accounts, roles, isolation | Authz tests pass |
 | P17 | Notifications | Email / iCal publishing | Template + dry-run tests pass |
 | P18 | Scale & performance | Large-dataset benchmarks | Meets recorded thresholds |
@@ -615,22 +615,58 @@ Expected: exit code 0 with Docker running.
 
 ---
 
-## P15 — UI
+## P15 — Publish-repair saga + compensation + Resilience4j
 
-**Goal:** See and tweak the roster.
+**Goal:** Publish a sick-call repair as a saga: every step is persisted, a failure compensates the
+steps already done, and the calls to the solver, Kafka and MongoDB are guarded by Resilience4j.
+
+**Scope changed 2026-12-02 (Samet's P15 brief).** The original P15 was "UI: schedule board (shifts
+by day, employee list, violation highlights, manual assignment change)". P07 already ships a week
+grid demo over the API, and the Resilience4j versions were resolved for this phase. Samet's brief
+replaces P15 with the saga below. The fuller schedule board and manual edits, if still wanted, need
+a new phase.
 
 **Deliverables**
 
-- Schedule board: shifts by day, employee list, violation highlights.
-- Manual assignment change that revalidates.
+- Migration V7: `saga_instance` and `saga_step`.
+- New module `saga`, the publish-repair orchestrator. Steps:
+  1. `LOAD_DOSSIER`
+  2. `VALIDATE_REPAIR`
+  3. `PERSIST_READ_MODEL`
+  4. `EMIT_ROSTER_REPAIRED`
+  5. `MARK_PUBLISHED`
+- Each step is persisted. On failure, the completed steps are compensated, newest first.
+  Compensation marks state and releases pins; it never deletes data, volumes or fixtures.
+- Endpoints, documented in `rota.yaml`:
+  - `POST /api/sagas/publish-repair?fixture=sick` -> 202 + sagaId;
+  - `GET /api/sagas/{id}` -> status + step history.
+- Resilience4j, programmatic core (no starter), configured only under profile `saga`:
+  - a bulkhead around solver execution;
+  - circuit breaker + retry around the Kafka emit and the MongoDB dossier write.
+- Everything only under Spring profile `saga` (with `postgres,events`). The default profile is
+  unchanged, so the P08 E2E stays green.
+- Tests:
+  1. happy path saga completes;
+  2. forced failure at EMIT triggers compensation;
+  3. circuit breaker opens after repeated failures;
+  4. bulkhead rejects excess concurrent solver calls;
+  5. retry succeeds on a transient failure.
+- ArchUnit: domain and application must not depend on Spring, Timefold, JPA, Kafka, Redis,
+  Elasticsearch, MongoDB, RabbitMQ or Resilience4j.
+- `scripts/verify_p15.ps1`.
+
+**Not in scope:**
+- resuming a saga interrupted by a restart;
+- a compensating event for an already-sent RosterRepaired;
+- Resilience4j metrics or actuator endpoints.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p15
+pwsh -NoProfile -File scripts/verify.ps1 p15
 ```
 
-Expected: smoke test loads board; manual walkthrough recorded in `.agent/STATE.md`.
+Expected: exit code 0 with Docker running.
 
 ---
 

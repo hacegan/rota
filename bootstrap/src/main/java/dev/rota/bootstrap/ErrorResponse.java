@@ -8,4 +8,5 @@ public record ErrorResponse(String error, String message) {
     public static final String ROSTER_NOT_FOUND = "roster_not_found";
     public static final String INVALID_PARAMETER = "invalid_parameter";
     public static final String JOB_NOT_FOUND = "job_not_found";
+    public static final String SAGA_NOT_FOUND = "saga_not_found";
 }
