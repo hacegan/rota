@@ -72,6 +72,13 @@ public final class SagaStore {
                 succeeded ? "COMPENSATED" : "COMPENSATION_FAILED", text, utc(now), sagaId, step.name());
     }
 
+    /** Sagas that ended compensated (P16 counter rota.saga.compensations; rows are never deleted). */
+    public long compensatedCount() {
+        Long count = jdbc.queryForObject(
+                "select count(*) from saga_instance where status in ('COMPENSATED', 'COMPENSATION_FAILED')", Long.class);
+        return count == null ? 0 : count;
+    }
+
     public Optional<SagaView> find(String sagaId) {
         List<SagaView.Step> steps = jdbc.query("select * from saga_step where saga_id = ? order by position",
                 (rs, row) -> new SagaView.Step(rs.getString("step"), rs.getString("status"), rs.getString("detail"),

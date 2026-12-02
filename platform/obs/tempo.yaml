@@ -1,0 +1,26 @@
+# Tempo single-binary config (P16, mounted by platform/compose/obs.yml). Receives OTLP/HTTP on 4318
+# from the API, stores blocks locally in the named volume rota-tempodata, serves search on 3200.
+# UNVERIFIED for the 3.x line (QUESTIONS.md P16 O5): written in the long-standing local-mode schema;
+# if 3.1.1 rejects a key, take the release's own example/docker-compose local tempo.yaml.
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+usage_report:
+  reporting_enabled: false

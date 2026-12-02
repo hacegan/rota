@@ -4,8 +4,8 @@
   Start the local PostgreSQL, Kafka, Kafka Connect, Redis, Elasticsearch, MongoDB and/or RabbitMQ and wait until they are healthy.
 
 .DESCRIPTION
-  platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml
-  and rabbitmq.yml form one compose project ("rota"). This script always passes all seven files and
+  platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
+  rabbitmq.yml and obs.yml form one compose project ("rota"). This script always passes all eight files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -16,6 +16,8 @@
     mongodb   (P14)           mongodb             127.0.0.1:27017, volume rota-mongodata (local dev, no auth)
     rabbitmq  (P14)           rabbitmq            127.0.0.1:5672 + UI 127.0.0.1:15672, volume rota-rabbitdata
     jobs      (P14)           mongodb + rabbitmq  (profile jobs)
+    obs       (P16)           prometheus 127.0.0.1:9090, loki :3100, tempo :3200/:4318, grafana :3001
+                              (profile obs; volumes rota-prometheusdata/-lokidata/-tempodata/-grafanadata)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -32,7 +34,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -44,7 +46,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -62,7 +64,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'redis.yml'),
     '-f', (Join-Path $composeDir 'elasticsearch.yml'),
     '-f', (Join-Path $composeDir 'mongodb.yml'),
-    '-f', (Join-Path $composeDir 'rabbitmq.yml'))
+    '-f', (Join-Path $composeDir 'rabbitmq.yml'),
+    '-f', (Join-Path $composeDir 'obs.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -74,6 +77,7 @@ $services = @{
     mongodb       = @('mongodb')
     rabbitmq      = @('rabbitmq')
     jobs          = @('mongodb', 'rabbitmq')
+    obs           = @('prometheus', 'loki', 'tempo', 'grafana')
 }[$Stack]
 $targets = @{
     postgres      = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
@@ -83,6 +87,10 @@ $targets = @{
     elasticsearch = @{ Container = 'rota-elasticsearch'; Address = 'http://127.0.0.1:9200' }
     mongodb       = @{ Container = 'rota-mongodb'; Address = '127.0.0.1:27017' }
     rabbitmq      = @{ Container = 'rota-rabbitmq'; Address = '127.0.0.1:5672 (UI http://127.0.0.1:15672)' }
+    prometheus    = @{ Container = 'rota-prometheus'; Address = 'http://127.0.0.1:9090' }
+    loki          = @{ Container = 'rota-loki'; Address = 'http://127.0.0.1:3100' }
+    tempo         = @{ Container = 'rota-tempo'; Address = 'http://127.0.0.1:3200 (OTLP/HTTP :4318)' }
+    grafana       = @{ Container = 'rota-grafana'; Address = 'http://127.0.0.1:3001' }
 }
 
 # Elasticsearch image tag from VERSIONS.md (elasticsearch.yml does not repeat it).

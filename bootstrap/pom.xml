@@ -74,6 +74,35 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
+    <!-- P16 observability (profile obs; everything is switched off in application.properties).
+         Versions from the Spring Boot BOM (VERSIONS.md P16 note), loki4j from VERSIONS.md.
+         UNVERIFIED (QUESTIONS.md P16 O1): spring-boot-starter-opentelemetry is the Boot 4 starter that
+         brings the tracing/OTLP auto-configuration; the two libraries the brief names are listed too. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-opentelemetry</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-tracing-bridge-otel</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-exporter-otlp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.github.loki4j</groupId>
+      <artifactId>loki-logback-appender</artifactId>
+      <version>2.1.0</version>
+    </dependency>
     <!-- JUnit, spring-test (MockMvc), json-path, Hamcrest; version from the Boot parent. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
