@@ -5,9 +5,76 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P15 - Publish-repair saga + compensation + Resilience4j
-- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-02; nothing built, tested or run)
+- **Status:** DONE (local verify green, 2026-12-02)
 - **Updated:** 2026-12-02
 - **Previous phase:** P14 - DONE (local verify green, 2026-12-02)
+- **Latest verify:** p08 exit 0 (10 OK), p14 exit 0 (14 OK), p15 exit 0 (13 OK) — see
+  "Local verify (green, 2026-12-02, P08/P14/P15)" below.
+
+## Local verify (green, 2026-12-02, P08/P14/P15)
+
+Local Windows, role=local, Docker running. Captures: `.agent/verify_p08.out.txt`,
+`.agent/verify_p14.out.txt`, `.agent/verify_p15.out.txt` (plus matching `.exit.txt`).
+
+### p08 — `pwsh -NoProfile -File scripts/verify.ps1 p08`
+
+Exit code **0**. Tail of the real output:
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › tests\demo.spec.ts:20:1 › solve mini: grid renders with 14 assigned cells and a feasible score (6.2s)
+  ok 2 [chromium] › tests\demo.spec.ts:33:1 › solve tight: unassigned seats panel shows reasons (3.7s)
+  ok 3 [chromium] › tests\demo.spec.ts:52:1 › sick repair: changed cells highlighted, change list visible, screenshot (3.7s)
+
+  3 passed (25.7s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p14 — `pwsh -NoProfile -File scripts/verify.ps1 p14`
+
+Exit code **0**. Tail of the real output:
+
+```text
+OK    test               mvnw -q test
+OK    jobtests           tests 1-4: dossier stored, duplicate no-op, 3 attempts -> DLQ, GET status + result
+OK    wiring             default profile unchanged (no jobs beans); synchronous API green
+OK    archunit           domain/application pure; adapter modules isolated
+OK    archrules          Spring, Timefold, JPA, Kafka, Redis, Elasticsearch, MongoDB, RabbitMQ rules present
+
+P14 verify: 14 OK, 0 WARN, 0 FAIL
+P14 verify passed.
+```
+
+### p15 — `pwsh -NoProfile -File scripts/verify.ps1 p15`
+
+Exit code **0**. Tail of the real output:
+
+```text
+OK    test               mvnw -q test
+OK    sagatests          tests 1-2 (happy path, EMIT failure -> compensation), 3-5 (breaker, bulkhead, retry)
+OK    wiring             default profile unchanged (no saga beans); synchronous API green
+OK    archunit           domain/application pure; adapter modules isolated
+OK    archrules          Spring, Timefold, JPA, Kafka, Redis, ES, MongoDB, RabbitMQ, Resilience4j rules present
+
+P15 verify: 13 OK, 0 WARN, 0 FAIL
+P15 verify passed.
+```
+
+No mechanical fixes were needed; no code, contract, fixture or test intent was changed in this run.
 
 ## P15 code (company Claude sandbox, 2026-12-02)
 
@@ -1702,6 +1769,8 @@ P12 verify passed.
 | P12 | `pwsh -NoProfile -File scripts/verify.ps1 p12` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-01 |
 | P13 | `pwsh -NoProfile -File scripts/verify.ps1 p13` | DONE - exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-01 |
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
+| P15 | `pwsh -NoProfile -File scripts/verify.ps1 p15` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-02 |
+| P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - re-verified exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - re-verified exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-12-02 |
@@ -1764,15 +1833,15 @@ P12 verify passed.
 
 ## Next action
 
-- **P15 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running:
-  `verify p15`, then `verify p08` (default profile / E2E must stay green). Mark P15 DONE only if
-  both exit 0, and record the real output here. Mechanical fixes only (AGENTS.md) if a P15
-  QUESTIONS item fails (e.g. S1 Resilience4j method names).
-
-- **P15 versions resolved; commit pending.** `VERSIONS.md` now pins
-  `resilience4j-bom 2.4.0` and `resilience4j-core 2.4.0`. Use programmatic Resilience4j core, not
-  a Spring Boot starter. Next: commit and push with
-  "chore: resolve resilience4j versions [P15]". No feature code yet.
+- **P15 DONE (2026-12-02).** Local verify exit 0 on all three commands:
+  `p08` 10 OK / `p14` 14 OK / `p15` 13 OK, 0 WARN, 0 FAIL. Real outputs are recorded in
+  "Local verify (green, 2026-12-02, P08/P14/P15)" above.
+  - Saga stack: V7 (`saga_instance`, `saga_step`), `saga` module + `saga` profile,
+    `POST /api/sagas/publish-repair?fixture=sick`, `GET /api/sagas/{id}`,
+    compensation newest-first on failure, Resilience4j 2.4.0 core (bulkhead, retry,
+    circuit breaker).
+- **P15 versions resolved (2026-12-02):** `resilience4j-bom 2.4.0`,
+  `resilience4j-core 2.4.0`; programmatic core, no Spring Boot starter.
 - **P14 DONE (2026-12-02).** Local verify exit 0 on all three commands:
   `p08` 10 OK / `p13` 14 OK / `p14` 14 OK, 0 WARN, 0 FAIL. Real outputs are recorded in
   "Local verify (green, 2026-12-02, P08/P13/P14)" above.
