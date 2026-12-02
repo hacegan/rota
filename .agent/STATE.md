@@ -4,11 +4,31 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P13 - Elasticsearch search projection
-- **Status:** DONE
-- **Updated:** 2026-12-01
-- **Previous phase:** P12 - DONE (local verify green, 2026-12-01)
-- **Blocker:** none. The Elasticsearch tag is resolved (9.5.7 in VERSIONS.md).
+- **Phase:** P14 - MongoDB and RabbitMQ (versions resolved)
+- **Status:** VERSIONS_RESOLVED (no feature code, no verify; P14 has no verify command yet)
+- **Updated:** 2026-12-02
+- **Previous phase:** P13 - DONE (local verify green, 2026-12-01)
+
+## P14 version resolution (local Windows, 2026-12-02)
+
+Resolved and recorded in `VERSIONS.md` (section "P14 — MongoDB and RabbitMQ"):
+
+| Artifact | Version | Source |
+| --- | --- | --- |
+| `mongo` (Docker image) | 9.0.8 | https://hub.docker.com/v2/repositories/library/mongo/tags |
+| `rabbitmq` (Docker image) | 4.4.1-management | https://hub.docker.com/v2/repositories/library/rabbitmq/tags |
+| `org.springframework.amqp:spring-rabbit` | 4.2.0 | https://repo1.maven.org/maven2/org/springframework/amqp/spring-rabbit/maven-metadata.xml |
+
+Real command output (2026-12-02):
+
+```text
+mongo top 5:    9.0.8, 9.0.4, 8.3.17, 8.3.13, 8.0.38
+rabbitmq top 5: 4.4.1-management, 4.4.0-management, 4.3.8-management, 4.3.7-management, 4.3.6-management
+spring-rabbit:  <latest>4.2.0</latest> <release>4.2.0</release>
+```
+
+Note recorded in VERSIONS.md: MongoDB driver and Spring AMQP starters are managed by the Spring
+Boot BOM; no separate pin. No feature code written. Nothing committed yet at this checkpoint.
 
 ## P13 code (company Claude sandbox, 2026-12-01)
 
@@ -1559,6 +1579,9 @@ P12 verify passed.
 
 ## Next action
 
+- **P14 versions resolved; commit pending.** `VERSIONS.md` now pins `mongo:9.0.8`,
+  `rabbitmq:4.4.1-management`, `spring-rabbit 4.2.0`. Next: commit and push with
+  "chore: resolve mongo/rabbitmq versions [P14]". No feature code yet.
 - **P13 DONE.** All thirteen verifies exit 0. Elasticsearch search projection (search module,
   V6 migration, RosterSearch, SearchIndex, SearchListener, SearchController) implemented and
   tested. p13 verify: 14 OK, 0 WARN, 0 FAIL.
