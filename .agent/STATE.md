@@ -4,12 +4,27 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P14 - Async jobs: RabbitMQ + MongoDB dossier
-- **Status:** DONE (local verify green, 2026-12-02)
+- **Phase:** P15 - Resilience4j (versions resolved)
+- **Status:** VERSIONS_RESOLVED (no feature code, no verify yet)
 - **Updated:** 2026-12-02
-- **Previous phase:** P13 - DONE (local verify green, 2026-12-01)
+- **Previous phase:** P14 - DONE (local verify green, 2026-12-02)
 - **Latest verify:** p08 exit 0 (10 OK), p13 exit 0 (14 OK), p14 exit 0 (14 OK) — see
   "Local verify (green, 2026-12-02, P08/P13/P14)" below.
+
+## P15 version resolution (local Windows, 2026-12-02)
+
+Resolved and recorded in `VERSIONS.md` (section "P15 — Resilience4j"):
+
+| Artifact | Version | Source |
+| --- | --- | --- |
+| `io.github.resilience4j:resilience4j-bom` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-bom/maven-metadata.xml |
+| `io.github.resilience4j:resilience4j-core` | 2.4.0 | https://repo1.maven.org/maven2/io/github/resilience4j/resilience4j-core/maven-metadata.xml |
+
+Real metadata output (2026-12-02): both report `<latest>2.4.0</latest>` and
+`<release>2.4.0</release>`; latest GA is 2.4.0.
+
+Note recorded in VERSIONS.md: use programmatic Resilience4j core, not a Spring Boot starter, to
+avoid Boot 4 starter compatibility assumptions. No feature code written.
 
 ## Local verify (green, 2026-12-02, P08/P13/P14)
 
@@ -1702,6 +1717,10 @@ P12 verify passed.
 
 ## Next action
 
+- **P15 versions resolved; commit pending.** `VERSIONS.md` now pins
+  `resilience4j-bom 2.4.0` and `resilience4j-core 2.4.0`. Use programmatic Resilience4j core, not
+  a Spring Boot starter. Next: commit and push with
+  "chore: resolve resilience4j versions [P15]". No feature code yet.
 - **P14 DONE (2026-12-02).** Local verify exit 0 on all three commands:
   `p08` 10 OK / `p13` 14 OK / `p14` 14 OK, 0 WARN, 0 FAIL. Real outputs are recorded in
   "Local verify (green, 2026-12-02, P08/P13/P14)" above.
