@@ -8,7 +8,9 @@
 # platform/compose, so ../obs is platform/obs). Start/stop only through scripts/dev-up.ps1 -Stack obs
 # and scripts/dev-down.ps1 -Stack obs|all; dev-down.ps1 never removes the named volumes.
 # Image tags from VERSIONS.md (P16); keep in step (checked by verify_p16).
-# Healthchecks use wget inside the images: UNVERIFIED for grafana/loki/tempo (QUESTIONS.md P16 O6).
+# Healthchecks: prometheus/grafana images have wget; loki/tempo are distroless and have no shell,
+# wget or curl, so they use their own binary (loki -verify-config, tempo -health). Readiness of
+# Loki/Tempo is checked over HTTP by the P16 smoke run.
 name: rota
 
 services:
@@ -43,7 +45,8 @@ services:
       - ../obs/loki-config.yaml:/etc/loki/loki-config.yaml:ro
       - rota-lokidata:/loki
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
+      # distroless image: no shell/wget/curl; validate the mounted config with loki itself
+      test: ["CMD", "/usr/bin/loki", "-verify-config", "-config.file=/etc/loki/loki-config.yaml"]
       interval: 5s
       timeout: 5s
       retries: 40
@@ -63,7 +66,8 @@ services:
       - ../obs/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - rota-tempodata:/var/tempo
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3200/ready"]
+      # distroless image: no shell/wget/curl; tempo checks its own /ready endpoint
+      test: ["CMD", "/tempo", "-health"]
       interval: 5s
       timeout: 5s
       retries: 40
