@@ -5,9 +5,82 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P16 - Observability as code
-- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-02; nothing built, tested or run)
+- **Status:** DONE (local verify green, 2026-12-02)
 - **Updated:** 2026-12-02
 - **Previous phase:** P15 - DONE (local verify green, 2026-12-02)
+- **Latest verify:** p08 exit 0 (10 OK), p15 exit 0 (13 OK), p16 exit 0 (8 OK) — see
+  "Local verify P16 (green, 2026-12-02, P08/P15/P16)" below.
+
+## Local verify P16 (green, 2026-12-02, P08/P15/P16)
+
+Local Windows, role=local, Docker running. Captures: `.agent/verify_p08.out.txt`,
+`.agent/verify_p15.out.txt`, `.agent/verify_p16.out.txt` (plus matching `.exit.txt`).
+
+### p08 — `pwsh -NoProfile -File scripts/verify.ps1 p08`
+
+Exit code **0**. Tail of the real output:
+
+```text
+OK    browser            npx playwright install chromium
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › tests\demo.spec.ts:20:1 › solve mini: grid renders with 14 assigned cells and a feasible score (6.7s)
+  ok 2 [chromium] › tests\demo.spec.ts:33:1 › solve tight: unassigned seats panel shows reasons (3.9s)
+  ok 3 [chromium] › tests\demo.spec.ts:52:1 › sick repair: changed cells highlighted, change list visible, screenshot (3.9s)
+
+  3 passed (30.3s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p15 — `pwsh -NoProfile -File scripts/verify.ps1 p15`
+
+Exit code **0**. Tail of the real output:
+
+```text
+OK    test               mvnw -q test
+OK    sagatests          tests 1-2 (happy path, EMIT failure -> compensation), 3-5 (breaker, bulkhead, retry)
+OK    wiring             default profile unchanged (no saga beans); synchronous API green
+OK    archunit           domain/application pure; adapter modules isolated
+OK    archrules          Spring, Timefold, JPA, Kafka, Redis, ES, MongoDB, RabbitMQ, Resilience4j rules present
+
+P15 verify: 13 OK, 0 WARN, 0 FAIL
+P15 verify passed.
+```
+
+### p16 — `pwsh -NoProfile -File scripts/verify.ps1 p16`
+
+Exit code **0** (second run, after the mechanical fix below). Tail of the real output:
+
+```text
+OK    test               mvnw -q test
+OK    reports            obs profile meters; default profile unchanged; synchronous API green
+OK    archunit           all ArchUnit rules (unchanged) green
+rota-prometheus is healthy on http://127.0.0.1:9090.
+rota-loki is healthy on http://127.0.0.1:3100.
+rota-tempo is healthy on http://127.0.0.1:3200 (OTLP/HTTP :4318).
+rota-grafana is healthy on http://127.0.0.1:3001.
+OK    smoke              up{job=rota}=1; Tempo trace b882d14f2fe194079894f587ffed629a; Loki lines 7; stack stopped, volumes kept
+
+P16 verify: 8 OK, 0 WARN, 0 FAIL
+P16 verify passed.
+```
+
+Mechanical fix (1 attempt, no contract/semantics/test change): the first p16 run exited 1 with
+`rota-loki not healthy after 180 s`. The pinned `grafana/loki:3.7.11` and `grafana/tempo:3.1.1`
+images are distroless: no shell, no `wget`, no `curl` (Loki has only `/usr/bin/loki`, Tempo only
+`/tempo`), so the `wget --spider` healthchecks could never pass. QUESTIONS P16 O6 anticipated
+exactly this ("use that image's own tool"). `platform/compose/obs.yml` now uses:
+- loki: `["CMD", "/usr/bin/loki", "-verify-config", "-config.file=/etc/loki/loki-config.yaml"]`
+- tempo: `["CMD", "/tempo", "-health"]` (tempo's own `/ready` probe)
+- prometheus and grafana keep `wget --spider` (both images have wget).
+
+Loki/Tempo readiness is still genuinely checked over HTTP by the smoke (`up{job=rota}`, Tempo
+search, Loki query_range). No API contract, solver semantics, fixture meaning or test intent changed.
 
 ## P16 code (company Claude sandbox, 2026-12-02)
 
@@ -1840,6 +1913,7 @@ P12 verify passed.
 | P13 | `pwsh -NoProfile -File scripts/verify.ps1 p13` | DONE - exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-01 |
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P15 | `pwsh -NoProfile -File scripts/verify.ps1 p15` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-02 |
+| P16 | `pwsh -NoProfile -File scripts/verify.ps1 p16` | DONE - exit code 0, 8 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - re-verified exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
@@ -1904,15 +1978,18 @@ P12 verify passed.
 
 ## Next action
 
-- **P16 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running and
-  port 8080 free: `verify p16`, then `verify p08` (default profile / E2E must stay green). Mark P16
-  DONE only if both exit 0, and record the real output here. Mechanical fixes only (AGENTS.md) for
-  the P16 QUESTIONS items (O1 starter, O4 loki4j syntax, O5 Tempo config, O6 healthchecks).
-
-- **P16 versions resolved; commit pending.** `VERSIONS.md` now pins `prom/prometheus:v3.16.0`,
-  `grafana/grafana:13.3.2`, `grafana/loki:3.7.11`, `grafana/tempo:3.1.1`,
-  `loki-logback-appender 2.1.0`. Micrometer/OTel artifacts come from the Spring Boot BOM.
-  Next: commit and push with "chore: resolve observability versions [P16]". No feature code yet.
+- **P16 DONE (2026-12-02).** Local verify exit 0: `p08` 10 OK / `p15` 13 OK / `p16` 8 OK,
+  0 WARN, 0 FAIL. Real outputs are recorded in "Local verify P16 (green, 2026-12-02,
+  P08/P15/P16)" above.
+  - Observability stack: profile `obs` (actuator prometheus/health, OTLP -> Tempo, Loki logback
+    appender), `platform/compose/obs.yml` (prometheus v3.16.0, loki 3.7.11, tempo 3.1.1,
+    grafana 13.3.2), Grafana provisioning + "Rota overview" dashboard, `docs/obs/SLO.md`.
+  - One mechanical fix: Loki/Tempo images are distroless (no wget/curl), so their healthchecks
+    now use `/usr/bin/loki -verify-config` and `/tempo -health` (QUESTIONS P16 O6). Smoke still
+    verifies Loki/Tempo readiness over HTTP.
+- **P16 versions resolved (2026-12-02).** `prom/prometheus:v3.16.0`, `grafana/grafana:13.3.2`,
+  `grafana/loki:3.7.11`, `grafana/tempo:3.1.1`, `loki-logback-appender 2.1.0`. Micrometer/OTel
+  artifacts come from the Spring Boot BOM.
 - **P15 DONE (2026-12-02).** Local verify exit 0 on all three commands:
   `p08` 10 OK / `p14` 14 OK / `p15` 13 OK, 0 WARN, 0 FAIL. Real outputs are recorded in
   "Local verify (green, 2026-12-02, P08/P14/P15)" above.
