@@ -1,0 +1,105 @@
+# Local observability stack for Rota (P16): Prometheus (metrics), Loki (logs), Tempo (traces),
+# Grafana (dashboards). The API runs on the host with Spring profile "obs".
+#
+# LOCAL DEV ONLY. Every port is bound to 127.0.0.1. Grafana: http://127.0.0.1:3001 (3000 is the web
+# demo); admin password from .env GRAFANA_ADMIN_PASSWORD, anonymous viewers allowed.
+#
+# Compose v2 file: no "version:" key. Part of compose project "rota" (project directory =
+# platform/compose, so ../obs is platform/obs). Start/stop only through scripts/dev-up.ps1 -Stack obs
+# and scripts/dev-down.ps1 -Stack obs|all; dev-down.ps1 never removes the named volumes.
+# Image tags from VERSIONS.md (P16); keep in step (checked by verify_p16).
+# Healthchecks use wget inside the images: UNVERIFIED for grafana/loki/tempo (QUESTIONS.md P16 O6).
+name: rota
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: rota-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    # the API runs on the host; Docker Desktop resolves this name, host-gateway covers Linux engines
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ../obs/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - rota-prometheusdata:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  loki:
+    image: grafana/loki:3.7.11
+    container_name: rota-loki
+    command: ["-config.file=/etc/loki/loki-config.yaml"]
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - ../obs/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - rota-lokidata:/loki
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    container_name: rota-tempo
+    # The image runs as an unprivileged user that cannot write a fresh named volume; root keeps
+    # /var/tempo writable. Local dev only (QUESTIONS.md P16 O7).
+    user: "0:0"
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    ports:
+      - "127.0.0.1:3200:3200"   # HTTP API (search, traces)
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP from the API
+    volumes:
+      - ../obs/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - rota-tempodata:/var/tempo
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3200/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: rota-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ../obs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../obs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - rota-grafanadata:/var/lib/grafana
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  rota-prometheusdata:
+    name: rota-prometheusdata
+  rota-lokidata:
+    name: rota-lokidata
+  rota-tempodata:
+    name: rota-tempodata
+  rota-grafanadata:
+    name: rota-grafanadata

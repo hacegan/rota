@@ -1,0 +1,34 @@
+# Grafana data sources (P16). Fixed uids so the dashboard JSON can reference them.
+# Logs -> traces: the traceId=... field of every Loki line links to Tempo; traces -> logs back.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: traceId
+          matcherRegex: "traceId=(\\w+)"
+          datasourceUid: tempo
+          # $$ escapes Grafana's provisioning env expansion
+          url: "$${__value.raw}"
+
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        filterByTraceID: true

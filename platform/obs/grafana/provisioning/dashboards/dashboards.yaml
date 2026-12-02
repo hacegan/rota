@@ -1,0 +1,10 @@
+# Grafana dashboard provider (P16): loads platform/obs/grafana/dashboards/*.json (mounted read-only).
+apiVersion: 1
+
+providers:
+  - name: rota
+    folder: Rota
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

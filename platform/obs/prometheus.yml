@@ -1,0 +1,15 @@
+# Prometheus scrape config (P16, mounted by platform/compose/obs.yml).
+# Job "rota": the API on the host, Spring profile "obs", port 8080 (run-api / verify_p16 smoke).
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: rota
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8080"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

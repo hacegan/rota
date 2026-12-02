@@ -4,12 +4,56 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P16 - Observability (versions resolved)
-- **Status:** VERSIONS_RESOLVED (no feature code, no verify yet)
+- **Phase:** P16 - Observability as code
+- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-02; nothing built, tested or run)
 - **Updated:** 2026-12-02
 - **Previous phase:** P15 - DONE (local verify green, 2026-12-02)
-- **Latest verify:** p08 exit 0 (10 OK), p14 exit 0 (14 OK), p15 exit 0 (13 OK) — see
-  "Local verify (green, 2026-12-02, P08/P14/P15)" below.
+
+## P16 code (company Claude sandbox, 2026-12-02)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only). No
+git, build, test, docker or verify command was run, so there is no verify output. Not marked DONE.
+
+Scope (ROADMAP P16 re-scoped to Samet's brief; the reason is in ROADMAP):
+- **Profile `obs`** (application-obs.properties, `ObservabilityConfiguration`, the obs branch of
+  `logback-spring.xml`):
+  - `/actuator/prometheus` and `/actuator/health`;
+  - OTLP traces to Tempo at 127.0.0.1:4318, sampled 100%;
+  - JSON console logs, plus Loki lines that start with `traceId=`;
+  - custom meters: solve/repair duration, unassigned seats, job DLQ depth, saga compensations.
+- **Default profile:** actuator HTTP is off (`management.server.port=-1`), Prometheus and tracing
+  export are off, and the console log is the same as Boot's default.
+- **`platform/compose/obs.yml`:** prometheus v3.16.0, loki 3.7.11, tempo 3.1.1, grafana 13.3.2. All
+  ports on 127.0.0.1 (Grafana on :3001), named volumes, healthchecks.
+- **`platform/obs`:** the scrape config, Loki and Tempo configs, Grafana datasources (Prometheus,
+  Loki with a traceId link to Tempo, and Tempo) and the "Rota overview" dashboard (5 panels).
+- **`docs/obs/SLO.md`:** API availability 99.5% and solve latency 95% under 35 s, both over 28 days.
+- **Scripts:** `dev-up` / `dev-down -Stack obs` (never `-v`); `verify_p16.ps1` (static checks,
+  compose config, build + tests + ArchUnit, live smoke), registered as p16.
+- UNVERIFIED APIs and keys, and the decisions: `.agent/QUESTIONS.md` P16 (O1–O11).
+
+Files:
+- New:
+  - `bootstrap/src/main/java/dev/rota/bootstrap/ObservabilityConfiguration.java`
+  - `bootstrap/src/main/java/dev/rota/bootstrap/MeteredSchedulingPort.java`
+  - `bootstrap/src/main/resources/application-obs.properties`
+  - `bootstrap/src/main/resources/logback-spring.xml`
+  - `bootstrap/src/test/java/dev/rota/bootstrap/ObservabilityProfileTest.java`
+  - `platform/compose/obs.yml`
+  - `platform/obs/prometheus.yml`, `platform/obs/tempo.yaml`, `platform/obs/loki-config.yaml`
+  - `platform/obs/grafana/provisioning/datasources/datasources.yaml`
+  - `platform/obs/grafana/provisioning/dashboards/dashboards.yaml`
+  - `platform/obs/grafana/dashboards/rota-overview.json`
+  - `docs/obs/SLO.md`
+  - `scripts/verify_p16.ps1`
+- Changed:
+  - `bootstrap/pom.xml` (actuator, Prometheus registry, OpenTelemetry, loki4j)
+  - `bootstrap/src/main/resources/application.properties` (observability off by default)
+  - `saga/src/main/java/dev/rota/saga/SagaStore.java` (`compensatedCount()`)
+  - `bootstrap/src/test/java/dev/rota/bootstrap/DefaultProfileWiringTest.java` (no obs beans, /actuator 404)
+  - `scripts/dev-up.ps1`, `scripts/dev-down.ps1` (`-Stack obs`), `scripts/verify.ps1` (p16)
+  - `.env.example`, `docs/plan/ROADMAP.md`
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 ## P16 version resolution (local Windows, 2026-12-02)
 
@@ -1855,9 +1899,15 @@ P12 verify passed.
 - P12 files: see `.agent/HANDOFF.md` history (P12 commit)
 - P13 files: see `.agent/HANDOFF.md` history (P13 commit)
 - P14 files: see `.agent/HANDOFF.md` history (P14 commit)
-- P15 files: see `.agent/HANDOFF.md`
+- P15 files: see `.agent/HANDOFF.md` history (P15 commit)
+- P16 files: see `.agent/HANDOFF.md`
 
 ## Next action
+
+- **P16 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running and
+  port 8080 free: `verify p16`, then `verify p08` (default profile / E2E must stay green). Mark P16
+  DONE only if both exit 0, and record the real output here. Mechanical fixes only (AGENTS.md) for
+  the P16 QUESTIONS items (O1 starter, O4 loki4j syntax, O5 Tempo config, O6 healthchecks).
 
 - **P16 versions resolved; commit pending.** `VERSIONS.md` now pins `prom/prometheus:v3.16.0`,
   `grafana/grafana:13.3.2`, `grafana/loki:3.7.11`, `grafana/tempo:3.1.1`,

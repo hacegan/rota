@@ -871,3 +871,68 @@ Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED i
     orchestrator, store and steps, with only `emitRosterRepaired` replaced by a failing one.
   - Tests 3–5 are Docker-free unit tests in `SagaResilienceTest`.
 
+## P16 — Observability as code (2026-12-02)
+
+Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED items and decisions:
+
+- **O1 Boot 4 tracing starter (UNVERIFIED).**
+  - `bootstrap/pom.xml` adds `spring-boot-starter-actuator`, `micrometer-registry-prometheus`,
+    `spring-boot-starter-opentelemetry`, `micrometer-tracing-bridge-otel` and
+    `opentelemetry-exporter-otlp`, all versioned by the Boot BOM.
+  - The assumption: in Boot 4 the tracing / OTLP auto-configuration comes with
+    `spring-boot-starter-opentelemetry`, and the actuator starter alone does not bring it.
+  - If the build cannot resolve that starter, remove it. If the smoke then finds no Tempo trace,
+    add whichever Boot 4 module carries the Micrometer-tracing OpenTelemetry auto-configuration.
+- **O2 Property keys (UNVERIFIED).** Several keys are set in both their Boot 3 and Boot 4 spelling;
+  Spring ignores the unknown one:
+  - `management.otlp.tracing.endpoint` and `management.opentelemetry.tracing.export.otlp.endpoint`;
+  - `management.tracing.enabled`;
+  - `management.otlp.metrics.export.enabled`;
+  - `management.prometheus.metrics.export.enabled`.
+
+  `management.server.port=-1` (default profile) and `${server.port}` (obs) are long-standing keys.
+  If a default-profile key is wrong, the default only gains in-memory meters; no endpoint is opened
+  (`DefaultProfileWiringTest.noObservabilityInDefaultProfile` asserts /actuator/** is 404).
+- **O3 JSON console (UNVERIFIED).** `logback-spring.xml` uses Boot's
+  `org.springframework.boot.logging.logback.StructuredLogEncoder` with `<format>logstash</format>`
+  (Boot 3.4+ structured logging). The logstash format writes the MDC (traceId, spanId) as fields.
+  The non-obs branch uses the same `defaults.xml` and `console-appender.xml` includes that Boot
+  uses without a custom config.
+- **O4 loki4j 2.1.0 config (UNVERIFIED).** The appender `com.github.loki4j.logback.Loki4jAppender`
+  is configured with `<http><url>`, a `<labels>` block (`app = rota`, `level = %level`) and a
+  `<message><pattern>` block, as in the 2.x docs. Every Loki line starts with `traceId=<32 hex>`,
+  which is empty for lines logged outside a request (startup).
+- **O5 Tempo 3.1.1 config (UNVERIFIED).**
+  - `tempo.yaml` uses the long-standing single-binary local schema: an OTLP/HTTP receiver on 4318,
+    local block storage under `/var/tempo`, `server.http_listen_port: 3200`.
+  - Tempo 3.x reworked its architecture. If it rejects this config or needs Kafka, take the
+    3.1.1 release's own local example.
+  - Trace search is TraceQL `GET /api/search?q={resource.service.name="rota"}`.
+- **O6 Healthchecks (UNVERIFIED).**
+  - All four use `wget --spider` inside the image. This is safe for prom/prometheus (busybox), but
+    unverified for the grafana 13.3.2, loki 3.7.11 and tempo 3.1.1 images.
+  - If one of them lacks wget, its container never turns healthy and dev-up fails. The fix is to
+    use that image's own tool, or to drop that healthcheck and probe readiness from dev-up.
+- **O7 Tempo runs as root (decision).** `user: "0:0"`, because the image's unprivileged user cannot
+  write a fresh named volume. This is acceptable only because the stack is local dev on loopback.
+- **O8 Prometheus reaching the host (decision).**
+  - Scrape target `host.docker.internal:8080`, with `extra_hosts: host-gateway`.
+  - The API listens on all interfaces (Boot default), so the Windows firewall may prompt for
+    java.exe the first time.
+  - The smoke needs port 8080 free and fails clearly if it is in use.
+- **O9 Trace id matching (decision).**
+  - Tempo search can drop leading zeros from traceID, so the smoke pads it to 32 hex digits before
+    querying Loki.
+  - Actuator requests are excluded from observations (an `ObservationPredicate` in obs), so the
+    5-second scrapes do not flood Tempo.
+  - The smoke picks the trace whose root span name contains "solve".
+- **O10 Custom meters (decision).** No Micrometer in domain, application, jobs or saga:
+  - `MeteredSchedulingPort` (bootstrap, `@Primary` under obs) wraps the solver adapter, which
+    gives `rota.solve.duration`, `rota.repair.duration` (histogram plus an exact 35 s bucket for
+    the SLO) and `rota.roster.unassigned.seats{operation}`;
+  - `rota.jobs.dlq.depth` is a gauge over `Jobs.deadLetterDepth()` (only with profile jobs);
+  - `rota.saga.compensations` is a FunctionCounter over the new
+    `SagaStore.compensatedCount()` query (only with profile saga).
+- **O11 Ports (decision).** Grafana runs on 127.0.0.1:3001, because 3000 is the web demo. The other
+  ports are Prometheus 9090, Loki 3100, Tempo 3200 (API) and 4318 (OTLP).
+

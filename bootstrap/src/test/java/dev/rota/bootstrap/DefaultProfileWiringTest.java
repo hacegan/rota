@@ -18,6 +18,9 @@ import dev.rota.search.RosterSearch;
 import dev.rota.search.SearchIndex;
 import com.mongodb.client.MongoClient;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -31,6 +34,8 @@ import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Without profile "postgres" the API keeps the P06-P08 in-memory store and needs no database. */
 @SpringBootTest
@@ -97,5 +102,17 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(PublishRepairSaga.class).length);
         assertEquals(0, context.getBeanNamesForType(SagaResilience.class).length);
         assertEquals(0, context.getBeanNamesForType(SagaController.class).length);
+    }
+
+    /** P16: without profile "obs" the solver is not wrapped and no /actuator endpoint is served. */
+    @Test
+    void noObservabilityInDefaultProfile() throws Exception {
+        assertEquals(0, context.getBeanNamesForType(MeteredSchedulingPort.class).length);
+        assertEquals(0, context.getBeanNamesForType(ObservabilityConfiguration.class).length);
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build();
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isNotFound());
     }
 }

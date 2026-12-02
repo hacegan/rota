@@ -31,7 +31,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P13 | Elasticsearch search projection | Own consumer group indexes rota-rosters; `GET /api/search/rosters`, `POST /api/search/reindex` | `pwsh -NoProfile -File scripts/verify.ps1 p13` exits 0 |
 | P14 | Async jobs: RabbitMQ + MongoDB dossier | `POST /api/jobs/solve\|repair` -> 202, consumer runs the solver, dossier in MongoDB; idempotent; 3 attempts then DLQ; profile `jobs` | `pwsh -NoProfile -File scripts/verify.ps1 p14` exits 0 |
 | P15 | Publish-repair saga + compensation + Resilience4j | 5 persisted steps (V7), compensation of completed steps, bulkhead / circuit breaker / retry; profile `saga` | `pwsh -NoProfile -File scripts/verify.ps1 p15` exits 0 |
-| P16 | Auth & tenants | Accounts, roles, isolation | Authz tests pass |
+| P16 | Observability as code | Profile `obs`: Prometheus metrics, OTLP traces to Tempo, JSON + Loki logs with traceId; obs compose stack, Grafana dashboard, SLOs | `pwsh -NoProfile -File scripts/verify.ps1 p16` exits 0 |
 | P17 | Notifications | Email / iCal publishing | Template + dry-run tests pass |
 | P18 | Scale & performance | Large-dataset benchmarks | Meets recorded thresholds |
 | P19 | Observability & release | Logging, metrics, versioning, changelog | Release checklist passes |
@@ -670,22 +670,50 @@ Expected: exit code 0 with Docker running.
 
 ---
 
-## P16 — Auth & tenants
+## P16 — Observability as code
 
-**Goal:** Multi-user, isolated data.
+**Goal:** See what the API does: metrics, traces and logs, linked by trace id, with a dashboard and
+SLOs, all defined in the repository.
+
+**Scope changed 2026-12-02 (Samet's P16 brief).** The original P16 was "Auth & tenants: accounts,
+roles, tenant isolation, authn/authz on API and UI". The observability images and the loki4j
+version were resolved for this phase, and Samet's brief replaces P16 with observability. Auth and
+tenants, if still wanted, need a new phase. The old P19 "Observability & release" still lists
+logging and metrics; its observability part is covered here.
 
 **Deliverables**
 
-- Accounts, roles (admin/scheduler/viewer), tenant isolation.
-- Authn/authz on API and UI.
+- App instrumentation, only under Spring profile `obs`:
+  - metrics: micrometer-registry-prometheus, exposed at `/actuator/prometheus`;
+  - traces: micrometer-tracing-bridge-otel + opentelemetry-exporter-otlp, to Tempo over OTLP;
+  - logs: JSON console + loki4j logback appender to Loki, with the traceId in every line;
+  - custom metrics: solve duration, repair duration, unassigned seat count, job DLQ depth, saga
+    compensation count.
+- `platform/compose/obs.yml`: prometheus, grafana, loki and tempo. Images from VERSIONS.md, every
+  port on 127.0.0.1, named volumes, healthchecks, no `version:` key.
+- `platform/obs/`:
+  - `prometheus.yml` scrape config, `tempo.yaml`, `loki-config.yaml`;
+  - Grafana datasource provisioning and one dashboard (HTTP rate, solve duration, unassigned
+    seats, DLQ depth, saga compensations).
+- `docs/obs/SLO.md`: two SLOs, each with a target, a measurement query and an error budget.
+- `dev-up.ps1` / `dev-down.ps1 -Stack obs`; never `down -v`.
+- `scripts/verify_p16.ps1`:
+  1. compose config;
+  2. build, tests and ArchUnit;
+  3. live smoke: Prometheus `up{job="rota"} == 1`, a Tempo trace for service rota, and Loki lines
+     with that traceId; the stack is stopped afterwards with its volumes kept.
+- The default profile is unchanged, so the P08 E2E stays green. ArchUnit rules are unchanged.
+
+**Not in scope:** alerting rules, Alertmanager, remote storage, production security for the obs
+stack (local dev only).
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/test.ps1
+pwsh -NoProfile -File scripts/verify.ps1 p16
 ```
 
-Expected: authz tests prove cross-tenant access is denied.
+Expected: exit code 0 with Docker running and port 8080 free.
 
 ---
 

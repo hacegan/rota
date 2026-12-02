@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  P16 logging. Without profile "obs": exactly Spring Boot's default console logging (the same
+  includes Boot uses when there is no logback-spring.xml), so the default profile is unchanged.
+  With profile "obs": JSON lines on the console (Boot structured logging, logstash format, MDC
+  traceId/spanId included) and the same events pushed to Loki by the loki4j appender. Every Loki
+  line starts with traceId=... (empty outside a request).
+  UNVERIFIED: StructuredLogEncoder in a custom config (QUESTIONS.md P16 O3), loki4j 2.x element
+  names (O4).
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProfile name="!obs">
+        <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="obs">
+        <springProperty scope="context" name="ROTA_LOKI_URL" source="rota.obs.loki-url"
+                        defaultValue="http://localhost:3100/loki/api/v1/push"/>
+
+        <appender name="JSON_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+                <format>logstash</format>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+
+        <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
+            <http>
+                <url>${ROTA_LOKI_URL}</url>
+            </http>
+            <labels>
+                app = rota
+                level = %level
+            </labels>
+            <message>
+                <pattern>traceId=%X{traceId:-} spanId=%X{spanId:-} level=%level logger=%logger{36} thread=%thread | %msg %ex</pattern>
+            </message>
+        </appender>
+
+        <root level="INFO">
+            <appender-ref ref="JSON_CONSOLE"/>
+            <appender-ref ref="LOKI"/>
+        </root>
+    </springProfile>
+</configuration>
