@@ -37,6 +37,17 @@
   first: scripts/dev-up.ps1 -Stack all, then -Stack elasticsearch. ELASTICSEARCH_URL is read from
   .env when present (http://localhost:9200). Reindex reads the P12 read model: add -Projection.
 
+.PARAMETER Jobs
+  P14: also activate Spring profile "jobs" (async solve/repair jobs over RabbitMQ, dossiers in
+  MongoDB; POST /api/jobs/solve|repair, GET /api/jobs/{id}, GET /api/jobs/dlq). Start them first:
+  scripts/dev-up.ps1 -Stack jobs. RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASSWORD (and optional
+  RABBITMQ_HOST / RABBITMQ_PORT / MONGODB_URI) are read from .env.
+
+.EXAMPLE
+  pwsh -NoProfile -File scripts/dev-up.ps1
+  pwsh -NoProfile -File scripts/dev-up.ps1 -Stack jobs
+  pwsh -NoProfile -File scripts/run-api-postgres.ps1 -Jobs
+
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack all
   pwsh -NoProfile -File scripts/dev-up.ps1 -Stack elasticsearch
@@ -67,6 +78,7 @@ param(
     [switch]$Events,
     [switch]$Projection,
     [switch]$Search,
+    [switch]$Jobs,
     [ValidateSet('polling', 'cdc')]
     [string]$Relay = ''
 )
@@ -91,7 +103,7 @@ foreach ($line in Get-Content $envFile) {
     if ($eq -lt 1) { continue }
     $name = $trimmed.Substring(0, $eq).Trim()
     $value = $trimmed.Substring($eq + 1).Trim().Trim('"')
-    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY', 'REDIS_HOST', 'REDIS_PORT', 'ELASTICSEARCH_URL')) {
+    if ($name -like 'POSTGRES_*' -or $name -in @('KAFKA_BOOTSTRAP_SERVERS', 'ROTA_EVENTS_TOPIC', 'ROTA_OUTBOX_RELAY', 'REDIS_HOST', 'REDIS_PORT', 'ELASTICSEARCH_URL', 'MONGODB_URI', 'RABBITMQ_HOST', 'RABBITMQ_PORT', 'RABBITMQ_DEFAULT_USER', 'RABBITMQ_DEFAULT_PASSWORD')) {
         [Environment]::SetEnvironmentVariable($name, $value, 'Process')
     }
 }
@@ -122,6 +134,7 @@ $fixtures = Join-Path $repoRoot 'fixtures'
 $profiles = if ($Events) { 'postgres,events' } else { 'postgres' }
 if ($Projection) { $profiles += ',projection' }
 if ($Search) { $profiles += ',search' }
+if ($Jobs) { $profiles += ',jobs' }
 Write-Host ("Starting {0} (profile {1}, database {2} on localhost:5432) on http://localhost:{3}" -f `
         $jar.Name, $profiles, $env:POSTGRES_DB, $Port) -ForegroundColor Cyan
 $javaArgs = @('-jar', $jar.FullName, "--server.port=$Port", "--rota.fixtures-dir=$fixtures", "--spring.profiles.active=$profiles")

@@ -29,7 +29,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P11 | Debezium CDC outbox routing | Debezium reads the outbox from the WAL and routes events to Kafka; `rota.outbox.relay=polling\|cdc` | `pwsh -NoProfile -File scripts/verify.ps1 p11` exits 0 |
 | P12 | CQRS read model + Redis cache + idempotent consumer | read_roster from routed events, processed_event dedup, Redis cache-aside, `GET /api/read/rosters/{id}` | `pwsh -NoProfile -File scripts/verify.ps1 p12` exits 0 |
 | P13 | Elasticsearch search projection | Own consumer group indexes rota-rosters; `GET /api/search/rosters`, `POST /api/search/reindex` | `pwsh -NoProfile -File scripts/verify.ps1 p13` exits 0 |
-| P14 | API | REST endpoints for schedules | Integration tests pass |
+| P14 | Async jobs: RabbitMQ + MongoDB dossier | `POST /api/jobs/solve\|repair` -> 202, consumer runs the solver, dossier in MongoDB; idempotent; 3 attempts then DLQ; profile `jobs` | `pwsh -NoProfile -File scripts/verify.ps1 p14` exits 0 |
 | P15 | UI | Schedule board | Smoke test + manual walkthrough |
 | P16 | Auth & tenants | Accounts, roles, isolation | Authz tests pass |
 | P17 | Notifications | Email / iCal publishing | Template + dry-run tests pass |
@@ -209,7 +209,8 @@ hard-constraint checks; mini fixture fully assigned, 0 hard violations". The Tim
 assigned with hard 0 (P03 verify), so a hand-written greedy scheduler would duplicate the binding
 engine (STACK.md) and add nothing. P06 instead exposes the existing engine through Spring Web
 (the stack's REST choice). P14 keeps the fuller API (list/create schedules, request validation,
-problem+json errors) on top of P13 persistence.
+problem+json errors) on top of P13 persistence. (2026-12-02: P14 was re-scoped to async jobs; the
+fuller schedule API is not scheduled in any phase now, see P14.)
 
 **Deliverables**
 
@@ -562,22 +563,55 @@ Expected: exit code 0 with Docker running, once VERSIONS.md has the `elasticsear
 
 ---
 
-## P14 — API
+## P14 — Async jobs: RabbitMQ + MongoDB dossier
 
-**Goal:** HTTP surface for schedules.
+**Goal:** Run solve and repair as background jobs: the API answers at once with a job id, a queue
+consumer runs the solver, and the result is kept as a job dossier.
+
+**Scope changed 2026-12-02 (Samet's P14 brief).** The original P14 was "API: REST endpoints for
+schedules (list/create schedules, request validation, problem+json errors)". P06 already exposes
+solve / repair / get roster over REST, and STACK.md lists RabbitMQ (async task queue) and MongoDB
+(document store) as binding but still unused; their versions were resolved for this phase. Samet's
+brief replaces P14 with the async jobs below. List/create schedules and problem+json errors, if
+still wanted, need a new phase.
 
 **Deliverables**
 
-- REST endpoints: list/create schedules, get roster, trigger solve.
-- Request validation and problem+json errors.
+- `platform/compose/mongodb.yml`: mongo tag from VERSIONS.md, `127.0.0.1:27017`, named volume,
+  healthcheck, no `version:` key; local dev only.
+- `platform/compose/rabbitmq.yml`: rabbitmq management tag from VERSIONS.md, `127.0.0.1:5672` and
+  `15672`, named volume, healthcheck, no `version:` key; `RABBITMQ_DEFAULT_USER` /
+  `RABBITMQ_DEFAULT_PASSWORD` from `.env` (both in `.env.example`).
+- New module `jobs`:
+  - `POST /api/jobs/solve?fixture=mini|tight` and `POST /api/jobs/repair?fixture=sick` -> 202 + jobId;
+  - `GET /api/jobs/{id}` -> status + result dossier; `GET /api/jobs/dlq` -> dead-letter depth;
+  - RabbitMQ producer enqueues; the consumer runs the solver and writes the dossier to MongoDB
+    (jobId, fixture, operation, score, assignments, unassigned, changes, timestamps);
+  - idempotent consumer: a duplicate delivery of a job id is a no-op;
+  - retry with at most 3 attempts, then the message goes to the DLQ.
+- `rota.yaml` documents the job endpoints.
+- Everything only under Spring profile `jobs`. The default profile is unchanged, so the P08 E2E
+  stays green.
+- `dev-up.ps1` / `dev-down.ps1 -Stack mongodb|rabbitmq|jobs`; never `down -v`.
+- Testcontainers tests (RabbitMQ + MongoDB):
+  1. enqueue -> consumer processes -> dossier stored;
+  2. duplicate delivery -> no double processing;
+  3. failing job -> retries -> DLQ;
+  4. GET job status returns the result.
+- ArchUnit: domain and application must not depend on Spring, Timefold, JPA, Kafka, Redis,
+  Elasticsearch, MongoDB or RabbitMQ.
+- `scripts/verify_p14.ps1`.
+
+**Not in scope:** retry back-off (retries are immediate), reclaiming a job left RUNNING by a crash,
+publisher confirms, MongoDB authentication (local dev only), job listing or cancellation.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p14
+pwsh -NoProfile -File scripts/verify.ps1 p14
 ```
 
-Expected: integration tests against an in-process server.
+Expected: exit code 0 with Docker running.
 
 ---
 

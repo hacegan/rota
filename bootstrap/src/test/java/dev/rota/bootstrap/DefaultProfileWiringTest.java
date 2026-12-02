@@ -3,13 +3,19 @@ package dev.rota.bootstrap;
 import dev.rota.application.DomainEventPort;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.UnitOfWork;
+import dev.rota.jobs.JobProcessor;
+import dev.rota.jobs.JobStore;
+import dev.rota.jobs.Jobs;
 import dev.rota.messaging.OutboxPollingLoop;
 import dev.rota.messaging.OutboxRelay;
 import dev.rota.persistence.OutboxEventWriter;
 import dev.rota.projection.ReadRosters;
 import dev.rota.search.RosterSearch;
 import dev.rota.search.SearchIndex;
+import com.mongodb.client.MongoClient;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.KafkaMessageListenerContainer;
@@ -65,5 +71,17 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(RosterSearch.class).length);
         assertEquals(0, context.getBeanNamesForType(SearchIndex.class).length);
         assertEquals(0, context.getBeanNamesForType(SearchController.class).length);
+    }
+
+    /** P14: without profile "jobs" there is no MongoDB client, no RabbitMQ connection, consumer or endpoints. */
+    @Test
+    void noJobsBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(Jobs.class).length);
+        assertEquals(0, context.getBeanNamesForType(JobStore.class).length);
+        assertEquals(0, context.getBeanNamesForType(JobProcessor.class).length);
+        assertEquals(0, context.getBeanNamesForType(MongoClient.class).length);
+        assertEquals(0, context.getBeanNamesForType(ConnectionFactory.class).length);
+        assertEquals(0, context.getBeanNamesForType(SimpleMessageListenerContainer.class).length);
+        assertEquals(0, context.getBeanNamesForType(JobsController.class).length);
     }
 }

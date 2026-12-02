@@ -4,10 +4,61 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P14 - MongoDB and RabbitMQ (versions resolved)
-- **Status:** VERSIONS_RESOLVED (no feature code, no verify; P14 has no verify command yet)
+- **Phase:** P14 - Async jobs: RabbitMQ + MongoDB dossier
+- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-02; nothing built, tested or run)
 - **Updated:** 2026-12-02
 - **Previous phase:** P13 - DONE (local verify green, 2026-12-01)
+
+## P14 code (company Claude sandbox, 2026-12-02)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only). No
+git, build, test, docker or verify command was run, so there is no verify output to record. Not
+marked DONE: the local machine verifies and marks DONE.
+
+Scope (ROADMAP P14 re-scoped to Samet's brief; the reason is in ROADMAP):
+- Compose:
+  - `mongodb.yml`: `mongo:9.0.8`, `127.0.0.1:27017`, volume `rota-mongodata`;
+  - `rabbitmq.yml`: `rabbitmq:4.4.1-management`, `127.0.0.1:5672` and `15672`, volume
+    `rota-rabbitdata`, user and password from `.env`.
+  - Both have healthchecks, no `version:` key, project `rota`.
+  - `dev-up` / `dev-down -Stack mongodb|rabbitmq|jobs`; never `-v`.
+- Module `jobs`, profile `jobs`, independent of `postgres`:
+  - `Jobs.submit` validates the fixture, writes a QUEUED dossier, then publishes the job id to
+    `rota.jobs`.
+  - `JobProcessor` atomically claims QUEUED jobs (so duplicates are a no-op), runs `SolveRoster` /
+    `RepairSickCall`, and writes the result dossier.
+  - On failure it requeues; on the 3rd failure it marks the job FAILED and rejects without requeue,
+    so the message is dead-lettered to `rota.jobs.dlq`.
+- Endpoints:
+  - `POST /api/jobs/solve|repair` (202 + Location);
+  - `GET /api/jobs/{id}` (404 `job_not_found`);
+  - `GET /api/jobs/dlq` (`{queue, depth}`).
+- Tests:
+  - `JobsApiTest` (Testcontainers RabbitMQ + MongoDB, tests 1-4);
+  - `DefaultProfileWiringTest` (no jobs beans by default);
+  - ArchUnit: domain and application must not depend on MongoDB or RabbitMQ; `JobsArchitectureTest`
+    keeps the jobs module isolated.
+- UNVERIFIED APIs and the decisions: `.agent/QUESTIONS.md` P14 (M1-M11).
+
+Files:
+- New:
+  - `jobs/pom.xml`
+  - `jobs/src/main/java/dev/rota/jobs/` (`JobsConfiguration`, `Jobs`, `JobStore`, `JobQueue`, `JobProcessor`)
+  - `jobs/src/test/java/dev/rota/jobs/JobsArchitectureTest.java`
+  - `bootstrap/src/main/java/dev/rota/bootstrap/JobsController.java`
+  - `bootstrap/src/main/resources/application-jobs.properties`
+  - `bootstrap/src/test/java/dev/rota/bootstrap/JobsApiTest.java`
+  - `platform/compose/mongodb.yml`, `platform/compose/rabbitmq.yml`
+  - `scripts/verify_p14.ps1`
+- Changed:
+  - `pom.xml` (module `jobs`), `bootstrap/pom.xml` (rota-jobs)
+  - `RotaConfiguration` (imports `JobsConfiguration`), `ErrorResponse` (`job_not_found`)
+  - `DefaultProfileWiringTest` (no jobs beans in the default profile)
+  - domain `ArchitectureTest` and `ApplicationArchitectureTest` (MongoDB and RabbitMQ rules)
+  - `docs/contracts/openapi/rota.yaml`, `docs/plan/ROADMAP.md`
+  - `.env.example`, `scripts/dev-up.ps1`, `scripts/dev-down.ps1`, `scripts/verify.ps1` (p14),
+    `scripts/run-api-postgres.ps1` (`-Jobs`)
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 ## P14 version resolution (local Windows, 2026-12-02)
 
@@ -1575,13 +1626,21 @@ P12 verify passed.
 - P10 files: see `.agent/HANDOFF.md` history (P10 commit)
 - P11 files: see `.agent/HANDOFF.md` history (P11 commit)
 - P12 files: see `.agent/HANDOFF.md` history (P12 commit)
-- P13 files: see `.agent/HANDOFF.md`
+- P13 files: see `.agent/HANDOFF.md` history (P13 commit)
+- P14 files: see `.agent/HANDOFF.md`
 
 ## Next action
 
-- **P14 versions resolved; commit pending.** `VERSIONS.md` now pins `mongo:9.0.8`,
-  `rabbitmq:4.4.1-management`, `spring-rabbit 4.2.0`. Next: commit and push with
-  "chore: resolve mongo/rabbitmq versions [P14]". No feature code yet.
+- **P14 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running:
+  `verify p14`, then `verify p08` (default profile / E2E must stay green). Mark P14 DONE only if
+  both exit 0 and record the real output here.
+  - Before using the dev stack: add `RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASSWORD` to your
+    `.env` (see `.env.example`), then `dev-up.ps1 -Stack jobs`.
+  - Mechanical fixes only (AGENTS.md) if a P14 QUESTIONS item fails, e.g. the M1 driver version or
+    the M4 wait strategy.
+
+- P14 versions resolved earlier (2026-12-02): `mongo:9.0.8`, `rabbitmq:4.4.1-management`,
+  `spring-rabbit 4.2.0`.
 - **P13 DONE.** All thirteen verifies exit 0. Elasticsearch search projection (search module,
   V6 migration, RosterSearch, SearchIndex, SearchListener, SearchController) implemented and
   tested. p13 verify: 14 OK, 0 WARN, 0 FAIL.

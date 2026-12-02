@@ -1,0 +1,42 @@
+# Local RabbitMQ for Rota (P14): job queue rota.jobs and dead-letter queue rota.jobs.dlq (profile "jobs").
+#
+# LOCAL DEV ONLY. AMQP 5672 and the management UI 15672 are bound to 127.0.0.1 only. Never publish
+# them on another interface.
+#
+# User and password come from the repo-root .env (RABBITMQ_DEFAULT_USER, RABBITMQ_DEFAULT_PASSWORD;
+# never commit .env). The image reads the password as RABBITMQ_DEFAULT_PASS. Both apply only when the
+# volume is first initialised; changing them later needs rabbitmqctl, not a new .env value.
+# dev-up.ps1 -Stack rabbitmq|jobs refuses to start without both values; the empty defaults below only
+# let "docker compose config" parse the project for the other stacks.
+#
+# Compose v2 file: no "version:" key. Part of compose project "rota"; start/stop only through
+# scripts/dev-up.ps1 -Stack rabbitmq|jobs and scripts/dev-down.ps1 -Stack rabbitmq|jobs|all.
+# dev-down.ps1 never removes the named volume.
+name: rota
+
+services:
+  rabbitmq:
+    # Tag from VERSIONS.md ("rabbitmq (Docker image)"). Keep in step with JobsApiTest (checked by verify_p14).
+    image: rabbitmq:4.4.1-management
+    container_name: rota-rabbitmq
+    # RabbitMQ keys its data directory by node name (rabbit@<hostname>): a fixed hostname keeps the
+    # queues in rota-rabbitdata across container re-creation.
+    hostname: rota-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASSWORD:-}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rota-rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  rota-rabbitdata:
+    name: rota-rabbitdata

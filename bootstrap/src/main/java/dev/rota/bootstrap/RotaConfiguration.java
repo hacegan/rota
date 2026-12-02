@@ -8,6 +8,7 @@ import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
 import dev.rota.application.UnitOfWork;
+import dev.rota.jobs.JobsConfiguration;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
 import dev.rota.projection.ProjectionConfiguration;
@@ -44,6 +45,9 @@ import java.time.Duration;
  *   <li>{@code postgres,search} (P13): Elasticsearch search projection with its own consumer group;
  *       GET /api/search/rosters, POST /api/search/reindex ({@link SearchConfiguration},
  *       {@link SearchController}). {@code search} without {@code postgres}: refused at startup.</li>
+ *   <li>{@code jobs} (P14): async solve/repair jobs over RabbitMQ with a MongoDB dossier, retry and DLQ;
+ *       POST /api/jobs/solve|repair, GET /api/jobs/{id}, GET /api/jobs/dlq ({@link JobsConfiguration},
+ *       {@link JobsController}). Works with or without {@code postgres}.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -58,7 +62,7 @@ import java.time.Duration;
  */
 @Configuration(proxyBeanMethods = false)
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
-        SearchConfiguration.class})
+        SearchConfiguration.class, JobsConfiguration.class})
 public class RotaConfiguration {
 
     @Bean

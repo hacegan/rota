@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
- * Use cases and ports stay pure Java: no Spring, no Timefold, no JPA. The domain module has the same
+ * Use cases and ports stay pure Java: no Spring, no Timefold, no JPA, no broker or store client. The domain module has the same
  * rules in its own ArchitectureTest.
  */
 class ApplicationArchitectureTest {
@@ -65,7 +65,23 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.bootstrap..");
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.bootstrap..");
+        rule.check(APPLICATION);
+    }
+
+    /** P14: the job dossier store (MongoDB) lives in the jobs module. */
+    @Test
+    void applicationMustNotDependOnMongo() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("com.mongodb..", "org.bson..", "org.springframework.data.mongodb..");
+        rule.check(APPLICATION);
+    }
+
+    /** P14: the job queue (RabbitMQ) lives in the jobs module. */
+    @Test
+    void applicationMustNotDependOnRabbit() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("com.rabbitmq..", "org.springframework.amqp..");
         rule.check(APPLICATION);
     }
 }
