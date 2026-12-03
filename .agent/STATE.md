@@ -4,12 +4,30 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P17 - Mimir + Jaeger + ELK behind one OTel Collector
-- **Status:** DONE (local verify green, 2026-12-03)
+- **Phase:** P18 - security tooling versions resolved (feature work not started)
+- **Status:** VERSIONS_RESOLVED (2026-12-03); no feature code written
 - **Updated:** 2026-12-03
-- **Previous phase:** P16 - DONE (local verify green, 2026-12-02)
+- **Previous phase:** P17 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p08 exit 0 (10 OK), p16 exit 0 (8 OK), p17 exit 0 (8 OK) — see
   "Local verify P17 (green, 2026-12-03, P08/P16/P17)" below.
+
+## P18 security tooling versions (resolved 2026-12-03)
+
+Docker Hub / Maven Central / npm, highest stable numeric tag or GA release. Recorded in
+`VERSIONS.md` under "P18 — Security tooling". No feature code written.
+
+| Artifact | Version |
+| --- | --- |
+| `aquasec/trivy` | 0.77.0 |
+| `zricethezav/gitleaks` | v8.30.1 |
+| `zaproxy/zap-stable` | 2.17.1 |
+| `sonarqube` (community) | 26.11.0.134175-community |
+| `eclipse-temurin` (27 JRE) | 27.0.1.1_4-jre |
+| `org.cyclonedx:cyclonedx-maven-plugin` | 2.9.3 |
+| `org.sonarsource.scanner.maven:sonar-maven-plugin` | 5.9.0.7382 |
+| `@cyclonedx/cyclonedx-npm` | 7.0.1 |
+
+Next action: commit and push "chore: resolve security tooling versions [P18]".
 
 ## Local verify P17 (green, 2026-12-03, P08/P16/P17)
 
