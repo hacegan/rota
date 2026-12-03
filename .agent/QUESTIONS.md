@@ -997,3 +997,100 @@ Written by the company Claude sandbox; nothing was run. UNVERIFIED items and dec
   remote_write. The collector's metrics pipeline (OTLP in, Prometheus exporter on :8889) is
   exposed for Prometheus but not scraped: prometheus.yml must otherwise stay identical.
 
+## P18 — Security and quality gates (2026-12-03)
+
+Company Claude sandbox, files only. Nothing was built, run or scanned; confirm on the first local
+`verify p18`.
+
+### S. UNVERIFIED (confirm on the local run)
+
+- **S1 Boot 4 layered extraction.** The `Dockerfile` runs
+  `java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted`, then
+  `java org.springframework.boot.loader.launch.JarLauncher`. Check two things for Boot 4.1.2:
+  - the folder names `dependencies`, `spring-boot-loader`, `snapshot-dependencies` and `application`;
+  - the launcher class.
+
+  If `snapshot-dependencies` is missing (no snapshot deps), `COPY --from` fails. In that case drop
+  that line or create the folder in stage 1.
+- **S2 Error and limit keys.** `server.error.include-stacktrace|include-message|include-exception|
+  include-binding-errors`, `server.error.whitelabel.enabled`, `server.max-http-request-header-size`,
+  `server.tomcat.max-swallow-size`, `server.tomcat.max-http-form-post-size` and
+  `spring.servlet.multipart.enabled`.
+  - Spelling: Boot 3 spellings are assumed. Unknown keys are ignored, so a wrong name fails silently.
+    `SecurityHardeningTest` covers the API path (handler and filter), not these keys.
+- **S3 gitleaks in Docker.** Run with `--entrypoint sh` and
+  `git config --global --add safe.directory /repo`, then
+  `gitleaks detect --source /repo --redact --no-banner --report-format json --report-path ...
+  --exit-code 1`.
+  - Things to confirm: that the image has `sh` and `git`; that the container user can write the
+    global git config and the report into the bind mount; and that `detect` still exists in 8.30
+    (it may be a hidden alias of `gitleaks git`).
+  - An empty result is assumed to be `[]`.
+- **S4 Trivy flags.** These options are used: `--cache-dir`, `--ignorefile`, `--format json`,
+  `--output`, `--exit-code 0`, `--no-progress`, `--scanners vuln,secret` and glob
+  `--skip-dirs '**/target'`.
+  - Mode: image scanning uses `trivy image --input <docker save tar>`.
+  - Network: the first run downloads the vulnerability DB into volume `rota-trivycache`.
+  - Java: `trivy fs` on `pom.xml` may need Maven Central to resolve versions.
+- **S5 SonarQube API (26.x).** These calls are used:
+  - `GET /api/authentication/validate`;
+  - `POST /api/users/change_password` (login, previousPassword, password);
+  - `POST /api/user_tokens/generate` (name; default type);
+  - Bearer-token auth, `GET /api/ce/task?id=` and `GET /api/qualitygates/project_status?analysisId=`.
+
+  The scanner reads `SONAR_TOKEN` from the environment and writes `target/sonar/report-task.txt` at
+  the root.
+- **S6 sonar-db on postgres:19.0.** SonarQube documents support for older PostgreSQL majors. If 19
+  is refused, a supported postgres tag must be resolved into VERSIONS.md (not invented here).
+- **S7 Embedded Elasticsearch.** `SONAR_SEARCH_JAVAADDITIONALOPTS=-Dnode.store.allow_mmap=false`
+  avoids `vm.max_map_count` on Docker Desktop / WSL2. Otherwise, set `vm.max_map_count=262144` in
+  WSL.
+- **S8 Healthcheck.** curl or wget inside the sonarqube image. dev-up also probes
+  `http://127.0.0.1:9000/api/system/status` from the host and waits for `"status":"UP"` (new
+  `Match` field in dev-up `$targets`), so dev-up does not depend on it.
+- **S9 ZAP.** `zap-baseline.py -t ... -r zap-baseline.html -J zap-baseline.json -I` writes to
+  `/zap/wrk` (bind-mounted reports folder). Things to confirm:
+  - that the zap user can write there on Windows;
+  - that `--add-host host.docker.internal:host-gateway` reaches the API on 8080;
+  - exit codes 0/1/2/3.
+- **S10 Web SBOM via host Node.** VERSIONS.md has no Node Docker image, so the web SBOM runs
+  `npm run sbom` in `web/`, which is `npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --package-lock-only
+  --omit dev --output-format JSON --output-file ../docs/security/reports/sbom-web.json`.
+  - This needs Node/npm on the host and npm registry access.
+  - Fallback: use Trivy's CycloneDX output for `web/package-lock.json`.
+- **S11 CycloneDX Maven.** The scan runs `mvnw -DskipTests package
+  org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom` (version from root `pluginManagement`).
+  Output is expected at `target/rota-sbom-java.json` (`outputName` rota-sbom-java,
+  `outputFormat` json).
+- **S12 Compose profile in dev-down.** dev-down always passes `--profile quality`, so `rm`/`down`
+  see the profile services. Check that this starts nothing and that `-Stack all` also removes the
+  quality containers.
+
+### T. P18 decisions
+
+- **T1 Scope.** The ROADMAP P18 ("Scale & performance") was replaced by Samet's P18 brief. The
+  reason is recorded in ROADMAP P18. Benchmarks need a new phase if still wanted.
+- **T2 Image without a JDK image.** The jar is built on the host. The Dockerfile only extracts the
+  layers on the JRE image (both stages use `eclipse-temurin:27.0.1.1_4-jre`). The image runs as
+  uid 10001 and the files are root-owned. Neither `server.address` nor secrets are set.
+- **T3 Hardening filter scope.** `ApiHardeningFilter` covers every response:
+  - Headers on every response; `Cache-Control: no-store` on `/api/**`.
+  - Validation on `/api/**`: one value per parameter, at most 256 characters and no control
+    characters; `employeeId` `[A-Za-z0-9_.-]{1,64}`; `q` at most 200 characters; path segments
+    `[A-Za-z0-9._~-]{1,64}`.
+  - `fixture` is deliberately not pattern-checked, so `../fixtures/mini` still gets
+    `unknown_fixture` (`RosterApiTest`).
+  - `from`/`to` stay with `SearchController`.
+  - 413 for a declared Content-Length over 64 KB. Chunked bodies without a length are not counted:
+    the API reads no bodies, and Tomcat's swallow limit applies.
+- **T4 Catch-all.** `ApiExceptionHandler.unexpected(RuntimeException)`:
+  - Spring web exceptions (`org.springframework.web.ErrorResponse`) keep their status with code
+    `request_rejected`;
+  - anything else is logged and becomes 500 `internal_error` with the fixed message
+    "internal error".
+  - The new codes are in `ErrorResponse` and the rota.yaml Error enum.
+- **T5 Reports gitignored.** `docs/security/reports/*`, except README.
+- **T6 HSTS not sent.** There is no TLS. This is an ASVS GAP, not a misconfiguration.
+- **T7 MockMvc and filters.** Existing tests build MockMvc without filters, so they are unaffected.
+  `SecurityHardeningTest` adds the filter explicitly. The P08 E2E runs the real server with the
+  filter (valid requests unchanged).

@@ -4,12 +4,34 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P18 - security tooling versions resolved (feature work not started)
-- **Status:** VERSIONS_RESOLVED (2026-12-03); no feature code written
+- **Phase:** P18 - Security and quality gates
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-03, company Claude sandbox; nothing built, run,
+  scanned or committed). Do not mark DONE until `verify p18` exits 0 and `verify p08` stays green.
 - **Updated:** 2026-12-03
 - **Previous phase:** P17 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p08 exit 0 (10 OK), p16 exit 0 (8 OK), p17 exit 0 (8 OK) — see
   "Local verify P17 (green, 2026-12-03, P08/P16/P17)" below.
+
+## P18 code (company Claude sandbox, 2026-12-03) — CODE_WRITTEN_UNVERIFIED
+
+Scope from Samet's P18 brief; ROADMAP P18 re-scoped from "Scale & performance" (reason recorded there).
+Details and run instructions: `.agent/HANDOFF.md`. UNVERIFIED items: QUESTIONS.md P18 S1–S12.
+
+- New: `Dockerfile`, `.dockerignore`, `.trivyignore`, `platform/compose/quality.yml`,
+  `bootstrap/src/main/java/dev/rota/bootstrap/ApiHardeningFilter.java`,
+  `bootstrap/src/test/java/dev/rota/bootstrap/SecurityHardeningTest.java`,
+  `docs/security/ASVS.md`, `docs/security/THREAT-MODEL.md`, `docs/security/reports/README.md`,
+  `docs/adr/0005-security-quality-gates.md`, `scripts/security-scan.ps1`, `scripts/sonar-scan.ps1`,
+  `scripts/zap-baseline.ps1`, `scripts/verify_p18.ps1`.
+- Changed: `pom.xml` (cyclonedx + sonar pluginManagement, sonar project key), `web/package.json`
+  (`sbom` script), `bootstrap/.../ApiExceptionHandler.java` (catch-all), `bootstrap/.../ErrorResponse.java`
+  (3 codes), `bootstrap/src/main/resources/application.properties` (error + limit keys),
+  `docs/contracts/openapi/rota.yaml` (Error enum), `.env.example` (SONAR_* keys), `.gitignore`
+  (reports), `scripts/dev-up.ps1` / `scripts/dev-down.ps1` (`-Stack quality`, profile quality),
+  `scripts/verify.ps1` (p18), `docs/plan/ROADMAP.md` (P18 re-scope, P19 CI gates),
+  `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`.
+- Gates (ADR 0005): blocking now = build/tests/ArchUnit, docker build, gitleaks, Trivy CRITICAL
+  (fs + image), SBOMs, static checks; recorded only until P19 CI = Sonar quality gate, ZAP baseline.
 
 ## P18 security tooling versions (resolved 2026-12-03)
 

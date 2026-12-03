@@ -1,0 +1,11 @@
+# P18 Trivy exceptions (scripts/security-scan.ps1 passes this file to every Trivy scan).
+#
+# Rule (ADR 0005): a CRITICAL finding blocks verify unless it is listed here. Every entry needs, on the
+# comment lines directly above it: why it does not apply or cannot be fixed yet, who accepted it, and
+# a review date. scripts/verify_p18.ps1 fails on an entry without a preceding comment.
+#
+# Format:
+#   # <justification>; accepted by <name> <yyyy-mm-dd>; review by <yyyy-mm-dd>
+#   CVE-YYYY-NNNNN
+#
+# No exceptions yet.

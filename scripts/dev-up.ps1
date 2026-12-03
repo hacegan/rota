@@ -1,11 +1,11 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Start the local PostgreSQL, Kafka, Kafka Connect, Redis, Elasticsearch, MongoDB and/or RabbitMQ and wait until they are healthy.
+  Start the local PostgreSQL, Kafka, Kafka Connect, Redis, Elasticsearch, MongoDB, RabbitMQ, obs and/or quality stacks and wait until they are healthy.
 
 .DESCRIPTION
   platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
-  rabbitmq.yml, obs.yml and obs2.yml form one compose project ("rota"). This script always passes all nine files and
+  rabbitmq.yml, obs.yml, obs2.yml and quality.yml form one compose project ("rota"). This script always passes all ten files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -20,6 +20,9 @@
                               (profile obs; volumes rota-prometheusdata/-lokidata/-tempodata/-grafanadata)
     obs2      (P17)           mimir :9009, jaeger :16686, otel-collector :4327/:4328, logstash, kibana :5601
                               (profile obs2; needs -Stack elasticsearch and -Stack obs for its exports)
+    quality   (P18)           sonarqube 127.0.0.1:9000 + sonar-db (no host port), compose profile "quality"
+                              (volumes rota-sonardata/-sonarextensions/-sonarlogs/-sonardbdata; on demand,
+                              used by scripts/sonar-scan.ps1; needs SONAR_DB_USER and SONAR_DB_PASSWORD in .env)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -36,7 +39,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -48,7 +51,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -68,7 +71,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'mongodb.yml'),
     '-f', (Join-Path $composeDir 'rabbitmq.yml'),
     '-f', (Join-Path $composeDir 'obs.yml'),
-    '-f', (Join-Path $composeDir 'obs2.yml'))
+    '-f', (Join-Path $composeDir 'obs2.yml'),
+    '-f', (Join-Path $composeDir 'quality.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -82,7 +86,10 @@ $services = @{
     jobs          = @('mongodb', 'rabbitmq')
     obs           = @('prometheus', 'loki', 'tempo', 'grafana')
     obs2          = @('mimir', 'jaeger', 'logstash', 'otel-collector', 'kibana', 'kibana-setup')
+    quality       = @('sonar-db', 'sonarqube')
 }[$Stack]
+# P18: quality.yml services are in compose profile "quality" (on demand only).
+$profileArgs = if ($Stack -eq 'quality') { @('--profile', 'quality') } else { @() }
 $targets = @{
     postgres      = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
     kafka         = @{ Container = 'rota-kafka'; Address = '127.0.0.1:9092' }
@@ -102,6 +109,9 @@ $targets = @{
     'otel-collector' = @{ Container = 'rota-otel-collector'; Address = 'OTLP 127.0.0.1:4327 (gRPC) / :4328 (HTTP)'; Url = 'http://127.0.0.1:13133/' }
     logstash      = @{ Container = 'rota-logstash'; Address = 'internal http input :8080 (from the collector)' }
     kibana        = @{ Container = 'rota-kibana'; Address = 'http://127.0.0.1:5601' }
+    'sonar-db'    = @{ Container = 'rota-sonar-db'; Address = 'compose network only (sonar-db:5432)' }
+    # P18: Match = the probe body must also contain this (Sonar answers 200 while still STARTING).
+    sonarqube     = @{ Container = 'rota-sonarqube'; Address = 'http://127.0.0.1:9000'; Url = 'http://127.0.0.1:9000/api/system/status'; Match = '"status":"UP"' }
 }
 
 # Elasticsearch image tag from VERSIONS.md (elasticsearch.yml does not repeat it).
@@ -130,10 +140,14 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
     $envFile = Join-Path $repoRoot '.env.example'
 }
 
-# RabbitMQ: the user and password come only from .env (rabbitmq.yml has empty defaults so other stacks parse).
-if ($services -contains 'rabbitmq') {
+# RabbitMQ and sonar-db: the credentials come only from .env (their compose files have empty defaults so
+# other stacks parse).
+$requiredKeys = @()
+if ($services -contains 'rabbitmq') { $requiredKeys += 'RABBITMQ_DEFAULT_USER', 'RABBITMQ_DEFAULT_PASSWORD' }
+if ($services -contains 'sonar-db') { $requiredKeys += 'SONAR_DB_USER', 'SONAR_DB_PASSWORD' }
+if ($requiredKeys) {
     $envLines = if ($envFile -eq (Join-Path $repoRoot '.env')) { Get-Content $envFile } else { @() }
-    foreach ($name in @('RABBITMQ_DEFAULT_USER', 'RABBITMQ_DEFAULT_PASSWORD')) {
+    foreach ($name in $requiredKeys) {
         if (-not ($envLines | Where-Object { $_ -match "^\s*$name\s*=\s*\S" })) {
             Write-Host "$name is not set in the repo-root .env (see .env.example)." -ForegroundColor Red
             exit 2
@@ -153,7 +167,7 @@ if ($kafkaProject -eq 'rota-kafka') {
     }
 }
 
-& docker compose --env-file $envFile @composeArgs up -d @services | Out-Host
+& docker compose --env-file $envFile @composeArgs @profileArgs up -d @services | Out-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host "docker compose up failed (exit $LASTEXITCODE)." -ForegroundColor Red
     exit $LASTEXITCODE
@@ -167,8 +181,11 @@ foreach ($service in $services) {
     while ((Get-Date) -lt $deadline) {
         if ($t.Url) {
             try {
-                $code = (Invoke-WebRequest -Uri $t.Url -TimeoutSec 5 -SkipHttpErrorCheck).StatusCode
-                $health = if ($code -eq 200) { 'healthy' } else { "http $code" }
+                $probe = Invoke-WebRequest -Uri $t.Url -TimeoutSec 5 -SkipHttpErrorCheck
+                $code = $probe.StatusCode
+                $health = if ($code -ne 200) { "http $code" }
+                          elseif ($t.Match -and -not "$($probe.Content)".Contains($t.Match)) { 'starting' }
+                          else { 'healthy' }
             }
             catch { $health = 'unreachable' }
         }
