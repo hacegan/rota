@@ -686,3 +686,166 @@ Highest stable 9.x tag: **9.5.7**, same version as the pinned Elasticsearch 9.5.
 | `otel/opentelemetry-collector-contrib` (Docker image) | 0.166.0 | https://hub.docker.com/v2/repositories/otel/opentelemetry-collector-contrib/tags |
 | `logstash` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/logstash/tags |
 | `kibana` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/kibana/tags |
+
+## P18 — Security tooling (resolved 2026-12-03)
+
+Highest stable numeric tag / GA release only. No `latest`, `canary`, `nightly`, `rc`, `beta`,
+`alpha`, date-stamped weekly builds, or architecture aliases (`*-arm64`, `*-amd64`, ...).
+
+### Trivy image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/aquasec/trivy/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+0.77.0
+0.76.2
+0.76.1
+0.76.0
+0.75.0
+```
+
+Highest stable numeric tag: **0.77.0** (`canary` and `latest` excluded).
+
+### Gitleaks image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/zricethezav/gitleaks/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Output (first 6):
+```text
+latest
+v8.30.1
+v8.30.0
+v8.29.1
+v8.29.0
+v8.28.0
+```
+
+Highest stable numeric tag: **v8.30.1** (leading `v` kept, matching the published tag).
+
+### ZAP stable image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/zaproxy/zap-stable/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Output (first 12):
+```text
+sha256-83c3f2f52905ef90a19873f831ec1729aa0fc3032298172e329770b7a5c6b44a
+sha256-5ca82326d46caeb263d64ace43af453219ba1c86375017d079b315680e24e2d7
+latest
+2.17.1
+20261129
+sha256-0b8847b2c722b16f0964431aabcbb499560a1f17e8698d52326d82db29efac1d
+sha256-c2d63bbb2d907a5c5257914fb20e26e969c92b25f265def7f89f08203f912882
+2.17.0
+20261103
+20261026
+sha256-241fd55e438fce3b6b092fdb68348581c28e391b094644ef506c1e3be4a31a78
+sha256-fe11db83e5c12179827e85833539656868d5bd622e56f85bd9bc8333dbbe6335
+```
+
+Highest stable numeric tag: **2.17.1**. The `2026MMDD` tags are date-stamped weekly builds,
+not stable releases; `latest` and `sha256-*` digests are excluded.
+
+### SonarQube Community image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/sonarqube/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^[\d.]+-community$' } | Sort-Object { [version]($_ -replace '-community$','') } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+26.11.0.134175-community
+26.10.0.133078-community
+26.9.0.129388-community
+```
+
+Highest stable numeric community tag: **26.11.0.134175-community**. The `-enterprise`,
+`-developer`, `-datacenter-app` and `-datacenter-search` variants are other editions;
+`community`/`latest` aliases are floating tags.
+
+### Eclipse Temurin 27 JRE image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^27[\d._]*-jre$' } | Select-Object -First 10
+```
+
+Output:
+```text
+27.0.1.1_4-jre
+27-jre
+```
+
+Highest stable 27 JRE tag: **27.0.1.1_4-jre** (exact version; `27-jre` is a floating minor
+alias). JDK tags (`27-jdk`, `27-jdk-*`) and distro variants are not the app base image.
+
+### CycloneDX Maven plugin (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/cyclonedx/cyclonedx-maven-plugin/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>2.9.3</latest>
+<release>2.9.3</release>
+...
+<version>2.9.2</version>
+<version>2.9.3</version>
+```
+
+Latest GA is **2.9.3**.
+
+### Sonar Maven plugin (Maven Central)
+
+Command:
+```powershell
+(Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/sonarsource/scanner/maven/sonar-maven-plugin/maven-metadata.xml' -UseBasicParsing).Content
+```
+
+Output (relevant lines):
+```xml
+<latest>5.9.0.7382</latest>
+<release>5.9.0.7382</release>
+...
+<version>5.8.0.7211</version>
+<version>5.9.0.7382</version>
+```
+
+Latest GA is **5.9.0.7382**.
+
+### CycloneDX npm CLI (npm registry)
+
+Command:
+```powershell
+npm view @cyclonedx/cyclonedx-npm version
+```
+
+Output:
+```text
+7.0.1
+```
+
+Latest published GA is **7.0.1**.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `aquasec/trivy` (Docker image) | 0.77.0 | https://hub.docker.com/v2/repositories/aquasec/trivy/tags |
+| `zricethezav/gitleaks` (Docker image) | v8.30.1 | https://hub.docker.com/v2/repositories/zricethezav/gitleaks/tags |
+| `zaproxy/zap-stable` (Docker image) | 2.17.1 | https://hub.docker.com/v2/repositories/zaproxy/zap-stable/tags |
+| `sonarqube` (Docker image, community) | 26.11.0.134175-community | https://hub.docker.com/v2/repositories/library/sonarqube/tags |
+| `eclipse-temurin` (Docker image, 27 JRE) | 27.0.1.1_4-jre | https://hub.docker.com/v2/repositories/library/eclipse-temurin/tags |
+| `org.cyclonedx:cyclonedx-maven-plugin` | 2.9.3 | https://repo1.maven.org/maven2/org/cyclonedx/cyclonedx-maven-plugin/maven-metadata.xml |
+| `org.sonarsource.scanner.maven:sonar-maven-plugin` | 5.9.0.7382 | https://repo1.maven.org/maven2/org/sonarsource/scanner/maven/sonar-maven-plugin/maven-metadata.xml |
+| `@cyclonedx/cyclonedx-npm` (npm) | 7.0.1 | https://www.npmjs.com/package/@cyclonedx/cyclonedx-npm |
