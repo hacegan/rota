@@ -16,7 +16,7 @@
      environment variable of this process only, not on the command line.
   5. Poll the compute-engine task from target/sonar/report-task.txt, then read the quality gate.
   6. Write docs/security/reports/sonar-quality-gate.json.
-  7. scripts/dev-down.ps1 -Stack quality (volumes kept; never -v).
+  7. scripts/dev-down.ps1 -Stack quality (volumes kept; never with a volume-removal flag).
 
   Exit 0: report written and quality gate OK. Exit 1: report written, gate not OK. Exit 2: no report.
   P18 records the result only (non-blocking in verify_p18); CI enforces it from P19 (ADR 0005).

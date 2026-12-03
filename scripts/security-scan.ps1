@@ -98,8 +98,14 @@ elseif ($gitleaksExit -eq 1 -and $leaks -gt 0) { Set-Step 'gitleaks' FAIL "$leak
 else { Set-Step 'gitleaks' FAIL "gitleaks exit $gitleaksExit, report entries $leaks" }
 
 # --- Trivy common arguments: shared DB cache volume, .trivyignore, JSON, never fail by itself ---
-$trivyRun = @('run', '--rm', '-v', 'rota-trivycache:/cache', '-v', "${repoRoot}:/repo:ro", '-v', "${reports}:/reports")
-$trivyCommon = @('--cache-dir', '/cache', '--ignorefile', '/repo/.trivyignore', '--format', 'json', '--exit-code', '0', '--no-progress')
+# Local Maven cache: Trivy resolves pom.xml parent/BOM versions from ~/.m2/repository when it is
+# present. Without it the scan queries Maven Central, which rate-limits this host (HTTP 429).
+$m2 = Join-Path $HOME '.m2\repository'
+$trivyMounts = @('-v', 'rota-trivycache:/cache', '-v', "${repoRoot}:/repo:ro", '-v', "${reports}:/reports")
+if (Test-Path $m2) { $trivyMounts += @('-v', "${m2}:/root/.m2/repository:ro") }
+$trivyRun = @('run', '--rm') + $trivyMounts
+# 30m: the first image scan also downloads the Java DB; the default 5m deadline is too short.
+$trivyCommon = @('--cache-dir', '/cache', '--ignorefile', '/repo/.trivyignore', '--format', 'json', '--exit-code', '0', '--no-progress', '--timeout', '30m')
 
 # --- trivy fs ---
 & docker @trivyRun $trivyImage fs @trivyCommon --scanners vuln,secret `

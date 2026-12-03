@@ -5,14 +5,97 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P18 - Security and quality gates
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-03, company Claude sandbox; nothing built, run,
-  scanned or committed). Do not mark DONE until `verify p18` exits 0 and `verify p08` stays green.
+- **Status:** DONE (local verify green, 2026-12-03)
 - **Updated:** 2026-12-03
 - **Previous phase:** P17 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK), p16 exit 0 (8 OK), p17 exit 0 (8 OK) — see
-  "Local verify P17 (green, 2026-12-03, P08/P16/P17)" below.
+- **Latest verify:** p08 exit 0 (10 OK), p18 exit 0 (13 OK / 1 WARN / 0 FAIL) - see
+  "Local verify P18 (green, 2026-12-03, P08/P18)" below.
 
-## P18 code (company Claude sandbox, 2026-12-03) — CODE_WRITTEN_UNVERIFIED
+## Local verify P18 (green, 2026-12-03, P08/P18)
+
+Local Windows, role=local, Docker running, port 8080 free. Captures: `.agent/verify_p08.out.txt`,
+`.agent/verify_p18.out.txt` (plus matching `.exit.txt`). First p18 run exited 1; one round of
+mechanical fixes (below), second run is the recorded one.
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08`
+
+Exit code **0**. Real output (key lines):
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+  ok 1 [chromium] > tests\demo.spec.ts:20:1 > solve mini: grid renders with 14 assigned cells and a feasible score (6.7s)
+  ok 2 [chromium] > tests\demo.spec.ts:33:1 > solve tight: unassigned seats panel shows reasons (4.1s)
+  ok 3 [chromium] > tests\demo.spec.ts:52:1 > sick repair: changed cells highlighted, change list visible, screenshot (4.1s)
+  3 passed (37.5s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p18 - `pwsh -NoProfile -File scripts/verify.ps1 p18`
+
+Exit code **0**. Real output (result lines):
+
+```text
+OK    static       Dockerfile, quality.yml, env keys, SBOM plugins, scanner images, hardening, docs, dev scripts
+OK    trivyignore  every exception has a justification comment
+OK    docker       daemon reachable
+OK    config       docker compose config --quiet (all ten files, profile quality)
+OK    build        mvnw -q -DskipTests package
+OK    test         mvnw -q test
+OK    reports      hardening, synchronous API, CORS and default wiring green
+OK    archunit     all ArchUnit rules (unchanged) green
+OK    image        docker build -t rota-api:p18 .
+OK    gitleaks     no leaks
+OK    trivy-fs     no CRITICAL
+OK    trivy-image  no CRITICAL in rota-api:p18
+OK    sbom-java    docs/security/reports/sbom-java.json
+OK    sbom-web     docs/security/reports/sbom-web.json
+OK    gitleaks     no leaks in the git history
+OK    trivy        trivy-fs.json CRITICAL=0, trivy-image.json CRITICAL=0
+OK    sbom         sbom-java.json and sbom-web.json (CycloneDX)
+WARN  sonar        no report (sonar-scan.ps1 exit 2; non-blocking until P19)
+OK    zap          reports recorded, no FAIL rules (non-blocking until P19)
+
+P18 verify: 13 OK, 1 WARN, 0 FAIL
+P18 verify passed.
+```
+
+- Sonar WARN is expected here: no repo-root `.env`, so `sonar-scan.ps1` exits 2 without a report.
+  ADR 0005 keeps Sonar/ZAP non-blocking until P19 CI.
+- ZAP recorded `FAIL-NEW: 0` with 2 WARN rules (Non-Storable Content [10049] x4, Cross-Origin-
+  Resource-Policy [90004] x1); no FAIL rule.
+- The log line `IllegalStateException: db password=secret` is the intentional negative test in
+  `SecurityHardeningTest` (the response must not leak internals). Tests passed.
+
+Mechanical fixes (no API contract, solver semantics, fixture meaning or test intent changed; no
+security check removed):
+
+1. `scripts/security-scan.ps1` - first run: Trivy `fs` died with `FATAL ... remote Maven
+   repositories returned 429 Too Many Requests` and Trivy `image` with `context deadline exceeded`
+   (default 5m). Now mounts `$HOME/.m2/repository` read-only at `/root/.m2/repository` (Trivy
+   resolves pom versions locally) and passes `--timeout 30m`. Gates unchanged: reports still must
+   exist and CRITICAL must be 0.
+2. `scripts/verify_p18.ps1` - three static-check false positives:
+   - literal-password regex matched `${SONAR_DB_PASSWORD:-}` mid-line -> now line-anchored
+     `(?im)^\s*\w*PASSWORD:\s*(?!\$\{)\S` (still catches `PASSWORD: hunter2`);
+   - absolute-machine-path regex was case-insensitive, so the real API path
+     `/api/users/change_password` matched `/Users/` -> POSIX branches now case-sensitive
+     (`(?-i:/home/[a-z])`, `(?-i:/Users/[A-Za-z])`);
+   - volume-removal regex matched the block-comment text "never -v" -> `scripts/sonar-scan.ps1`
+     now says "never with a volume-removal flag" (doc-only).
+   Every check still blocks; none was deleted or silenced.
+
+## P18 code (company Claude sandbox, 2026-12-03) - VERIFIED
 
 Scope from Samet's P18 brief; ROADMAP P18 re-scoped from "Scale & performance" (reason recorded there).
 Details and run instructions: `.agent/HANDOFF.md`. UNVERIFIED items: QUESTIONS.md P18 S1–S12.
@@ -2107,6 +2190,7 @@ P12 verify passed.
 | P15 | `pwsh -NoProfile -File scripts/verify.ps1 p15` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P16 | `pwsh -NoProfile -File scripts/verify.ps1 p16` | DONE - exit code 0, 8 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P17 | `pwsh -NoProfile -File scripts/verify.ps1 p17` | DONE - exit code 0, 8 OK / 0 WARN / 0 FAIL | 2026-12-03 |
+| P18 | `pwsh -NoProfile -File scripts/verify.ps1 p18` | DONE - exit code 0, 13 OK / 1 WARN / 0 FAIL | 2026-12-03 |
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - re-verified exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
@@ -2172,6 +2256,13 @@ P12 verify passed.
 
 ## Next action
 
+- **P18 DONE (2026-12-03).** Local verify exit 0: `p08` 10 OK / `p18` 13 OK / 1 WARN / 0 FAIL.
+  Real outputs are recorded in "Local verify P18 (green, 2026-12-03, P08/P18)" above.
+  - Blocking gates green: build/tests/ArchUnit, `docker build`, gitleaks (tree + history),
+    Trivy fs + image `CRITICAL=0`, both CycloneDX SBOMs, static checks.
+  - Recorded-only (P19 CI): Sonar WARN (no local `.env`), ZAP no FAIL (2 WARN rules).
+  - Two mechanical fixes: local `.m2` mount + `--timeout 30m` for Trivy; three static-check
+    false positives in `verify_p18.ps1` / a doc line in `sonar-scan.ps1`. No check removed.
 - **P17 DONE (2026-12-03).** Local verify exit 0: `p08` 10 OK / `p16` 8 OK / `p17` 8 OK,
   0 WARN, 0 FAIL. Real outputs are recorded in "Local verify P17 (green, 2026-12-03,
   P08/P16/P17)" above.
