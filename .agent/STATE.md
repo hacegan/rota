@@ -4,12 +4,55 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P17 - version resolution only (no feature code)
-- **Status:** VERSIONS_RESOLVED (2026-12-03); P17 feature work not started
+- **Phase:** P17 - Mimir + Jaeger + ELK behind one OTel Collector
+- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-03; nothing built, tested or run)
 - **Updated:** 2026-12-03
 - **Previous phase:** P16 - DONE (local verify green, 2026-12-02)
-- **Latest verify:** p08 exit 0 (10 OK), p15 exit 0 (13 OK), p16 exit 0 (8 OK) — see
-  "Local verify P16 (green, 2026-12-02, P08/P15/P16)" below.
+
+## P17 code (company Claude sandbox, 2026-12-03)
+
+Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only). No
+git, build, test, docker or verify command was run, so there is no verify output. Not marked DONE.
+
+Scope (ROADMAP P17 re-scoped to Samet's brief; the reason is in ROADMAP):
+- **`obs2.yml`:** mimir 3.2.7 (monolithic), jaeger 1.76.0 (badger on a volume), otel-collector-contrib
+  0.166.0, logstash 9.5.7 (heap 512m), kibana 9.5.7 (Node heap 512m, mem_limit 1g), and a one-shot
+  kibana-setup (data view `rota-logs`).
+  - All ports on 127.0.0.1; collector on 4327->4317 and 4328->4318 (plus Loki push :3500,
+    Prometheus exporter :8889, health :13133).
+  - Cross-file access through host.docker.internal with host-gateway.
+- **Collector:** traces -> Tempo + Jaeger; logs (OTLP + Loki receiver) -> Loki + Logstash ->
+  Elasticsearch `rota-logs`; metrics -> Prometheus exporter.
+- **P16 files:** `prometheus.yml` gets `remote_write` to Mimir (the rest is identical); Grafana gets
+  Mimir and Jaeger datasources and a Prometheus-vs-Mimir panel.
+- **Profile obs2:** group with obs; OTLP to http://127.0.0.1:4328, loki4j to the collector :3500.
+  `default` and `obs` are unchanged.
+- **ADR 0004:** one pipeline, dual backends; the Grafana stack (Prometheus, Tempo, Loki) is primary.
+- **Scripts:**
+  - `dev-up` / `dev-down -Stack obs2` (never `-v`). Distroless services get HTTP readiness
+    probes (the P16 Loki/Tempo lesson).
+  - `verify_p17.ps1`, registered as p17: static checks, compose config (nine files), build + tests
+    + ArchUnit, and a live smoke (Mimir, Jaeger, Elasticsearch count, Kibana).
+- UNVERIFIED keys and decisions: `.agent/QUESTIONS.md` P17 (C1–C10).
+
+Files:
+- New:
+  - `platform/compose/obs2.yml`
+  - `platform/obs2/collector-config.yaml`, `platform/obs2/logstash.conf`, `platform/obs2/mimir.yaml`
+  - `platform/obs2/kibana/rota-logs-data-view.json`
+  - `bootstrap/src/main/resources/application-obs2.properties`
+  - `bootstrap/src/test/java/dev/rota/bootstrap/ObservabilityObs2ProfileTest.java`
+  - `docs/adr/0004-single-collector-dual-backends.md`
+  - `scripts/verify_p17.ps1`
+- Changed:
+  - `platform/obs/prometheus.yml` (`remote_write` to Mimir; everything else identical)
+  - `platform/obs/grafana/provisioning/datasources/datasources.yaml` (Mimir, Jaeger)
+  - `platform/obs/grafana/dashboards/rota-overview.json` (panel "HTTP request rate: Prometheus vs Mimir")
+  - `bootstrap/src/main/resources/application.properties` (`spring.profiles.group.obs2=obs`)
+  - `scripts/dev-up.ps1` (`-Stack obs2`, HTTP readiness for distroless services, kibana-setup exit check)
+  - `scripts/dev-down.ps1` (`-Stack obs2`), `scripts/verify.ps1` (p17)
+  - `docs/plan/ROADMAP.md`
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`
 
 ## P17 versions (resolved 2026-12-03)
 
@@ -1989,9 +2032,16 @@ P12 verify passed.
 - P13 files: see `.agent/HANDOFF.md` history (P13 commit)
 - P14 files: see `.agent/HANDOFF.md` history (P14 commit)
 - P15 files: see `.agent/HANDOFF.md` history (P15 commit)
-- P16 files: see `.agent/HANDOFF.md`
+- P16 files: see `.agent/HANDOFF.md` history (P16 commit)
+- P17 files: see `.agent/HANDOFF.md`
 
 ## Next action
+
+- **P17 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running (about
+  6 GB free) and port 8080 free: `verify p17`, then `verify p16` (Prometheus remote_write must not
+  break it) and `verify p08` (default profile / E2E). Mark P17 DONE only if all three exit 0, and
+  record the real output here. Mechanical fixes only (AGENTS.md) for the P17 QUESTIONS items
+  (C1 collector component names, C3 Mimir config, C4 Logstash, C2 host.docker.internal reach).
 
 - **P16 DONE (2026-12-02).** Local verify exit 0: `p08` 10 OK / `p15` 13 OK / `p16` 8 OK,
   0 WARN, 0 FAIL. Real outputs are recorded in "Local verify P16 (green, 2026-12-02,

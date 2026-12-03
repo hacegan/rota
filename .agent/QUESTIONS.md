@@ -936,3 +936,64 @@ Written by the company Claude sandbox; nothing was compiled or run. UNVERIFIED i
 - **O11 Ports (decision).** Grafana runs on 127.0.0.1:3001, because 3000 is the web demo. The other
   ports are Prometheus 9090, Loki 3100, Tempo 3200 (API) and 4318 (OTLP).
 
+## P17 — Mimir + Jaeger + ELK behind one OTel Collector (2026-12-03)
+
+Written by the company Claude sandbox; nothing was run. UNVERIFIED items and decisions:
+
+- **C1 Collector 0.166.0 components (UNVERIFIED).**
+  - Receivers: `otlp` (grpc/http) and `loki` (contrib lokireceiver, `protocols.http.endpoint`,
+    `use_incoming_timestamp`).
+  - Processors: `batch`, and `resource` with `attributes[].action: upsert`.
+  - Exporters: `otlphttp` (with `encoding: json` and `compression: none` for Logstash), `otlp`,
+    and `prometheus` (`endpoint`).
+  - Extension: `health_check`.
+  - If 0.166 renamed the `otlp`/`otlphttp` exporter types (there were proposals for
+    `otlp_grpc`/`otlp_http`), rename them in the config only.
+- **C2 Cross-file addressing (decision + UNVERIFIED).**
+  - Per the brief, the collector reaches Tempo (`host.docker.internal:4318`) and Loki
+    (`:3100/otlp`), Logstash and Kibana reach Elasticsearch (`:9200`), and Grafana reaches Mimir
+    and Jaeger, all through `host.docker.internal` and the 127.0.0.1 host ports, with
+    `extra_hosts: host-gateway` in obs2.yml.
+  - UNVERIFIED on the local Docker Desktop: that a container reaches another container's
+    127.0.0.1-published port via host.docker.internal. On a plain Linux engine it would not.
+  - Grafana (obs.yml, not rewritten) has no extra_hosts. It relies on Docker Desktop resolving
+    host.docker.internal for its new Mimir and Jaeger datasources.
+  - Fallback if needed: the service names `tempo`, `loki`, `elasticsearch`, `mimir`, `jaeger` on
+    the shared `rota` network.
+- **C3 Mimir 3.2.7 monolithic config (UNVERIFIED).** It follows the long-standing filesystem
+  example: `target: all`, memberlist rings, replication 1, no multitenancy. If 3.x requires a
+  different (e.g. ingest-storage) setup for monolithic mode, take that release's local example.
+  The query path is `/prometheus/api/v1/query` and remote write is `/api/v1/push`.
+- **C4 Logstash 9.5.7 pipeline (UNVERIFIED).**
+  - `http` input on 8080 with the json codec; `split` over
+    `resourceLogs/scopeLogs/logRecords`; mutate renames; grok for the traceId.
+  - Elasticsearch output with `data_stream => "false"` and `manage_template => false`.
+  - The OTLP/JSON field names are camelCase (`resourceLogs`, `logRecords`, `body.stringValue`).
+  - If the collector's otlphttp exporter rejects Logstash's plain "ok" response body, it is a
+    warning only, or switch the exporter's response handling.
+- **C5 Healthchecks (decision).** Mimir, Jaeger and the collector images are distroless (the P16
+  Loki/Tempo lesson), so they have no in-container healthcheck. dev-up.ps1 probes their HTTP ready
+  endpoints instead: Mimir `/ready`, Jaeger UI `/`, collector health_check `:13133`. Logstash
+  (`:9600`) and Kibana (`/api/status` `"level":"available"`) use curl inside the image (UNVERIFIED,
+  as for Elasticsearch in P13).
+- **C6 Kibana data view (decision).** Kibana has no file provisioning for data views. A one-shot
+  `kibana-setup` service (same kibana image, curl entrypoint) POSTs
+  `platform/obs2/kibana/rota-logs-data-view.json` to `/api/data_views/data_view` with
+  `override: true`, once Kibana is healthy. dev-up checks it exited 0.
+- **C7 Profile obs2 (decision).**
+  - `application.properties` gets `spring.profiles.group.obs2=obs`.
+    `application-obs2.properties` sets `OTLP_TRACES_URL` / `LOKI_URL`, which the unchanged
+    `application-obs.properties` reads through placeholders.
+  - An OS environment variable of the same name wins. P16's `.env.example` lists both keys, so a
+    `.env` loaded into the shell would point obs2 back to Tempo and Loki; `verify_p17` clears them
+    for its run.
+  - Logs reach the collector through its Loki receiver (loki4j unchanged), not through a new
+    OTLP log appender (no new dependency).
+- **C8 user 0:0 (decision).** Mimir and Jaeger (badger) write fresh named volumes; root, like
+  Tempo in P16. Local dev only.
+- **C9 Memory.** Elasticsearch (1 GB heap), Logstash (512m heap, 1g limit) and Kibana (512m Node
+  heap, 1g limit), plus Mimir and the P16 stack: the smoke needs about 6 GB for Docker.
+- **C10 Metrics pipeline.** The API's metrics stay Prometheus-scraped (P16) and reach Mimir by
+  remote_write. The collector's metrics pipeline (OTLP in, Prometheus exporter on :8889) is
+  exposed for Prometheus but not scraped: prometheus.yml must otherwise stay identical.
+

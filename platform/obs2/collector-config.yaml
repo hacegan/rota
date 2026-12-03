@@ -1,0 +1,75 @@
+# OpenTelemetry Collector (contrib 0.166.0) for Rota (P17, mounted by platform/compose/obs2.yml).
+# One collection pipeline, two backends per signal (ADR 0004):
+#   traces  -> Tempo (P16, primary) and Jaeger
+#   logs    -> Loki (P16, primary) and Logstash -> Elasticsearch index rota-logs
+#   metrics -> exposed on :8889 for Prometheus (the API's own metrics stay Prometheus-scraped and
+#              reach Mimir through Prometheus remote_write)
+# Other compose files are reached via host.docker.internal; jaeger and logstash are in obs2.yml.
+# UNVERIFIED (QUESTIONS.md P17 C1): component names/keys for contrib 0.166.0.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  # Loki push API: the API's loki4j appender sends here under profile obs2 (127.0.0.1:3500).
+  loki:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:3500
+    use_incoming_timestamp: true
+
+processors:
+  batch: {}
+  # loki4j lines carry labels, not a resource; name the service so Loki and Kibana show "rota".
+  resource/rota:
+    attributes:
+      - key: service.name
+        value: rota
+        action: upsert
+
+exporters:
+  otlphttp/tempo:
+    endpoint: http://host.docker.internal:4318
+    tls:
+      insecure: true
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  # Loki 3 native OTLP ingestion (needs allow_structured_metadata, set in platform/obs/loki-config.yaml)
+  otlphttp/loki:
+    endpoint: http://host.docker.internal:3100/otlp
+    tls:
+      insecure: true
+  # Logstash http input (logstash.conf): OTLP/JSON, uncompressed
+  otlphttp/logstash:
+    endpoint: http://logstash:8080
+    encoding: json
+    compression: none
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 0.0.0.0:8889
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/tempo, otlp/jaeger]
+    logs:
+      receivers: [otlp, loki]
+      processors: [resource/rota, batch]
+      exporters: [otlphttp/loki, otlphttp/logstash]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]

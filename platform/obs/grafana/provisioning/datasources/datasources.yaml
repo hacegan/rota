@@ -32,3 +32,17 @@ datasources:
       tracesToLogsV2:
         datasourceUid: loki
         filterByTraceID: true
+
+  # P17 (platform/compose/obs2.yml), reached through the host like the other cross-file services.
+  # Empty until the obs2 stack runs; Grafana itself starts without them.
+  - name: Mimir
+    uid: mimir
+    type: prometheus
+    access: proxy
+    url: http://host.docker.internal:9009/prometheus
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://host.docker.internal:16686

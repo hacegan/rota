@@ -13,3 +13,9 @@ scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+# P17: every sample is also remote-written to Mimir (platform/compose/obs2.yml, 127.0.0.1:9009) through
+# the host (extra_hosts host-gateway in obs.yml). Without Mimir, Prometheus only logs and retries the
+# remote write; scraping, the P16 dashboard and the P16 smoke are unaffected.
+remote_write:
+  - url: http://host.docker.internal:9009/api/v1/push

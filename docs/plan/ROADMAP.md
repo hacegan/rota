@@ -32,7 +32,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P14 | Async jobs: RabbitMQ + MongoDB dossier | `POST /api/jobs/solve\|repair` -> 202, consumer runs the solver, dossier in MongoDB; idempotent; 3 attempts then DLQ; profile `jobs` | `pwsh -NoProfile -File scripts/verify.ps1 p14` exits 0 |
 | P15 | Publish-repair saga + compensation + Resilience4j | 5 persisted steps (V7), compensation of completed steps, bulkhead / circuit breaker / retry; profile `saga` | `pwsh -NoProfile -File scripts/verify.ps1 p15` exits 0 |
 | P16 | Observability as code | Profile `obs`: Prometheus metrics, OTLP traces to Tempo, JSON + Loki logs with traceId; obs compose stack, Grafana dashboard, SLOs | `pwsh -NoProfile -File scripts/verify.ps1 p16` exits 0 |
-| P17 | Notifications | Email / iCal publishing | Template + dry-run tests pass |
+| P17 | Mimir + Jaeger + ELK behind one OTel Collector | Profile `obs2`: one OTLP pipeline, two backends per signal (ADR 0004); obs2 compose stack | `pwsh -NoProfile -File scripts/verify.ps1 p17` exits 0 |
 | P18 | Scale & performance | Large-dataset benchmarks | Meets recorded thresholds |
 | P19 | Observability & release | Logging, metrics, versioning, changelog | Release checklist passes |
 
@@ -717,22 +717,54 @@ Expected: exit code 0 with Docker running and port 8080 free.
 
 ---
 
-## P17 — Notifications
+## P17 — Mimir + Jaeger + ELK behind one OTel Collector
 
-**Goal:** Tell people their shifts.
+**Goal:** One collection pipeline with two backends per signal, so the same telemetry can be read
+in the Grafana stack (P16) and in Mimir, Jaeger and Kibana.
+
+**Scope changed 2026-12-03 (Samet's P17 brief).** The original P17 was "Notifications: email
+templates + iCal publishing, dry-run mode". The Mimir, Jaeger, collector, Logstash and Kibana
+images were resolved for this phase, and Samet's brief replaces P17 with this observability
+extension. Notifications, if still wanted, need a new phase.
 
 **Deliverables**
 
-- Email templates + iCal publishing.
-- Dry-run mode; no real sends without explicit configuration.
+- **`platform/compose/obs2.yml`:**
+  - services: mimir (monolithic), jaeger all-in-one, otel-collector-contrib, logstash, kibana (plus
+    a one-shot data-view setup);
+  - VERSIONS.md images, every port on 127.0.0.1, named volumes, no `version:` key;
+  - collector host ports 4327->4317 and 4328->4318, because Tempo owns 4318;
+  - Logstash heap 512m and Kibana memory capped;
+  - cross-file addressing through host.docker.internal (host-gateway); existing compose files are
+    not rewritten.
+- **`platform/obs2/`:**
+  - `collector-config.yaml`: OTLP gRPC+HTTP in; traces -> Tempo + Jaeger; logs -> Loki + Logstash;
+    metrics exposed for Prometheus;
+  - `logstash.conf`: from the collector to Elasticsearch index `rota-logs`;
+  - `mimir.yaml`: monolithic, local storage;
+  - a Kibana data view for `rota-logs`.
+- **P16 files:** `prometheus.yml` gets `remote_write` to Mimir (everything else identical; P16 still
+  passes without Mimir). Grafana gets Mimir and Jaeger datasources and a Prometheus-vs-Mimir panel.
+- **App:** profile `obs2` = `obs` with OTLP (and the log push) going to the collector at
+  `http://127.0.0.1:4328`. The `default` and `obs` profiles are unchanged.
+- **ADR 0004:** single collection pipeline, dual backends; the Grafana stack is primary.
+- **Scripts:**
+  - `dev-up.ps1` / `dev-down.ps1 -Stack obs2`; never `down -v`.
+  - `scripts/verify_p17.ps1`:
+    1. compose config;
+    2. build, tests and ArchUnit;
+    3. live smoke (elasticsearch + obs + obs2 + API with obs2): Mimir `up{job="rota"} == 1`,
+       Jaeger services contain rota, `rota-logs` count > 0, Kibana available; the stacks are
+       stopped afterwards with their volumes kept.
+- **ArchUnit:** rules unchanged.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p17
+pwsh -NoProfile -File scripts/verify.ps1 p17
 ```
 
-Expected: template rendering tests pass; dry run produces expected payloads.
+Expected: exit code 0 with Docker running, port 8080 free and enough memory for ELK.
 
 ---
 

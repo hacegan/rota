@@ -1,0 +1,9 @@
+{
+  "override": true,
+  "data_view": {
+    "id": "rota-logs",
+    "name": "rota-logs",
+    "title": "rota-logs*",
+    "timeFieldName": "@timestamp"
+  }
+}
