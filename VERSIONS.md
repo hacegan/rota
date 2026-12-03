@@ -582,3 +582,107 @@ Note: `micrometer-registry-prometheus`, `micrometer-tracing-bridge-otel` and
 | `grafana/loki` (Docker image) | 3.7.11 | https://hub.docker.com/v2/repositories/grafana/loki/tags |
 | `grafana/tempo` (Docker image) | 3.1.1 | https://hub.docker.com/v2/repositories/grafana/tempo/tags |
 | `com.github.loki4j:loki-logback-appender` | 2.1.0 | https://repo1.maven.org/maven2/com/github/loki4j/loki-logback-appender/maven-metadata.xml |
+
+## P17 — Additional observability images (resolved 2026-12-03)
+
+Docker Hub tags, highest stable numeric only (no `latest`, no `rc`/`beta`/`alpha`, no
+`nightly`/`main-<sha>` CI builds). Logstash and Kibana follow the pinned Elasticsearch major
+(9.x) and its minor (9.5).
+
+### Mimir image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/grafana/mimir/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^v?\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v','') } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+3.2.7
+3.2.6
+3.2.5
+3.2.4
+3.2.3
+```
+
+Highest stable numeric tag: **3.2.7** (`3.2.0-rc.0` excluded; page 2 confirms no `3.3.x`).
+Remaining tags are `r<build>-<sha>` CI builds.
+
+### Jaeger all-in-one image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/jaegertracing/all-in-one/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^v?\d+\.\d+\.\d+$' } | Sort-Object { [version]($_ -replace '^v','') } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+1.76.0
+1.75.0
+1.74.0
+1.73.0
+1.72.0
+```
+
+Highest stable numeric tag: **1.76.0**.
+
+### OpenTelemetry Collector Contrib image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/otel/opentelemetry-collector-contrib/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^0\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+0.166.0
+0.165.0
+```
+
+Highest stable numeric tag: **0.166.0**. The collector's stable line is `0.x` (GA for this
+project). `0.167.0-nightly.<sha>` exists, but there is no stable `0.167.0` tag, and the
+`nightly*`/`latest*`/`*-arm64`/`*-amd64` aliases are excluded.
+
+### Logstash image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/logstash/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^9\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+9.5.7
+9.5.5
+9.5.3
+9.5.2
+9.5.1
+```
+
+Highest stable 9.x tag: **9.5.7**, same version as the pinned Elasticsearch 9.5.7.
+
+### Kibana image tag (Docker Hub)
+
+Command:
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/library/kibana/tags?page_size=100&ordering=last_updated").results.name | Where-Object { $_ -match '^9\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+```
+
+Output (top 5):
+```text
+9.5.7
+9.5.5
+9.5.3
+9.5.2
+9.5.1
+```
+
+Highest stable 9.x tag: **9.5.7**, same version as the pinned Elasticsearch 9.5.7.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `grafana/mimir` (Docker image) | 3.2.7 | https://hub.docker.com/v2/repositories/grafana/mimir/tags |
+| `jaegertracing/all-in-one` (Docker image) | 1.76.0 | https://hub.docker.com/v2/repositories/jaegertracing/all-in-one/tags |
+| `otel/opentelemetry-collector-contrib` (Docker image) | 0.166.0 | https://hub.docker.com/v2/repositories/otel/opentelemetry-collector-contrib/tags |
+| `logstash` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/logstash/tags |
+| `kibana` (Docker image) | 9.5.7 | https://hub.docker.com/v2/repositories/library/kibana/tags |
