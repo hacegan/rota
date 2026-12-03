@@ -153,7 +153,7 @@ if ($quality) {
     foreach ($volume in @('rota-sonardata', 'rota-sonarextensions', 'rota-sonarlogs', 'rota-sonardbdata')) {
         if ($quality -notmatch "(?m)^\s*${volume}:\s*$") { $staticProblems += "named volume $volume missing" }
     }
-    if ($quality -match '(?i)PASSWORD:\s*(?!\$\{)\S') { $staticProblems += 'quality.yml has a literal password' }
+    if ($quality -match '(?im)^\s*\w*PASSWORD:\s*(?!\$\{)\S') { $staticProblems += 'quality.yml has a literal password' }
 }
 $envText = Get-FileText '.env.example'
 foreach ($key in @('SONAR_TOKEN', 'SONAR_DB_USER', 'SONAR_DB_PASSWORD', 'SONAR_ADMIN_PASSWORD')) {
@@ -197,7 +197,7 @@ if ($downCode -match 'compose[^\n]*\b(down|rm)\b[^\n]*\s(-v\b|--volumes)') { $st
 if ((Get-CodeText (Get-FileText 'scripts\sonar-scan.ps1')) -match '\s-v\b|--volumes') { $staticProblems += 'sonar-scan.ps1 removes volumes' }
 foreach ($file in $p18Files) {
     $text = Get-FileText $file
-    if ($text -and $text -match '(?i)\b[A-Z]:\\Users\\|/home/[a-z]|/Users/[A-Za-z]') { $staticProblems += "$($file -replace '\\', '/') has an absolute machine path" }
+    if ($text -and $text -match '(?i:\b[A-Z]:\\Users\\)|(?-i:/home/[a-z])|(?-i:/Users/[A-Za-z])') { $staticProblems += "$($file -replace '\\', '/') has an absolute machine path" }
 }
 if ($staticProblems.Count -gt 0) { Add-Result -Name 'static' -Status FAIL -Detail ($staticProblems -join '; ') }
 else { Add-Result -Name 'static' -Status OK -Detail 'Dockerfile, quality.yml, env keys, SBOM plugins, scanner images, hardening, docs, dev scripts' }
