@@ -4,12 +4,32 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P18 - Security and quality gates
-- **Status:** DONE (local verify green, 2026-12-03)
+- **Phase:** P19 - CI tooling versions resolved (feature work not started)
+- **Status:** VERSIONS_RESOLVED (2026-12-03); no feature code written
 - **Updated:** 2026-12-03
-- **Previous phase:** P17 - DONE (local verify green, 2026-12-03)
+- **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p08 exit 0 (10 OK), p18 exit 0 (13 OK / 1 WARN / 0 FAIL) - see
   "Local verify P18 (green, 2026-12-03, P08/P18)" below.
+
+## P19 CI tooling versions (resolved 2026-12-03)
+
+GitHub Actions pinned by full commit SHA; actionlint image and Temurin 27 JDK. Recorded in
+`VERSIONS.md` under "P19 - CI tooling". No feature code written.
+
+| Action | Tag | Commit SHA |
+| --- | --- | --- |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `docker/login-action` | v4.8.0 | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| `docker/build-push-action` | v7.4.0 | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| `sigstore/cosign-installer` | v4.1.4 | `881c63bd87e38389154debd8331404ce7ca8a3ab` |
+
+Other pins: `rhysd/actionlint` image **1.7.12**; Eclipse Temurin 27 JDK (x64 Linux)
+**27.0.1+100000004**.
+
+Next action: commit and push "chore: pin actions and resolve ci tooling [P19]".
 
 ## Local verify P18 (green, 2026-12-03, P08/P18)
 

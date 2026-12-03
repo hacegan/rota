@@ -849,3 +849,88 @@ Latest published GA is **7.0.1**.
 | `org.cyclonedx:cyclonedx-maven-plugin` | 2.9.3 | https://repo1.maven.org/maven2/org/cyclonedx/cyclonedx-maven-plugin/maven-metadata.xml |
 | `org.sonarsource.scanner.maven:sonar-maven-plugin` | 5.9.0.7382 | https://repo1.maven.org/maven2/org/sonarsource/scanner/maven/sonar-maven-plugin/maven-metadata.xml |
 | `@cyclonedx/cyclonedx-npm` (npm) | 7.0.1 | https://www.npmjs.com/package/@cyclonedx/cyclonedx-npm |
+
+## P19 — CI tooling (resolved 2026-12-03)
+
+GitHub Actions are pinned by **full commit SHA** (not by tag). For each repository the latest
+release tag was read, then that tag was resolved to a commit SHA. Stable releases only.
+
+Command:
+
+```powershell
+$h=@{'User-Agent'='ps'}
+$repos=@('actions/checkout','actions/setup-java','actions/setup-node','actions/upload-artifact','docker/login-action','docker/build-push-action','sigstore/cosign-installer')
+foreach ($r in $repos) {
+  $t=(Invoke-RestMethod "https://api.github.com/repos/$r/releases/latest" -Headers $h).tag_name
+  $s=(Invoke-RestMethod "https://api.github.com/repos/$r/commits/$t" -Headers $h).sha
+  "$r`t$t`t$s"
+}
+```
+
+Output (`repo`, tag, commit SHA):
+
+```text
+actions/checkout	v7.0.1	3d3c42e5aac5ba805825da76410c181273ba90b1
+actions/setup-java	v6.3.0	d1374f8ac74474200d16ef8ecee22c7ae7a51880
+actions/setup-node	v7.2.0	8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+actions/upload-artifact	v7.0.2	cf430e030ddbb5b0abf93d22962f4752f3646cd9
+docker/login-action	v4.8.0	8aa5831fb8d48d8f76594c7ddde61ae58019f550
+docker/build-push-action	v7.4.0	c3c9e263c25d99ce0380d002d59b67737d91b0dc
+sigstore/cosign-installer	v4.1.4	881c63bd87e38389154debd8331404ce7ca8a3ab
+```
+
+| Action | Tag | Commit SHA |
+| --- | --- | --- |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `docker/login-action` | v4.8.0 | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| `docker/build-push-action` | v7.4.0 | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| `sigstore/cosign-installer` | v4.1.4 | `881c63bd87e38389154debd8331404ce7ca8a3ab` |
+
+Source URLs: `https://api.github.com/repos/<owner>/<repo>/releases/latest` and
+`https://api.github.com/repos/<owner>/<repo>/commits/<tag>` (the exact `<owner>/<repo>` values are
+the rows above).
+
+### actionlint image tag (Docker Hub)
+
+Command:
+
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/rhysd/actionlint/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Output (first 6):
+
+```text
+latest
+1.7.12
+1.7.11
+1.7.10
+1.7.9
+1.7.8
+```
+
+Highest stable numeric tag: **1.7.12** (`latest` excluded; no pre-release tags in this line).
+
+### Eclipse Temurin 27 JDK for CI (Adoptium API)
+
+Command:
+
+```powershell
+(Invoke-RestMethod "https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse").version.semver
+```
+
+Output:
+
+```text
+27.0.1+100000004
+```
+
+Temurin 27 is available for x64 Linux JDK. Recorded semver: **27.0.1+100000004**.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `rhysd/actionlint` (Docker image) | 1.7.12 | https://hub.docker.com/v2/repositories/rhysd/actionlint/tags |
+| Eclipse Temurin 27 JDK (x64 Linux) | 27.0.1+100000004 | https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse |
