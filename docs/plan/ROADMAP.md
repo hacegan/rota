@@ -33,7 +33,7 @@ verify command, and is checkpointed in `.agent/STATE.md`.
 | P15 | Publish-repair saga + compensation + Resilience4j | 5 persisted steps (V7), compensation of completed steps, bulkhead / circuit breaker / retry; profile `saga` | `pwsh -NoProfile -File scripts/verify.ps1 p15` exits 0 |
 | P16 | Observability as code | Profile `obs`: Prometheus metrics, OTLP traces to Tempo, JSON + Loki logs with traceId; obs compose stack, Grafana dashboard, SLOs | `pwsh -NoProfile -File scripts/verify.ps1 p16` exits 0 |
 | P17 | Mimir + Jaeger + ELK behind one OTel Collector | Profile `obs2`: one OTLP pipeline, two backends per signal (ADR 0004); obs2 compose stack | `pwsh -NoProfile -File scripts/verify.ps1 p17` exits 0 |
-| P18 | Scale & performance | Large-dataset benchmarks | Meets recorded thresholds |
+| P18 | Security & quality gates | API image, hardening, ASVS + threat model, gitleaks / Trivy / SBOM (blocking), Sonar + ZAP reports (non-blocking until CI, ADR 0005) | `pwsh -NoProfile -File scripts/verify.ps1 p18` exits 0 |
 | P19 | Observability & release | Logging, metrics, versioning, changelog | Release checklist passes |
 
 ---
@@ -768,22 +768,44 @@ Expected: exit code 0 with Docker running, port 8080 free and enough memory for 
 
 ---
 
-## P18 — Scale & performance
+## P18 — Security & quality gates
 
-**Goal:** Hold up on real data.
+**Goal:** A container image for the API and local security and quality gates, with the blocking
+ones enforced by verify now and the rest recorded until CI (P19) enforces them.
+
+**Scope changed 2026-12-03 (Samet's P18 brief).** The original P18 was "Scale & performance"
+(1k/10k/100k-shift benchmarks with recorded thresholds). The scanner, SonarQube, ZAP, Temurin JRE
+and CycloneDX versions were resolved for this phase, and Samet's brief replaces P18 with security
+and quality gates. Benchmarks, if still wanted, need a new phase.
 
 **Deliverables**
 
-- Benchmarks: 1k / 10k / 100k shifts.
-- Recorded thresholds and regression check in verify.
+- **Image:** `Dockerfile` (multi-stage on the VERSIONS.md Temurin JRE; Spring Boot layers extracted
+  from the jar that `scripts/build.ps1` builds; non-root user; no secrets) and `.dockerignore`.
+- **`platform/compose/quality.yml`:** sonarqube + dedicated sonar-db PostgreSQL, compose profile
+  `quality` (on demand only), 127.0.0.1 ports, named volumes, healthchecks, no `version:` key.
+  `dev-up.ps1` / `dev-down.ps1 -Stack quality`; never `down -v`.
+- **`.env.example`:** `SONAR_TOKEN`, `SONAR_ADMIN_PASSWORD`, `SONAR_DB_USER`, `SONAR_DB_PASSWORD`.
+- **SBOM:** cyclonedx-maven-plugin (aggregate, Java) and `@cyclonedx/cyclonedx-npm` (web).
+- **App hardening (all profiles):** security response headers, no stack traces or exception
+  details in error bodies, request size limits, validation of every query parameter and path
+  segment on `/api/**` (`ApiHardeningFilter`, `ApiExceptionHandler`, `SecurityHardeningTest`).
+- **Docs:** `docs/security/ASVS.md`, `docs/security/THREAT-MODEL.md`, ADR 0005.
+- **Scripts:** `security-scan.ps1` (gitleaks, Trivy fs + image, SBOMs, all via `docker run`),
+  `sonar-scan.ps1`, `zap-baseline.ps1`, `verify_p18.ps1`. Reports go to `docs/security/reports/`
+  (gitignored except its README).
+- **Gates (ADR 0005):** blocking now: build + tests + ArchUnit, Docker build, gitleaks clean, no
+  CRITICAL Trivy finding (exceptions only in `.trivyignore` with a written justification), both
+  SBOMs present. Recorded, non-blocking until P19 CI: Sonar quality gate, ZAP baseline.
+- The default profile keeps its behaviour for valid requests, so the P08 E2E stays green.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p18
+pwsh -NoProfile -File scripts/verify.ps1 p18
 ```
 
-Expected: solve time and memory within recorded thresholds.
+Expected: exit code 0 with Docker running and port 8080 free.
 
 ---
 
@@ -795,6 +817,8 @@ Expected: solve time and memory within recorded thresholds.
 
 - Structured logging, basic metrics, health check.
 - Versioning policy, `CHANGELOG.md`, release checklist.
+- CI pipeline that enforces the P18 gates, including the Sonar quality gate and the ZAP baseline,
+  which are non-blocking locally in P18 (ADR 0005).
 
 **Verify**
 

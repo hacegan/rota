@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "sbom": "npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --package-lock-only --omit dev --output-format JSON --output-file ../docs/security/reports/sbom-web.json"
   },
   "dependencies": {
     "next": "16.4.6",

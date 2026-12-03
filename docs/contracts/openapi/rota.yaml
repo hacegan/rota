@@ -370,7 +370,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large]
         message:
           type: string
     Roster:

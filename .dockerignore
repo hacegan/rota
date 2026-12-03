@@ -1,0 +1,5 @@
+# P18: whitelist. The build context holds only what the Dockerfile copies, so .env, .git, target
+# folders, node_modules and reports can never end up in the image.
+*
+!bootstrap/target/rota-bootstrap-*.jar
+!fixtures
