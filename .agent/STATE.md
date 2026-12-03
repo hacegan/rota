@@ -4,12 +4,27 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P16 - Observability as code
-- **Status:** DONE (local verify green, 2026-12-02)
-- **Updated:** 2026-12-02
-- **Previous phase:** P15 - DONE (local verify green, 2026-12-02)
+- **Phase:** P17 - version resolution only (no feature code)
+- **Status:** VERSIONS_RESOLVED (2026-12-03); P17 feature work not started
+- **Updated:** 2026-12-03
+- **Previous phase:** P16 - DONE (local verify green, 2026-12-02)
 - **Latest verify:** p08 exit 0 (10 OK), p15 exit 0 (13 OK), p16 exit 0 (8 OK) — see
   "Local verify P16 (green, 2026-12-02, P08/P15/P16)" below.
+
+## P17 versions (resolved 2026-12-03)
+
+Docker Hub API, highest stable numeric tag; no feature code written. Recorded in `VERSIONS.md`
+under "P17 — Additional observability images".
+
+| Image | Version |
+| --- | --- |
+| `grafana/mimir` | 3.2.7 |
+| `jaegertracing/all-in-one` | 1.76.0 |
+| `otel/opentelemetry-collector-contrib` | 0.166.0 (0.x is GA; no stable 0.167.0) |
+| `logstash` | 9.5.7 (matches pinned Elasticsearch 9.5.7) |
+| `kibana` | 9.5.7 (matches pinned Elasticsearch 9.5.7) |
+
+Next action: commit and push "chore: resolve mimir/jaeger/collector/elk versions [P17]".
 
 ## Local verify P16 (green, 2026-12-02, P08/P15/P16)
 
