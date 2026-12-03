@@ -91,9 +91,9 @@ services:
     container_name: rota-kibana
     environment:
       ELASTICSEARCH_HOSTS: '["http://host.docker.internal:9200"]'
-      NODE_OPTIONS: "--max-old-space-size=512"   # Node heap cap
+      NODE_OPTIONS: "--max-old-space-size=2048"  # Node heap cap; 512 aborts with V8 OOM
       TELEMETRY_OPTIN: "false"
-    mem_limit: 1g                                # container memory cap
+    mem_limit: 3g                                # container memory cap
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

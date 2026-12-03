@@ -5,18 +5,112 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P17 - Mimir + Jaeger + ELK behind one OTel Collector
-- **Status:** CODE_WRITTEN_UNVERIFIED (company Claude sandbox, 2026-12-03; nothing built, tested or run)
+- **Status:** DONE (local verify green, 2026-12-03)
 - **Updated:** 2026-12-03
 - **Previous phase:** P16 - DONE (local verify green, 2026-12-02)
+- **Latest verify:** p08 exit 0 (10 OK), p16 exit 0 (8 OK), p17 exit 0 (8 OK) — see
+  "Local verify P17 (green, 2026-12-03, P08/P16/P17)" below.
+
+## Local verify P17 (green, 2026-12-03, P08/P16/P17)
+
+Local Windows, role=local, Docker running. Captures: `.agent/verify_p08.out.txt`,
+`.agent/verify_p16.out.txt`, `.agent/verify_p17.out.txt` (plus matching `.exit.txt`).
+
+### p08 — `pwsh -NoProfile -File scripts/verify.ps1 p08`
+
+Exit code **0**. Real output:
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › tests\demo.spec.ts:20:1 › solve mini: grid renders with 14 assigned cells and a feasible score (6.5s)
+  ok 2 [chromium] › tests\demo.spec.ts:33:1 › solve tight: unassigned seats panel shows reasons (3.9s)
+  ok 3 [chromium] › tests\demo.spec.ts:52:1 › sick repair: changed cells highlighted, change list visible, screenshot (3.9s)
+
+  3 passed (29.9s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p16 — `pwsh -NoProfile -File scripts/verify.ps1 p16`
+
+Exit code **0**. Real output:
+
+```text
+OK    static             obs.yml, platform/obs, dashboard (5 panels), SLO.md, profile gating, scripts
+OK    docker             daemon reachable
+OK    config             docker compose config --quiet (all eight files)
+OK    build              mvnw -q -DskipTests package
+OK    test               mvnw -q test
+OK    reports            obs profile meters; default profile unchanged; synchronous API green
+OK    archunit           all ArchUnit rules (unchanged) green
+rota-prometheus is healthy on http://127.0.0.1:9090.
+rota-loki is healthy on http://127.0.0.1:3100.
+rota-tempo is healthy on http://127.0.0.1:3200 (OTLP/HTTP :4318).
+rota-grafana is healthy on http://127.0.0.1:3001.
+OK    smoke              up{job=rota}=1; Tempo trace fd4a07151aa85bda51b39a7a93f83687; Loki lines 7; stack stopped, volumes kept
+
+P16 verify: 8 OK, 0 WARN, 0 FAIL
+P16 verify passed.
+```
+
+### p17 — `pwsh -NoProfile -File scripts/verify.ps1 p17`
+
+Exit code **0** (second run, after the mechanical fix below). Real output:
+
+```text
+OK    static             obs2.yml, collector, logstash, mimir, remote_write, datasources + panel, data view, obs2 profile, ADR 0004
+OK    docker             daemon reachable
+OK    config             docker compose config --quiet (all nine files)
+OK    build              mvnw -q -DskipTests package
+OK    test               mvnw -q test
+OK    reports            obs2 -> collector, obs unchanged, default unchanged, synchronous API green
+OK    archunit           all ArchUnit rules (unchanged) green
+rota-elasticsearch is healthy on http://127.0.0.1:9200.
+rota-prometheus is healthy on http://127.0.0.1:9090.
+rota-loki is healthy on http://127.0.0.1:3100.
+rota-tempo is healthy on http://127.0.0.1:3200 (OTLP/HTTP :4318).
+rota-grafana is healthy on http://127.0.0.1:3001.
+rota-mimir is healthy on http://127.0.0.1:9009.
+rota-jaeger is healthy on http://127.0.0.1:16686.
+rota-logstash is healthy on internal http input :8080 (from the collector).
+rota-otel-collector is healthy on OTLP 127.0.0.1:4327 (gRPC) / :4328 (HTTP).
+rota-kibana is healthy on http://127.0.0.1:5601.
+Kibana data view rota-logs is provisioned.
+OK    smoke              Mimir up=1; Jaeger has rota; rota-logs count 19; Kibana available + data view; stacks stopped, volumes kept
+
+P17 verify: 8 OK, 0 WARN, 0 FAIL
+P17 verify passed.
+```
+
+Mechanical fix (1 attempt, no contract/semantics/test change): the first p17 run exited 1 with
+`FAIL smoke dev-up.ps1 -Stack obs2 exit 1`; Kibana had exited **134** (SIGABRT) with
+`FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of
+memory`. The configured `NODE_OPTIONS: --max-old-space-size=512` (plus `mem_limit: 1g`) is below
+what Kibana 9.5.7 needs to boot its 203 plugins. `platform/compose/obs2.yml` now uses
+`--max-old-space-size=2048` and `mem_limit: 3g`. Reproduced standalone: 512 MB aborts, 2 GB stays
+up. No API contract, solver semantics, fixture meaning or test intent changed.
 
 ## P17 code (company Claude sandbox, 2026-12-03)
 
-Status **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox (write files only). No
-git, build, test, docker or verify command was run, so there is no verify output. Not marked DONE.
+Originally **CODE_WRITTEN_UNVERIFIED** (company sandbox wrote files only; ran no command there).
+Verified on local Windows 2026-12-03 — see "Local verify P17 (green, ...)" above. P17 is DONE.
 
 Scope (ROADMAP P17 re-scoped to Samet's brief; the reason is in ROADMAP):
 - **`obs2.yml`:** mimir 3.2.7 (monolithic), jaeger 1.76.0 (badger on a volume), otel-collector-contrib
-  0.166.0, logstash 9.5.7 (heap 512m), kibana 9.5.7 (Node heap 512m, mem_limit 1g), and a one-shot
+  0.166.0, logstash 9.5.7 (heap 512m), kibana 9.5.7 (Node heap 2048m, mem_limit 3g), and a one-shot
   kibana-setup (data view `rota-logs`).
   - All ports on 127.0.0.1; collector on 4327->4317 and 4328->4318 (plus Loki push :3500,
     Prometheus exporter :8889, health :13133).
@@ -1972,6 +2066,7 @@ P12 verify passed.
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P15 | `pwsh -NoProfile -File scripts/verify.ps1 p15` | DONE - exit code 0, 13 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P16 | `pwsh -NoProfile -File scripts/verify.ps1 p16` | DONE - exit code 0, 8 OK / 0 WARN / 0 FAIL | 2026-12-02 |
+| P17 | `pwsh -NoProfile -File scripts/verify.ps1 p17` | DONE - exit code 0, 8 OK / 0 WARN / 0 FAIL | 2026-12-03 |
 | P14 | `pwsh -NoProfile -File scripts/verify.ps1 p14` | DONE - re-verified exit code 0, 14 OK / 0 WARN / 0 FAIL | 2026-12-02 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | DONE - exit code 0, 10 OK / 0 WARN / 0 FAIL | 2026-11-27 |
 | P08 | `pwsh -NoProfile -File scripts/verify.ps1 p08` | BLOCKED - shell tool broken; mechanical fix applied (java path in playwright.config.ts) but unverified | 2026-11-27 |
@@ -2037,11 +2132,14 @@ P12 verify passed.
 
 ## Next action
 
-- **P17 code written (CODE_WRITTEN_UNVERIFIED).** Next, on local Windows with Docker running (about
-  6 GB free) and port 8080 free: `verify p17`, then `verify p16` (Prometheus remote_write must not
-  break it) and `verify p08` (default profile / E2E). Mark P17 DONE only if all three exit 0, and
-  record the real output here. Mechanical fixes only (AGENTS.md) for the P17 QUESTIONS items
-  (C1 collector component names, C3 Mimir config, C4 Logstash, C2 host.docker.internal reach).
+- **P17 DONE (2026-12-03).** Local verify exit 0: `p08` 10 OK / `p16` 8 OK / `p17` 8 OK,
+  0 WARN, 0 FAIL. Real outputs are recorded in "Local verify P17 (green, 2026-12-03,
+  P08/P16/P17)" above.
+  - obs2 stack: mimir 3.2.7, jaeger 1.76.0, otel-collector-contrib 0.166.0, logstash 9.5.7,
+    kibana 9.5.7 + kibana-setup data view `rota-logs`; one collector fanning out traces
+    (Tempo + Jaeger), logs (Loki + Logstash/Elasticsearch) and metrics (Prometheus + Mimir).
+  - One mechanical fix: Kibana aborted at startup (exit 134, V8 heap OOM) with a 512 MB Node
+    heap; `obs2.yml` now uses `--max-old-space-size=2048` and `mem_limit: 3g`.
 
 - **P16 DONE (2026-12-02).** Local verify exit 0: `p08` 10 OK / `p15` 13 OK / `p16` 8 OK,
   0 WARN, 0 FAIL. Real outputs are recorded in "Local verify P16 (green, 2026-12-02,
