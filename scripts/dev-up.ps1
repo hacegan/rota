@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
-  rabbitmq.yml and obs.yml form one compose project ("rota"). This script always passes all eight files and
+  rabbitmq.yml, obs.yml and obs2.yml form one compose project ("rota"). This script always passes all nine files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -18,6 +18,8 @@
     jobs      (P14)           mongodb + rabbitmq  (profile jobs)
     obs       (P16)           prometheus 127.0.0.1:9090, loki :3100, tempo :3200/:4318, grafana :3001
                               (profile obs; volumes rota-prometheusdata/-lokidata/-tempodata/-grafanadata)
+    obs2      (P17)           mimir :9009, jaeger :16686, otel-collector :4327/:4328, logstash, kibana :5601
+                              (profile obs2; needs -Stack elasticsearch and -Stack obs for its exports)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -34,7 +36,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -46,7 +48,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -65,7 +67,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'elasticsearch.yml'),
     '-f', (Join-Path $composeDir 'mongodb.yml'),
     '-f', (Join-Path $composeDir 'rabbitmq.yml'),
-    '-f', (Join-Path $composeDir 'obs.yml'))
+    '-f', (Join-Path $composeDir 'obs.yml'),
+    '-f', (Join-Path $composeDir 'obs2.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -78,6 +81,7 @@ $services = @{
     rabbitmq      = @('rabbitmq')
     jobs          = @('mongodb', 'rabbitmq')
     obs           = @('prometheus', 'loki', 'tempo', 'grafana')
+    obs2          = @('mimir', 'jaeger', 'logstash', 'otel-collector', 'kibana', 'kibana-setup')
 }[$Stack]
 $targets = @{
     postgres      = @{ Container = 'rota-postgres'; Address = '127.0.0.1:5432' }
@@ -91,6 +95,13 @@ $targets = @{
     loki          = @{ Container = 'rota-loki'; Address = 'http://127.0.0.1:3100' }
     tempo         = @{ Container = 'rota-tempo'; Address = 'http://127.0.0.1:3200 (OTLP/HTTP :4318)' }
     grafana       = @{ Container = 'rota-grafana'; Address = 'http://127.0.0.1:3001' }
+    # P17: distroless images (no shell/wget/curl) have no in-container healthcheck; Url = host-side
+    # readiness probe used instead of the docker health status.
+    mimir         = @{ Container = 'rota-mimir'; Address = 'http://127.0.0.1:9009'; Url = 'http://127.0.0.1:9009/ready' }
+    jaeger        = @{ Container = 'rota-jaeger'; Address = 'http://127.0.0.1:16686'; Url = 'http://127.0.0.1:16686/' }
+    'otel-collector' = @{ Container = 'rota-otel-collector'; Address = 'OTLP 127.0.0.1:4327 (gRPC) / :4328 (HTTP)'; Url = 'http://127.0.0.1:13133/' }
+    logstash      = @{ Container = 'rota-logstash'; Address = 'internal http input :8080 (from the collector)' }
+    kibana        = @{ Container = 'rota-kibana'; Address = 'http://127.0.0.1:5601' }
 }
 
 # Elasticsearch image tag from VERSIONS.md (elasticsearch.yml does not repeat it).
@@ -150,10 +161,20 @@ if ($LASTEXITCODE -ne 0) {
 
 foreach ($service in $services) {
     $t = $targets[$service]
+    if (-not $t) { continue }   # one-shot helpers (kibana-setup) are checked below
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $health = ''
     while ((Get-Date) -lt $deadline) {
-        $health = (& docker inspect --format '{{.State.Health.Status}}' $t.Container 2>$null | Out-String).Trim()
+        if ($t.Url) {
+            try {
+                $code = (Invoke-WebRequest -Uri $t.Url -TimeoutSec 5 -SkipHttpErrorCheck).StatusCode
+                $health = if ($code -eq 200) { 'healthy' } else { "http $code" }
+            }
+            catch { $health = 'unreachable' }
+        }
+        else {
+            $health = (& docker inspect --format '{{.State.Health.Status}}' $t.Container 2>$null | Out-String).Trim()
+        }
         if ($health -eq 'healthy') { break }
         Start-Sleep -Seconds 2
     }
@@ -162,6 +183,21 @@ foreach ($service in $services) {
         exit 1
     }
     Write-Host "$($t.Container) is healthy on $($t.Address)." -ForegroundColor Green
+}
+if ($services -contains 'kibana-setup') {
+    # one-shot: started by "up" once Kibana is healthy; must exit 0 (data view rota-logs created)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $state = ''
+    while ((Get-Date) -lt $deadline) {
+        $state = (& docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' rota-kibana-setup 2>$null | Out-String).Trim()
+        if ($state -like 'exited *') { break }
+        Start-Sleep -Seconds 2
+    }
+    if ($state -ne 'exited 0') {
+        Write-Host "rota-kibana-setup did not create the Kibana data view (state '$state'). See: docker logs rota-kibana-setup" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host 'Kibana data view rota-logs is provisioned.' -ForegroundColor Green
 }
 if ($services -contains 'connect') {
     Write-Host 'Next: pwsh -NoProfile -File scripts/register-outbox-connector.ps1' -ForegroundColor Cyan

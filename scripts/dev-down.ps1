@@ -6,18 +6,20 @@
 .DESCRIPTION
   Never removes volumes: no -v / --volumes is ever passed, so rota-pgdata, rota-kafkadata,
   rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata and the obs volumes
-  rota-prometheusdata, rota-lokidata, rota-tempodata, rota-grafanadata (database, topics, offsets,
+  rota-prometheusdata, rota-lokidata, rota-tempodata, rota-grafanadata and the obs2 volumes
+  rota-mimirdata, rota-jaegerdata, rota-logstashdata, rota-kibanadata (database, topics, offsets,
   Connect's config/offset/status topics and therefore the registered connector, cache, search index,
   job dossiers, job queues, metrics, logs, traces, Grafana state) survive. Deleting a volume is a
   destructive action and needs Samet's explicit ONAY (AGENTS.md); this script never does it.
 
-  All eight compose files (project "rota") are always passed, so the model is complete:
+  All nine compose files (project "rota") are always passed, so the model is complete:
     -Stack all           docker compose down                (all containers + network; volumes kept)
     -Stack elasticsearch stop + remove elasticsearch only   (P13)
     -Stack mongodb  stop + remove mongodb only               (P14)
     -Stack rabbitmq stop + remove rabbitmq only              (P14)
     -Stack jobs     stop + remove mongodb and rabbitmq       (P14)
     -Stack obs      stop + remove prometheus, loki, tempo, grafana (P16)
+    -Stack obs2     stop + remove mimir, jaeger, otel-collector, logstash, kibana (P17)
     -Stack redis    stop + remove redis only                 (P12)
     -Stack connect  stop + remove connect only
     -Stack kafka    stop + remove connect and kafka          (connect cannot run without Kafka)
@@ -31,7 +33,7 @@
   WAL is retained until Connect resumes (QUESTIONS.md P11 T6).
 
 .PARAMETER Stack
-  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | all. Default postgres (P09 behaviour).
+  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | all. Default postgres (P09 behaviour).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-down.ps1
@@ -39,7 +41,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'all')]
+    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'all')]
     [string]$Stack = 'postgres'
 )
 
@@ -58,7 +60,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'elasticsearch.yml'),
     '-f', (Join-Path $composeDir 'mongodb.yml'),
     '-f', (Join-Path $composeDir 'rabbitmq.yml'),
-    '-f', (Join-Path $composeDir 'obs.yml'))
+    '-f', (Join-Path $composeDir 'obs.yml'),
+    '-f', (Join-Path $composeDir 'obs2.yml'))
 $envFile = Join-Path $repoRoot '.env'
 if (-not (Test-Path $envFile -PathType Leaf)) { $envFile = Join-Path $repoRoot '.env.example' }
 
@@ -74,7 +77,7 @@ if ($Stack -eq 'all') {
         Write-Host "docker compose down failed (exit $LASTEXITCODE)." -ForegroundColor Red
         exit $LASTEXITCODE
     }
-    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata and the obs volumes kept.' -ForegroundColor Green
+    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata, the obs and the obs2 volumes kept.' -ForegroundColor Green
     exit 0
 }
 
@@ -86,6 +89,7 @@ $services = @{
     rabbitmq = @('rabbitmq')
     jobs     = @('mongodb', 'rabbitmq')
     obs      = @('prometheus', 'loki', 'tempo', 'grafana')
+    obs2     = @('kibana-setup', 'kibana', 'otel-collector', 'logstash', 'jaeger', 'mimir')
     kafka    = @('connect', 'kafka')
     postgres = @('connect', 'postgres')
 }[$Stack]

@@ -1,0 +1,141 @@
+# Second observability stack for Rota (P17): one OpenTelemetry Collector in front of two backends per
+# signal (ADR 0004). Traces: Tempo (P16) + Jaeger. Logs: Loki (P16) + Logstash -> Elasticsearch (P13)
+# -> Kibana. Metrics: Prometheus (P16) remote-writes to Mimir; the collector also exposes OTLP metrics
+# for Prometheus. The API runs on the host with Spring profile "obs2" (OTLP -> 127.0.0.1:4328).
+#
+# LOCAL DEV ONLY. Every port is bound to 127.0.0.1. No auth anywhere (Elasticsearch security is off).
+#
+# Cross-file addressing: services in other compose files (Tempo, Loki in obs.yml; Elasticsearch in
+# elasticsearch.yml) are reached through host.docker.internal and their 127.0.0.1 host ports, with
+# extra_hosts host-gateway (QUESTIONS.md P17 C2). Services inside this file use their service names.
+#
+# Compose v2 file: no "version:" key. Part of compose project "rota". Start/stop only through
+# scripts/dev-up.ps1 -Stack obs2 and scripts/dev-down.ps1 -Stack obs2|all; dev-down.ps1 never removes
+# the named volumes. Image tags from VERSIONS.md (P17); keep in step (checked by verify_p17).
+#
+# Healthchecks: logstash and kibana have curl. mimir, jaeger and otel-collector images are distroless
+# (no shell, wget or curl; the P16 Loki/Tempo lesson), so they have no in-container healthcheck;
+# dev-up.ps1 probes their ready endpoints from the host instead.
+name: rota
+
+services:
+  mimir:
+    image: grafana/mimir:3.2.7
+    container_name: rota-mimir
+    # The image's user cannot write a fresh named volume; root keeps /data writable. Local dev only.
+    user: "0:0"
+    command: ["-config.file=/etc/mimir/mimir.yaml"]
+    ports:
+      - "127.0.0.1:9009:9009"   # HTTP API: /api/v1/push (remote write), /prometheus/api/v1/query, /ready
+    volumes:
+      - ../obs2/mimir.yaml:/etc/mimir/mimir.yaml:ro
+      - rota-mimirdata:/data
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: rota-jaeger
+    user: "0:0"   # badger writes to the named volume; local dev only
+    environment:
+      SPAN_STORAGE_TYPE: badger
+      BADGER_EPHEMERAL: "false"
+      BADGER_DIRECTORY_VALUE: /badger/data
+      BADGER_DIRECTORY_KEY: /badger/key
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"   # UI and query API (/api/services)
+    volumes:
+      - rota-jaegerdata:/badger
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    container_name: rota-otel-collector
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - jaeger
+      - logstash
+    ports:
+      # host 4327/4328: Tempo (obs.yml) already owns 127.0.0.1:4318
+      - "127.0.0.1:4327:4317"   # OTLP gRPC
+      - "127.0.0.1:4328:4318"   # OTLP HTTP (the API under profile obs2)
+      - "127.0.0.1:3500:3500"   # Loki push API (loki4j under profile obs2)
+      - "127.0.0.1:8889:8889"   # Prometheus exporter (metrics pipeline)
+      - "127.0.0.1:13133:13133" # health_check extension
+    volumes:
+      - ../obs2/collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+
+  logstash:
+    image: logstash:9.5.7
+    container_name: rota-logstash
+    environment:
+      LS_JAVA_OPTS: "-Xms512m -Xmx512m"   # heap capped at 512m
+      XPACK_MONITORING_ENABLED: "false"
+      PIPELINE_ECS_COMPATIBILITY: disabled
+    mem_limit: 1g
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # no host port: only the collector (same network) sends to the http input on 8080
+    volumes:
+      - ../obs2/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+      - rota-logstashdata:/usr/share/logstash/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9600/ > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  kibana:
+    image: kibana:9.5.7
+    container_name: rota-kibana
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://host.docker.internal:9200"]'
+      NODE_OPTIONS: "--max-old-space-size=512"   # Node heap cap
+      TELEMETRY_OPTIN: "false"
+    mem_limit: 1g                                # container memory cap
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:5601:5601"
+    volumes:
+      - rota-kibanadata:/usr/share/kibana/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  # One-shot: creates (or overwrites) the Kibana data view "rota-logs" once Kibana is healthy.
+  kibana-setup:
+    image: kibana:9.5.7
+    container_name: rota-kibana-setup
+    restart: "no"
+    depends_on:
+      kibana:
+        condition: service_healthy
+    entrypoint:
+      - curl
+      - -fsS
+      - -X
+      - POST
+      - http://kibana:5601/api/data_views/data_view
+      - -H
+      - "kbn-xsrf: rota"
+      - -H
+      - "Content-Type: application/json"
+      - --data-binary
+      - "@/setup/rota-logs-data-view.json"
+    volumes:
+      - ../obs2/kibana/rota-logs-data-view.json:/setup/rota-logs-data-view.json:ro
+
+volumes:
+  rota-mimirdata:
+    name: rota-mimirdata
+  rota-jaegerdata:
+    name: rota-jaegerdata
+  rota-logstashdata:
+    name: rota-logstashdata
+  rota-kibanadata:
+    name: rota-kibanadata
