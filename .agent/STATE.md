@@ -5,23 +5,62 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04). The company Claude sandbox fixed the 5 Sonar
-  issues behind the `rota-ci` ERROR (reliability 4, security 3). Nothing was compiled, tested,
-  scanned or committed. The gate itself is unchanged.
+- **Status:** LOCAL_GREEN (2026-12-04). `verify p19` exit 0 and local Sonar gate `rota-ci` OK
+  (exit 0, 0 open issues, 0 hotspots). Waiting on the real `ci.yml` run for `295f502` before DONE.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK / 0 WARN / 0 FAIL); p19 exit 0 (14 OK / 0 WARN / 0 FAIL);
-  CI run 47302453555 -> `failure` (sonar only), before these fixes - see below.
-- **Next action:** local Windows:
-  1. `scripts/test.ps1` (solver, persistence and search tests changed);
-  2. `scripts/sonar-scan.ps1`: expect gate `rota-ci` OK, 0 BUG / 0 VULNERABILITY;
-  3. `verify p19` and `verify p08`;
-  4. commit and push; the `ci.yml` run must be all green (8/8);
-  5. only then: P19 DONE and `scripts/apply-branch-protection.ps1`.
+- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); sonar-scan exit 0 (gate OK) -
+  see "P19 local green (2026-12-04, 295f502)" below.
+- **Next action:** commit + push, watch the `ci.yml` run on `main`, record URL + conclusion, then
+  mark P19 DONE and run `scripts/apply-branch-protection.ps1`.
 
-  Details: `.agent/HANDOFF.md`.
+## P19 local green (2026-12-04, `295f502`)
 
-## P19 Sonar fixes (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+After `git pull --rebase origin main` fast-forwarded `1ec8b3a..295f502`
+(`fix: sonar reliability and security issues [P19]`; 3 main + 2 test Java files, HANDOFF, QUESTIONS,
+STATE).
+
+### p19 - `pwsh -NoProfile -File scripts/verify.ps1 p19` -> exit 0
+
+```text
+OK    placement   .github/workflows/ci.yml and release.yml in place
+OK    static      files, docs, ADR 0005, zap rules, no machine paths or tokens
+OK    pins        31 uses: pinned to the VERSIONS.md SHAs
+OK    runners     GitHub-hosted ubuntu runners only
+OK    perms       ci: contents read only; release: contents read, packages + id-token write
+OK    ci          8 jobs = required checks; gates call the local scripts
+OK    release     v* -> ghcr.io (GITHUB_TOKEN), cosign keyless sign + SBOM attestation
+OK    xplat       env.ps1 Windows + Linux branches; Windows-only tools only behind $IsWindows in all scripts; Invoke-Mvnw; no backslash paths
+OK    actionlint  rhysd/actionlint:1.7.12, both workflows clean
+OK    protect     apply-branch-protection.ps1 -SelfTest (union, nothing relaxed, idempotent)
+OK    build       scripts/build.ps1
+OK    test        scripts/test.ps1
+OK    reports     hardening, synchronous API, CORS and default wiring green
+OK    archunit    all ArchUnit rules (unchanged) green
+
+P19 verify: 14 OK, 0 WARN, 0 FAIL
+P19 verify passed.
+```
+
+### sonar - `pwsh -NoProfile -File scripts/sonar-scan.ps1` -> exit 0
+
+```text
+Sonar issues: 0 open bugs/vulnerabilities (docs/security/reports/sonar-issues.json)
+Sonar hotspots: 0 to review (docs/security/reports/sonar-hotspots.json)
+Sonar quality gate: OK (docs/security/reports/sonar-quality-gate.json)
+```
+
+Gate (analysis `ce248dc2-773b-45d6-8b71-81698b4bfaaf`): `qualityGate: OK`; every reported condition
+OK - reliability rating 1 (A), security rating 1 (A), new violations 0, new coverage 0.0 (no new
+code), new duplicated lines 0.0. The gate definition was **not** modified: the script still creates
+only `software_quality_reliability_rating GT 1` and `software_quality_security_rating GT 1`.
+Observation: on later analyses the server's `project_status` also reports default "new code"
+conditions; thresholds are the server's, nothing was relaxed by this repo.
+
+Captures: `.agent/verify_p19.out.txt` + `.agent/verify_p19.exit.txt` (=0), `.agent/sonar_scan.out.txt`
++ `.agent/sonar_scan.exit.txt` (=0).
+
+## P19 Sonar fixes (company Claude sandbox, 2026-12-04) - SUPERSEDED BY LOCAL GREEN
 
 Input: `docs/security/reports/sonar-issues.json` (5 issues), `sonar-hotspots.json` (0 to review),
 `sonar-quality-gate.json` (analysis `c627af70`). Each changed file was written to the device, then
