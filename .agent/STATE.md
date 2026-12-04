@@ -5,18 +5,96 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P20 - Kubernetes and GitOps (version resolution only)
-- **Status:** VERSIONS_RESOLVED (2026-12-04). `kind`, `helm`, `kubectl` read from the installed
-  binaries; the `kindest/node` tag, the Argo CD chart and the Istio chart (for P21) resolved from
-  their indexes and recorded in `VERSIONS.md` with command + output + date. No P20 code yet, and
-  `docs/plan/ROADMAP.md` still stops at P19, so P20/P21 scope and verify need Samet's brief.
+- **Status:** RELEASE_PUBLISHED (2026-12-04). Tag `v0.1.0` pushed at `a9d28cb`; release run
+  `47320171291` **success**; image `ghcr.io/hacegan/rota:v0.1.0` (digest
+  `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`) signed keyless and with
+  the CycloneDX attestation. The GHCR package is already public: anonymous pull works with no
+  registry credentials. The visibility PATCH could not be issued with the local `gh` token (no
+  `read:packages`/`write:packages`), but it was not needed - see below for the manual step.
 - **Updated:** 2026-12-04
 - **Previous phase:** P19 - DONE (2026-12-04; local verify exit 0, gitleaks exit 0, CI 8/8, branch
   protection applied) - see "P19 DONE (2026-12-04, `8f337a6`)".
 - **Latest verify:** P19: p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
-  `ci.yml` 47316262628 `success`. P20: no phase verify exists yet (no ROADMAP entry).
-- **Next action:** Samet: confirm P20/P21 scope + verify command in `docs/plan/ROADMAP.md`, then
-  write P20 (kind cluster + Argo CD). Version decision to note: Istio `entries.base[0]` is the
-  pre-release `1.31.0-rc.0`; the GA-only rule in `VERSIONS.md` selected `1.30.9`.
+  `ci.yml` 47316262628 `success`. P20: release `47320171291` `success`; anonymous pull exit 0;
+  anonymous registry manifest 200. No P20 phase verify exists yet (no ROADMAP entry).
+- **Next action:** Samet: confirm P20/P21 scope + verify in `docs/plan/ROADMAP.md`. Version decision
+  to note: Istio `entries.base[0]` is the pre-release `1.31.0-rc.0`; the GA-only rule in
+  `VERSIONS.md` selected `1.30.9`.
+
+## P20 first signed release v0.1.0 (2026-12-04)
+
+### Image name from `.github/workflows/release.yml`
+
+```text
+"image=ghcr.io/$($env:GITHUB_REPOSITORY.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+tags: ${{ steps.meta.outputs.image }}:${{ github.ref_name }}
+```
+
+For `hacegan/rota` and tag `v0.1.0`: **`ghcr.io/hacegan/rota:v0.1.0`**.
+
+### Tag and release run
+
+```text
+git tag v0.1.0 && git push origin v0.1.0
+ * [new tag]         v0.1.0 -> v0.1.0
+a9d28cbf244b3f5829055efc259fae3a48ad51f3  refs/tags/v0.1.0
+```
+
+Run https://github.com/hacegan/rota/actions/runs/47320171291 -> conclusion **success**
+(`gh run watch 47320171291 --exit-status` -> `WATCH_EXIT=0`), job `release-image` = success
+(1m9s). Steps: checkout, setup-java, build, Java SBOM, image name, docker login, Build and push,
+cosign-installer, **Sign (keyless) and attach the SBOM**, Upload SBOM - all success.
+
+Cosign step (`gh run view 47320171291 --log`):
+
+```text
+IMAGE: ghcr.io/hacegan/rota
+DIGEST: sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455
+...
+Generating ephemeral keys...
+Signing artifact...
+Pushing signature to: ghcr.io/hacegan/rota
+
+Using payload from: docs/security/reports/sbom-java.json
+Generating ephemeral keys...
+Signing artifact...
+```
+
+### GHCR visibility and anonymous pull
+
+The visibility API call from the task cannot be issued with this machine's `gh` token (scopes:
+`gist, read:org, repo, workflow`):
+
+```text
+gh api /user/packages/container/rota
+  -> 403 "You need at least read:packages scope to get a package."
+gh api --method PATCH /user/packages/container/rota/visibility -f visibility=public
+  -> 404 Not Found
+```
+
+It was **not needed**: GHCR already serves the package anonymously.
+
+```text
+docker logout ghcr.io        -> Removing login credentials for ghcr.io (exit 0)
+docker pull ghcr.io/hacegan/rota:v0.1.0   -> exit 0
+  Digest: sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455
+  ghcr.io/hacegan/rota:v0.1.0
+```
+
+Independent anonymous check with no credentials at all (no auth header on the token request):
+`https://ghcr.io/token?scope=repository:hacegan/rota:pull&service=ghcr.io` issued a token (48 chars)
+and `GET https://ghcr.io/v2/hacegan/rota/manifests/v0.1.0` returned **200** with
+`Docker-Content-Digest: sha256:3a6b9f4d...` - same digest that was signed. `~/.docker/config.json`
+has `credsStore: desktop` and no `auths` entry for ghcr.io.
+
+If a future package is private, the exact manual step is either:
+
+- UI: https://github.com/users/hacegan/packages/container/rota/settings -> Danger Zone -> Change
+  visibility -> Public; or
+- CLI after `gh auth refresh -h github.com -s read:packages,write:packages`, then rerun
+  `gh api --method PATCH /user/packages/container/rota/visibility -f visibility=public`.
+
+Captures: `.agent/release_watch_v0.1.0.out.txt`.
 
 ## P20 version resolution (2026-12-04)
 
