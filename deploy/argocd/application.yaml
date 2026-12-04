@@ -1,0 +1,30 @@
+# P20 Argo CD Application (ADR 0007): monorepo GitOps, path-based. Argo CD renders deploy/helm/rota from
+# this repository's main branch and keeps namespace rota in sync with it.
+# Applied by scripts/k8s-up.ps1 (`-Revision <branch>` patches spec.source.targetRevision for a test branch).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rota
+  namespace: argocd
+spec:
+  project: rota
+  source:
+    repoURL: https://github.com/hacegan/rota.git
+    targetRevision: main
+    path: deploy/helm/rota
+    helm:
+      releaseName: rota
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rota
+  syncPolicy:
+    automated:
+      # Delete resources that were removed from Git.
+      prune: true
+      # Revert manual changes in the cluster (verify_p20 deletes a Deployment and expects it back).
+      selfHeal: true
+    syncOptions:
+      # The namespace is created by k8s-up.ps1 (the AppProject allows no cluster-scoped resources).
+      - CreateNamespace=false

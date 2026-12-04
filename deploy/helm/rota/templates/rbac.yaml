@@ -1,0 +1,35 @@
+{{- /*
+Least privilege: each workload ServiceAccount is bound to its own namespaced Role, and the Role grants
+NOTHING (rules: []), because none of the workloads talks to the Kubernetes API. The Role/RoleBinding pair
+exists so the grant is explicit and reviewable: any future permission is added here, per workload,
+namespace-scoped. No ClusterRole, no ClusterRoleBinding, no cluster-admin.
+verify_p20 checks with `kubectl auth can-i --as=system:serviceaccount:<ns>:<sa>` that e.g. delete pods
+and get secrets are denied.
+*/ -}}
+{{- $components := list "api" "postgres" -}}
+{{- if .Values.web.enabled }}{{ $components = append $components "web" }}{{ end -}}
+{{- range $components }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "rota.fullname" $ }}-{{ . }}
+  labels:
+    {{- include "rota.labels" (dict "ctx" $ "component" .) | nindent 4 }}
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "rota.fullname" $ }}-{{ . }}
+  labels:
+    {{- include "rota.labels" (dict "ctx" $ "component" .) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "rota.fullname" $ }}-{{ . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "rota.fullname" $ }}-{{ . }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}

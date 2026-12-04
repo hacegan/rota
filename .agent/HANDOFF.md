@@ -1,128 +1,122 @@
-# Handoff — P19 gitleaks false positive (company Claude sandbox → local Windows)
+# Handoff — P20 Kubernetes + Helm + Argo CD GitOps + RBAC (company Claude sandbox → local Windows)
 
 Date: 2026-12-04. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was run, scanned, committed or pushed.
+Nothing was linted, rendered, scanned, applied, committed or pushed. P19 is DONE (STATE.md).
 
-**Where P19 stands.**
-- The Sonar gate is green, locally and in CI.
-- `ci.yml` run 47309951749 (head `e11f4b1`) failed only in **gitleaks**: 5 `generic-api-key`
-  findings in `docs/security/reports/sonar-issues.json` at commit `1ec8b3a`.
-- The findings are Sonar issue UUIDs, in a report that was force-added (`git add -f`) against the
-  P18 policy.
+## What it does
 
-**Samet's decision:** no history rewrite, no force push, no removed check, no threshold change.
-Untrack the reports and add a narrow allowlist.
+- **Chart `deploy/helm/rota`:**
+  - API `ghcr.io/hacegan/rota:v0.1.0`: profile `postgres`, NodePort 30080, probes on
+    `/api/health`, requests 500m/768Mi and limits 2/1536Mi;
+  - PostgreSQL: the official `postgres:19.0`, as a Deployment (Recreate) with a 2Gi PVC, a ClusterIP
+    Service, and a NetworkPolicy that admits only the API on 5432;
+  - web: templates only, `web.enabled=false`, because no web image exists (QUESTIONS P20 L1).
+  - **Pods:** non-root, seccomp RuntimeDefault, read-only root filesystem, all capabilities dropped,
+    no service-account token.
+  - **RBAC:** one ServiceAccount + Role (`rules: []`) + RoleBinding per workload; no cluster-wide
+    RBAC.
+  - **Credentials:** from Secret `rota-postgres`, referenced by name only.
+- **`deploy/kind/kind-config.yaml`:** cluster `rota`, one control-plane node on
+  `kindest/node:v1.37.0`, API server and NodePorts 30080/30300 on 127.0.0.1.
+- **`deploy/argocd/`:**
+  - AppProject `rota`: repo `https://github.com/hacegan/rota.git` only, namespace `rota` only, no
+    cluster-scoped kinds;
+  - Application `rota`: path `deploy/helm/rota`, revision `main`, automated prune + selfHeal;
+  - Argo CD values: `policy.default: role:readonly`, no dex, no notifications, no ApplicationSet,
+    sized resources.
+- **Scripts:**
+  - `scripts/k8s-up.ps1`:
+    1. refuses while obs2/quality containers run;
+    2. creates kind, then Argo CD via Helm (chart 10.20.4 from VERSIONS.md, `--repo`, no `helm repo
+       add`);
+    3. creates namespace `rota` and Secret `rota-postgres` (random password, never printed);
+    4. applies the AppProject and Application, and waits for Synced + Healthy.
+  - `scripts/k8s-down.ps1`: `kind delete cluster --name rota` only.
+  - `scripts/verify_p20.ps1`, registered as `p20`.
+- **Docs:** ADR 0007 (monorepo GitOps, what runs in-cluster, why the rest stays in compose); ROADMAP
+  P20 plus proposed P21–P25.
 
-## What was written
+## Before running
 
-- **`.gitleaks.toml` (new):**
-  - `[extend] useDefault = true` (the full built-in rule set);
-  - ONE `[[allowlists]]` entry = rule `generic-api-key` **AND** path
-    `^docs/security/reports/sonar-issues\.json$` **AND** one of 5 exact anchored secret values
-    (`regexTarget = "secret"`);
-  - a justification comment per entry.
+1. **Push first.** Argo CD reads the chart from GitHub `main`, not from this disk.
+   ```powershell
+   git pull --rebase origin main
+   ```
+   Then commit the P20 files (list below) and `git push`. Without the push, `k8s-up` waits until it
+   times out and verify fails at `up`.
+   To try a branch instead: push the branch and run `verify_p20.ps1 -Revision <branch>`.
+2. **Stop heavy compose stacks** (k8s-up refuses otherwise; volumes are kept):
+   ```powershell
+   pwsh -NoProfile -File scripts/dev-down.ps1 -Stack obs2
+   pwsh -NoProfile -File scripts/dev-down.ps1 -Stack quality
+   ```
+3. **Have these ready:**
+   - Docker Desktop running;
+   - kind/helm/kubectl on PATH (VERSIONS.md: 0.33.0 / v4.3.2 / v1.36.1);
+   - host ports 30080/30300 and 18080 free;
+   - network access to Docker Hub, GHCR, `argoproj.github.io` and GitHub.
 
-  No directory exclusion, no commit allowlist.
-- **`docs/adr/0006-scanner-reports-are-ci-artifacts.md` (new):** the decision, the false-positive
-  evidence, the exact allowlist scope, and why the history rewrite was rejected.
-- **`AGENTS.md`:** hard rule 9 (no `git add -f` of scanner reports; narrow, justified allowlists).
-- **`.agent/QUESTIONS.md` P19 X1–X4:** the schema is UNVERIFIED for gitleaks v8.30.1, plus
-  fallbacks, config discovery, where the values came from, and the probe.
-- **Unchanged:** `.gitignore` (already ignores `docs/security/reports/*` except README),
-  `scripts/security-scan.ps1`, `.github/workflows/ci.yml`, the gitleaks pin.
-
-## Local steps (repo root, PowerShell, in this order)
-
-### 1. Pull and untrack the generated reports (the files stay on disk)
-
-```powershell
-git pull --rebase origin main
-git rm --cached docs/security/reports/sonar-issues.json
-git rm --cached docs/security/reports/sonar-hotspots.json
-git rm --cached docs/security/reports/sonar-quality-gate.json
-git ls-files docs/security/reports        # expected: only docs/security/reports/README.md
-Test-Path docs/security/reports/sonar-issues.json   # expected: True (kept locally, now ignored)
-git status --short docs/security/reports  # expected: D for the 3 files, and no "??" (they are ignored)
-```
-
-Do not delete the files from disk. Do not `git add -f` anything under `docs/security/reports/`
-(AGENTS.md rule 9).
-
-### 2. Confirm the 5 allowlisted values (QUESTIONS X3)
-
-The company sandbox could not read `.agent/gitleaks-ci/gitleaks.json`; it is not on that device. It
-took the values from the same analysis' `sonar-issues.json`, at the finding lines.
-
-```powershell
-(Get-Content .agent/gitleaks-ci/gitleaks.json -Raw | ConvertFrom-Json) | Select-Object -Property StartLine, Secret
-```
-
-Expected, by line:
-- 8 → `ca16d022-b2c7-4566-a82f-cfe5a89e1c9e`
-- 78 → `3a5b2146-5032-4e0b-8097-2055a21cdc7c`
-- 148 → `89916053-8e3a-40e9-9042-dc43f5eaa0c4`
-- 192 → `393fcf8e-6338-4a57-87ab-79a12a786e0f`
-- 242 → `b3fff374-1bbc-4ef3-870c-78f5edc5ded3`
-
-If a value differs, put the reported one into `.gitleaks.toml`, as an exact anchored value. Never
-widen the regexes.
-
-### 3. gitleaks with the config, then the narrowness probe
+## Local verify
 
 ```powershell
-pwsh -NoProfile -File scripts/security-scan.ps1 -Only gitleaks   # expected: exit 0, "no leaks"
+pwsh -NoProfile -File scripts/verify.ps1 p20
+pwsh -NoProfile -File scripts/verify.ps1 p19   # regression (verify.ps1 changed; p19 xplat now also scans k8s-*.ps1)
 ```
 
-Probe (proves the default rules still run and the allowlist covers nothing else). It scans a temp
-folder with a fresh random UUID under a `key` field. The value is generated at run time, so no fake
-secret is ever written into the repo.
+`verify p20` steps:
+- **static:** pins, loopback, no secrets, namespaced RBAC only, restricted AppProject, prune +
+  selfHeal, read-only Argo CD;
+- **lint:** `helm lint` (defaults and web enabled), `helm template`;
+- **trivy:** `trivy config deploy/`; CRITICAL fails, HIGH is a WARN listing rule IDs;
+- **up:** `k8s-up`;
+- **argocd:** Synced + Healthy, and `policy.default` is `role:readonly`;
+- **solve:** port-forward 18080, `POST /api/rosters/solve?fixture=mini` → 201, feasible, hard 0; GET
+  the roster; at least one row in PostgreSQL;
+- **rbac:** `can-i` delete pods / get secrets / create deployments / list configmaps as `rota-api`
+  and `rota-postgres` → no; admin control → yes; no ClusterRoleBinding for namespace `rota`;
+- **selfheal:** delete Deployment `rota-api` → Argo CD recreates it (new uid, available);
+- **down:** `k8s-down`, always, unless `-KeepCluster`.
 
-```powershell
-$probe = Join-Path ([IO.Path]::GetTempPath()) 'rota-gitleaks-probe'
-New-Item -ItemType Directory -Force $probe | Out-Null
-$fake = [guid]::NewGuid().ToString()
-Set-Content (Join-Path $probe 'probe.json') ('{ "key": "' + $fake + '" }')
-docker run --rm -v "${probe}:/probe:ro" -v "${PWD}/.gitleaks.toml:/cfg/gitleaks.toml:ro" `
-  zricethezav/gitleaks:v8.30.1 dir /probe --config /cfg/gitleaks.toml --no-banner --exit-code 1
-"probe exit: $LASTEXITCODE"   # expected: 1 (one generic-api-key finding)
-Remove-Item -Recurse -Force $probe
-```
+Debug run that leaves the cluster up: `pwsh -NoProfile -File scripts/verify_p20.ps1 -KeepCluster`,
+then `scripts/k8s-down.ps1`.
 
-If `dir` is unknown in v8.30.1, use `detect --no-git --source /probe` instead (QUESTIONS X4).
+## Files to commit
 
-### 4. Verify, commit, push
+- **New:**
+  - `deploy/helm/rota/` (Chart.yaml, values.yaml, .helmignore, templates/*: 11 files);
+  - `deploy/kind/kind-config.yaml`;
+  - `deploy/argocd/appproject.yaml`, `application.yaml`, `argocd-values.yaml`;
+  - `scripts/k8s-up.ps1`, `scripts/k8s-down.ps1`, `scripts/verify_p20.ps1`;
+  - `docs/adr/0007-gitops-kind-in-cluster-scope.md`.
+- **Changed:** `scripts/verify.ps1`, `docs/plan/ROADMAP.md`, `.agent/STATE.md`, `.agent/HANDOFF.md`,
+  `.agent/QUESTIONS.md`.
 
-```powershell
-pwsh -NoProfile -File scripts/verify.ps1 p19
-```
+## If something is red
 
-Commit:
-- the untracking (the 3 `git rm --cached`);
-- `.gitleaks.toml`;
-- `docs/adr/0006-scanner-reports-are-ci-artifacts.md`;
-- `AGENTS.md`;
-- `.agent/STATE.md`, `HANDOFF.md`, `QUESTIONS.md`.
-
-Push. `ci.yml` must be **8/8 green**, gitleaks included. Only then:
-1. mark P19 DONE;
-2. run `pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun`, then without `-DryRun`.
-
-## If gitleaks is still red
-
-- **The same 5 findings:**
-  1. the config was not loaded (X2): look for the config path in the gitleaks log. If it was not
-     picked up, add `--config /repo/.gitleaks.toml` in `security-scan.ps1` (a mechanical fix);
-  2. or the schema keys were ignored (X1): use the per-rule `[[rules.allowlists]]` fallback with the
-     same scope;
-  3. or the values differ (step 2).
-- **A config load error:** a schema problem (X1). Use the same fallbacks; never a path-only or a
-  commit allowlist.
-- **A new finding elsewhere:** a real finding. Handle it on its own merits.
+- **The kind node does not start:** K1. Take the node image kind 0.33.0 lists, resolve it into
+  VERSIONS.md, and update the kind config.
+- **`helm lint` fails:** fix the template; it is mechanical if a typo, Opus if semantic.
+- **trivy CRITICAL:** fix the chart. HIGH (WARN) findings go to Opus for a chart change or an ADR'd
+  exception.
+- **`up` times out:**
+  - `kubectl --context kind-rota -n argocd get application rota -o yaml`, and check
+    `status.conditions`;
+  - was the revision pushed?
+  - is the image pull allowed (public GHCR)?
+- **postgres CrashLoop on permissions:** K7. Set `readOnlyRootFilesystem: false` for postgres only,
+  and record it in QUESTIONS.
+- **api CrashLoop:** check `kubectl logs deploy/rota-api`. A read-only filesystem write is K8; a DB
+  connection error means checking the Secret keys and the postgres Service name.
+- **`policy.default` is not `role:readonly`:** K3, a values key mismatch for chart 10.20.4.
+- **The psql or patch quoting fails on Windows:** K10.
+- **selfheal times out:** check the Application's `syncPolicy.automated` (K5; v3.x may need
+  `enabled: true`).
 
 ## Risks
 
-- **The `[[allowlists]]` schema is unconfirmed for v8.30.1.** It fails safe: the job stays red, it
-  does not open.
-- **The allowlisted values come from the same analysis, not from the CI artifact** (X3). Step 2
-  confirms them.
-- **The 5 UUIDs stay in public history (`1ec8b3a`).** They are not secrets (ADR 0006).
+- **None of the manifests or scripts have been run.** K1–K11 list every unconfirmed field.
+- **The web demo is not deployed in the cluster** (L1): there is no image yet (ROADMAP P22).
+- **The Argo CD application controller keeps the chart's cluster-wide ClusterRole** (K4,
+  ROADMAP P24).
+- **The verify depends on GitHub, GHCR and Docker Hub being reachable,** and on the P20 files being
+  pushed.

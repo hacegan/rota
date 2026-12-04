@@ -1,0 +1,100 @@
+# Rota chart values (P20, ADR 0007). No secrets in this file.
+# The PostgreSQL credentials come from a Secret that is NOT in Git: scripts/k8s-up.ps1 creates it in the
+# release namespace with keys POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD (random password).
+# Sizing: a 32 GB laptop that also runs Docker Desktop and Argo CD. The sum of all limits below is
+# about 3 GiB memory and 3.5 CPU (web disabled).
+
+# Name of the existing Secret with the PostgreSQL credentials (referenced, never created by the chart).
+postgresSecretName: rota-postgres
+
+# Public GHCR images need no pull secret.
+imagePullSecrets: []
+
+api:
+  image:
+    # Released by .github/workflows/release.yml (ghcr.io/<owner>/<repo>:<tag>, signed with cosign).
+    repository: ghcr.io/hacegan/rota
+    tag: v0.1.0
+    pullPolicy: IfNotPresent
+  replicas: 1
+  # Spring profile: rosters stored in the in-cluster PostgreSQL.
+  springProfiles: postgres
+  # Extra plain (non-secret) environment variables, name: value.
+  env: {}
+  service:
+    # NodePort, published by kind on 127.0.0.1 only (deploy/kind/kind-config.yaml).
+    type: NodePort
+    port: 8080
+    nodePort: 30080
+  resources:
+    # The solver is CPU-bound for up to 30 s per solve (rota.solver.spent-limit); the JVM uses 75 % of the
+    # memory limit (Dockerfile JAVA_TOOL_OPTIONS).
+    requests:
+      cpu: 500m
+      memory: 768Mi
+    limits:
+      cpu: "2"
+      memory: 1536Mi
+  probes:
+    path: /api/health
+    startup:
+      periodSeconds: 5
+      failureThreshold: 36
+    readiness:
+      periodSeconds: 10
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      failureThreshold: 3
+
+web:
+  # No web image is published yet (release.yml builds only the API; VERSIONS.md has no Node image).
+  # The templates are complete and linted; enable once an image exists (ROADMAP P22, ADR 0007).
+  enabled: false
+  image:
+    repository: ghcr.io/hacegan/rota-web
+    tag: ""
+    pullPolicy: IfNotPresent
+  replicas: 1
+  # Browser-side API base: the API NodePort on the host loopback.
+  apiBase: http://localhost:30080
+  env: {}
+  service:
+    type: NodePort
+    port: 3000
+    nodePort: 30300
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    path: /
+    readiness:
+      periodSeconds: 10
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      failureThreshold: 3
+
+postgres:
+  image:
+    # Same pinned tag as platform/compose/postgres.yml and VERSIONS.md (official image, not Bitnami).
+    repository: postgres
+    tag: "19.0"
+    pullPolicy: IfNotPresent
+  # The image's postgres user (uid/gid 999).
+  uid: 999
+  storage:
+    size: 2Gi
+    # Empty = the cluster default StorageClass (kind: "standard", local-path).
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
