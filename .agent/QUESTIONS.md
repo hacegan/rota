@@ -1108,12 +1108,13 @@ Company Claude sandbox, files only. Nothing was built, run, linted or pushed. Th
 - **U2 Node version (not in VERSIONS.md).** `NODE_VERSION: '26'` in ci.yml is the major of the local
   verify (`node v26.13.1`, STATE P18). It is not a resolved VERSIONS.md row: resolve a Node row
   (with evidence) and update ci.yml before DONE.
-- **U3 Runner image `ubuntu-24.04`.** Assumed:
+- **U3 Runner label `ubuntu-latest`** (Samet's P19 redo brief; the first draft used `ubuntu-24.04`).
+  Assumed on the image `ubuntu-latest` points to in Dec 2026:
   - preinstalled pwsh 7, Docker with compose v2, and `sh`;
-  - `npx playwright install --with-deps chromium` works there;
-  - the label still exists in Dec 2026.
+  - `npx playwright install --with-deps chromium` works there.
 
-  If GitHub has retired it, use the current `ubuntu-<version>` label (verify_p19 accepts any
+  The trade-off: `ubuntu-latest` moves to a new Ubuntu release without a change in this repository.
+  If a job breaks after such a move, pin an `ubuntu-<version>` label (verify_p19 accepts any
   `ubuntu-*` label).
 - **U4 Sonar quality-gate API (26.x).** These calls are used by `sonar-scan.ps1`:
   - `GET /api/projects/search?projects=`;
@@ -1207,3 +1208,23 @@ Company Claude sandbox, files only. Nothing was built, run, linted or pushed. Th
   - Signing and attestation go through cosign. The BuildKit attestations are off.
 - **V7 Node version.** The `NODE_VERSION` value in ci.yml is an exception to "versions only from
   VERSIONS.md", pending U2.
+- **V8 Workflow staging (2026-12-04, P19 redo).** The company sandbox cannot write `.github/`: the
+  remote tools report it as a protected path. The first P19 run therefore never delivered the
+  workflows (STATE "P19 local verify (BLOCKED)").
+  - Both workflows are now staged in `platform/ci/ci.yml` and `platform/ci/release.yml`. Local moves
+    them with `git mv` (HANDOFF).
+  - `verify_p19` reads whichever copy exists, and its new `placement` check fails until both are in
+    `.github/workflows/` and the staging copies are gone.
+- **V9 verify_p19 `xplat` (P19 redo).**
+  - **The false positive:** the old regex flagged any backslash in a quoted literal on a line with
+    `Join-Path`, which caught the VERSIONS.md regex in `dev-up.ps1:118`.
+  - **The new detector** inspects only Join-Path arguments, path parameters given a literal (`-Path`,
+    `-LiteralPath`, `-FilePath`, `-Destination`, `-ChildPath`, `-WorkingDirectory`), and literal
+    assignments to path-like variables. It self-tests on six cases, including that dev-up line,
+    before it runs.
+  - **Wider scope:** every `scripts/*.ps1` is now checked for Windows-only tools outside an
+    `$IsWindows` branch and for `Get-NetTCPConnection`. Before, only four scripts were checked.
+  - **Changes this needed:** `run-api.ps1` and `run-api-postgres.ps1` now use `Invoke-Mvnw`, and
+    `verify_p16` / `verify_p17` use a TCP probe.
+  - **Not converted:** the backslash paths inside the older `verify_p01`–`p18`. PowerShell on Linux
+    accepts `\` in provider cmdlets, and those verifiers run only on local Windows.

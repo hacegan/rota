@@ -4,6 +4,11 @@
   (code written, not yet verified).
 - Date: 2026-12-03; amended 2026-12-04
 - Context phase: P18; CI enforcement in P19 (`.github/workflows/ci.yml`)
+- Decision in one line: **the Sonar quality gate (`rota-ci`) and the ZAP FAIL rules
+  (`docs/security/zap-rules.tsv`) are blocking in CI**; locally they stay report-only.
+- Workflow location: the company sandbox cannot write `.github/`, so it staged both workflows in
+  `platform/ci/` (`ci.yml`, `release.yml`). They take effect only after local moves them with
+  `git mv` into `.github/workflows/` (`.agent/HANDOFF.md`); `verify p19` fails until then.
 
 ## Context
 

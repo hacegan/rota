@@ -6,6 +6,8 @@
 
 .DESCRIPTION
   Needs Docker running (actionlint image, Testcontainers). Dot-sources scripts/env.ps1, then:
+    placement  ci.yml and release.yml are in .github/workflows/ and no longer staged in platform/ci/
+               (the company sandbox stages them there; the checks below read whichever copy exists)
     static     files exist; SECURITY.md / CONTRIBUTING.md / BRANCH-PROTECTION.md / ADR 0005 content;
                zap-rules.tsv format with at least one FAIL rule; no absolute machine paths and no
                token-like strings in the P19 files
@@ -20,9 +22,10 @@
                called, caches and report uploads present
     release    v* tag trigger, ghcr.io with GITHUB_TOKEN, cosign sign + attest (SBOM)
     xplat      env.ps1 has a Windows (Adoptium, mvnw.cmd) and a Linux (/usr/lib/jvm, ./mvnw) branch
-               and honours JAVA_HOME; build/test/security-scan/sonar-scan call Invoke-Mvnw (never
-               mvnw.cmd directly); no backslash path literals in the CI scripts; zap-baseline has no
-               Windows-only cmdlet
+               and honours JAVA_HOME; in every script, Windows-only tools (mvnw.cmd, npm.cmd, npx.cmd,
+               java.exe) appear only behind $IsWindows and Get-NetTCPConnection never; Maven callers
+               use Invoke-Mvnw; no backslash separator in Join-Path arguments, path parameters or
+               path-variable assignments of the Linux-run scripts (the detector self-tests first)
     actionlint docker run rhysd/actionlint (VERSIONS.md) on both workflow files       (blocking)
     protect    scripts/apply-branch-protection.ps1 -SelfTest (merge never weakens)    (blocking)
     build      scripts/build.ps1                                                      (blocking)
@@ -94,6 +97,34 @@ function Get-VersionsSha {
     return $null
 }
 
+# PowerShell code without <# ... #> help blocks and full-line comments.
+function Get-ScriptCode {
+    param([string]$Text)
+    return Get-CodeText ([regex]::Replace($Text, '(?s)<#.*?#>', ''))
+}
+
+# Backslash path separators where a PATH is built: Join-Path arguments, path parameters given a literal,
+# and assignments of a literal to a path-like variable. Other string literals (regexes, messages) on
+# the same line are not inspected, so `Join-Path ... -Pattern '^\|...'` is not a hit.
+function Get-BackslashPathHits {
+    param([string]$Code)
+    $quoted = '(''[^''\r\n]*''|"[^"\r\n]*")'
+    $hits = @()
+    # groups: 1 = parent argument (2 = its quoted form), 3 = quoted child argument
+    foreach ($m in [regex]::Matches($Code, "Join-Path\s+(?:-Path\s+)?($quoted|\([^()\r\n]*\)|\S+)\s+(?:-ChildPath\s+)?$quoted")) {
+        foreach ($value in @($m.Groups[1].Value, $m.Groups[3].Value)) {
+            if ($value -match '^[''"]' -and $value.Contains('\')) { $hits += $m.Value; break }
+        }
+    }
+    foreach ($m in [regex]::Matches($Code, "-(?:Path|LiteralPath|FilePath|Destination|ChildPath|WorkingDirectory)\s+$quoted")) {
+        if ($m.Groups[1].Value.Contains('\')) { $hits += $m.Value }
+    }
+    foreach ($m in [regex]::Matches($Code, "(?im)^\s*\`$\w*(?:path|dir|file|folder|root|report|log|jar|tar)\w*\s*=\s*$quoted")) {
+        if ($m.Groups[1].Value.Contains('\')) { $hits += $m.Value.Trim() }
+    }
+    return $hits
+}
+
 function Test-SurefireReport {
     param([Parameter(Mandatory)][string]$Module, [Parameter(Mandatory)][string]$Pattern)
     $report = Get-ChildItem (Join-Path $repoRoot "$Module/target/surefire-reports") -Filter $Pattern -ErrorAction SilentlyContinue |
@@ -109,13 +140,27 @@ Write-Host 'Rota P19 verify' -ForegroundColor Cyan
 Write-Host ('Repository: {0}' -f (Get-Location).Path)
 Write-Host ''
 
-$workflows = @('.github/workflows/ci.yml', '.github/workflows/release.yml')
+# Workflows live in .github/workflows/. The company sandbox cannot write there and stages them in
+# platform/ci/; local moves them with git mv (.agent/HANDOFF.md). Every check below runs on whichever
+# copy exists; "placement" fails until they are in .github/workflows/ and the staging copies are gone.
+$finalDir = '.github/workflows'
+$stageDir = 'platform/ci'
+$names = @('ci.yml', 'release.yml')
+$inFinal = @($names | Where-Object { Test-Path (Join-Path $repoRoot "$finalDir/$_") -PathType Leaf })
+$inStage = @($names | Where-Object { Test-Path (Join-Path $repoRoot "$stageDir/$_") -PathType Leaf })
+$wfDir = if ($inFinal.Count -gt 0 -or $inStage.Count -eq 0) { $finalDir } else { $stageDir }
+$workflows = @($names | ForEach-Object { "$wfDir/$_" })
 $p19Files = $workflows + @('scripts/env.ps1', 'scripts/build.ps1', 'scripts/test.ps1', 'scripts/security-scan.ps1',
     'scripts/sonar-scan.ps1', 'scripts/zap-baseline.ps1', 'scripts/apply-branch-protection.ps1', 'scripts/verify_p19.ps1',
     'docs/ci/BRANCH-PROTECTION.md', 'docs/security/zap-rules.tsv', 'docs/adr/0005-security-quality-gates.md',
     'SECURITY.md', 'CONTRIBUTING.md')
-$ciText = Get-CodeText (Get-FileText '.github/workflows/ci.yml')
-$releaseText = Get-CodeText (Get-FileText '.github/workflows/release.yml')
+$ciText = Get-CodeText (Get-FileText $workflows[0])
+$releaseText = Get-CodeText (Get-FileText $workflows[1])
+
+# --- placement ---
+if ($inFinal.Count -eq 2 -and $inStage.Count -eq 0) { Add-Result -Name 'placement' -Status OK -Detail "$finalDir/ci.yml and release.yml in place" }
+elseif ($inFinal.Count -eq 0 -and $inStage.Count -eq 2) { Add-Result -Name 'placement' -Status FAIL -Detail "workflows still staged in $stageDir/; run the git mv commands in .agent/HANDOFF.md (checks below use the staged copies)" }
+else { Add-Result -Name 'placement' -Status FAIL -Detail ("expected both workflows only in {0}/ (found there: [{1}], in {2}/: [{3}])" -f $finalDir, ($inFinal -join ', '), $stageDir, ($inStage -join ', ')) }
 
 # --- static ---
 $problems = @()
@@ -218,17 +263,40 @@ $envText = Get-FileText 'scripts/env.ps1'
 foreach ($needle in @('$IsWindows', 'Eclipse Adoptium', '/usr/lib/jvm', '$env:JAVA_HOME', "'mvnw.cmd'", "'mvnw'", 'function Invoke-Mvnw')) {
     if (-not $envText.Contains($needle)) { $problems += "env.ps1 lacks $needle" }
 }
-foreach ($script in @('build.ps1', 'test.ps1', 'security-scan.ps1', 'sonar-scan.ps1')) {
-    $code = Get-CodeText (Get-FileText "scripts/$script")
-    if (-not $code.Contains('Invoke-Mvnw')) { $problems += "$script does not call Invoke-Mvnw" }
-    if ($code -match "mvnw\.cmd'") { $problems += "$script calls mvnw.cmd directly" }
+# The backslash detector checks itself first: it must flag real path separators and must not flag
+# regex literals next to a Join-Path (the dev-up.ps1 VERSIONS.md lookup).
+$detectorCases = @(
+    @{ Code = 'Join-Path $repoRoot ''bootstrap\target'''; Hits = 1 },
+    @{ Code = 'Join-Path ''C:\tools'' ''x'''; Hits = 1 },
+    @{ Code = '$reports = ''docs\security\reports'''; Hits = 1 },
+    @{ Code = 'Get-ChildItem -Path ''bootstrap\target'''; Hits = 1 },
+    @{ Code = '$esRow = Select-String -Path (Join-Path $repoRoot ''VERSIONS.md'') -Pattern ''^\|\s*x\s*\|'''; Hits = 0 },
+    @{ Code = '$pattern = ''^\|\s*\w'''; Hits = 0 })
+foreach ($case in $detectorCases) {
+    $n = @(Get-BackslashPathHits $case.Code).Count
+    if ($n -ne $case.Hits) { $problems += "backslash detector self-test: expected $($case.Hits) hit(s), got $n for <$($case.Code)>" }
 }
-foreach ($script in @('build.ps1', 'test.ps1', 'security-scan.ps1', 'sonar-scan.ps1', 'zap-baseline.ps1', 'dev-up.ps1', 'dev-down.ps1')) {
-    $code = Get-CodeText (Get-FileText "scripts/$script")
-    if ($code -match "Join-Path[^\r\n]*'[^'\r\n]*\\[^'\r\n]*'") { $problems += "$script has a backslash path literal" }
+# Every script: Windows-only tools only inside an $IsWindows branch; Windows-only cmdlets never.
+# verify_p19.ps1 is the checker and holds these names as patterns.
+foreach ($file in Get-ChildItem (Join-Path $repoRoot 'scripts') -Filter '*.ps1' | Where-Object Name -ne 'verify_p19.ps1') {
+    $code = Get-ScriptCode (Get-Content $file.FullName -Raw)
+    foreach ($line in $code -split "`n") {
+        if ($line -match 'mvnw\.cmd|npm\.cmd|npx\.cmd|java\.exe' -and $line -notmatch '\$IsWindows') {
+            $problems += "$($file.Name): Windows-only tool outside an `$IsWindows branch: $($line.Trim())"
+        }
+    }
+    if ($code -match 'Get-NetTCPConnection') { $problems += "$($file.Name) uses the Windows-only Get-NetTCPConnection" }
 }
-if ((Get-FileText 'scripts/zap-baseline.ps1') -match 'Get-NetTCPConnection') { $problems += 'zap-baseline.ps1 uses the Windows-only Get-NetTCPConnection' }
-Add-Check 'xplat' $problems 'env.ps1 Windows + Linux branches; Invoke-Mvnw; no backslash paths in CI scripts'
+# Maven callers go through Invoke-Mvnw (mvnw.cmd on Windows, ./mvnw on Linux).
+foreach ($script in @('build.ps1', 'test.ps1', 'security-scan.ps1', 'sonar-scan.ps1', 'run-api.ps1', 'run-api-postgres.ps1')) {
+    if (-not (Get-ScriptCode (Get-FileText "scripts/$script")).Contains('Invoke-Mvnw')) { $problems += "$script does not call Invoke-Mvnw" }
+}
+# No backslash path separators in the scripts that run on Linux (CI) or are documented for both.
+foreach ($script in @('env.ps1', 'build.ps1', 'test.ps1', 'security-scan.ps1', 'sonar-scan.ps1', 'zap-baseline.ps1', 'dev-up.ps1',
+        'dev-down.ps1', 'run-api.ps1', 'run-api-postgres.ps1', 'apply-branch-protection.ps1')) {
+    foreach ($hit in Get-BackslashPathHits (Get-ScriptCode (Get-FileText "scripts/$script"))) { $problems += "${script}: backslash path <$hit>" }
+}
+Add-Check 'xplat' $problems 'env.ps1 Windows + Linux branches; Windows-only tools only behind $IsWindows in all scripts; Invoke-Mvnw; no backslash paths'
 
 # --- actionlint ---
 $dockerOk = $false

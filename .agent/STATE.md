@@ -5,16 +5,51 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** BLOCKED (2026-12-04) - the two workflow files the phase depends on are absent from the
-  repository and from commit `2b81044`; P19 cannot be verified or marked DONE.
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, P19 redo by the company Claude sandbox; nothing
+  built, run, linted, committed or pushed). The workflows are **staged in `platform/ci/`** and must
+  be moved by local with `git mv` into `.github/workflows/` (`.agent/HANDOFF.md`).
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK); p19 exit 1 (5 OK / 0 WARN / 8 FAIL) - see
+- **Latest verify:** p08 exit 0 (10 OK); p19 exit 1 (5 OK / 0 WARN / 8 FAIL), before the redo - see
   "P19 local verify (BLOCKED, 2026-12-04)" below.
-- **Next action:** restore `.github/workflows/ci.yml` and `.github/workflows/release.yml` from the
-  company sandbox / Opus (they are not in git history, no branch, no stash, no lost commit), then
-  rerun `verify p19`. Do not author them here (feature work, outside local-opencode's mechanical
-  remit).
+- **Next action:** local Windows:
+  1. `git pull --rebase`;
+  2. the two `git mv` commands in HANDOFF;
+  3. `verify p19`, `verify p08`, then `verify p16` / `verify p17` (port probe changed);
+  4. commit and push, so the first `ci.yml` run happens;
+  5. `scripts/apply-branch-protection.ps1`.
+
+## P19 redo (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+
+Fixes the BLOCKED local verify below. Each file was written to the device, then staged back and read
+again (path and byte size are in the session report). Nothing was run.
+
+- **Staging path (new):** `platform/ci/ci.yml` and `platform/ci/release.yml`.
+  - Final location: `.github/workflows/`. The sandbox remote tools refuse `.github/` as a protected
+    path, which is why the first P19 run delivered no workflow.
+  - Content as designed in P19, with `runs-on: ubuntu-latest` per the redo brief.
+  - `verify_p19` reads the staged copies and its `placement` check FAILs until local runs the
+    `git mv`.
+- **verify_p19 (changed):**
+  - new `placement` check;
+  - the `xplat` false positive on `dev-up.ps1:118` is fixed. The detector now inspects only Join-Path
+    arguments, path parameters and path-variable assignments, and self-tests first.
+  - the Windows-only-tool rule is widened to every `scripts/*.ps1` (QUESTIONS V9).
+- **Scripts with both branches now:**
+  - `run-api.ps1` and `run-api-postgres.ps1`: `Invoke-Mvnw` and `/` paths;
+  - `verify_p16.ps1` and `verify_p17.ps1`: TCP port probe instead of `Get-NetTCPConnection`;
+  - `env.ps1`: the Adoptium path uses `/`.
+- **Docs:**
+  - `AGENTS.md`: hard rule 8, "read back what you write";
+  - ADR 0005: a one-line decision and the staging note;
+  - QUESTIONS: U3 (`ubuntu-latest`), V8, V9.
+- **Unchanged, already on the device from the first P19 run** (verified present by listing):
+  - `scripts/apply-branch-protection.ps1`, `docs/ci/BRANCH-PROTECTION.md`;
+  - `SECURITY.md`, `CONTRIBUTING.md`;
+  - `docs/security/zap-rules.tsv`;
+  - `security-scan.ps1`, `sonar-scan.ps1`, `zap-baseline.ps1`, `build.ps1`, `test.ps1`, `dev-up.ps1`,
+    `dev-down.ps1`, `verify.ps1`.
+- **Still open before DONE:** Node is not in VERSIONS.md (ci.yml `NODE_VERSION: '26'`, QUESTIONS U2).
 
 ## P19 local verify (BLOCKED, 2026-12-04)
 
