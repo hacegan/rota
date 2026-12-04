@@ -4,17 +4,43 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** DONE (2026-12-04). `ci.yml` run `47316262628` for `8f337a6` is **success, 8/8 green**
-  (gitleaks included). Branch protection applied to `main` with strict mode and the 8 required
-  checks; `main` had no protection before, so nothing was relaxed.
+- **Phase:** P20 - Kubernetes and GitOps (version resolution only)
+- **Status:** VERSIONS_RESOLVED (2026-12-04). `kind`, `helm`, `kubectl` read from the installed
+  binaries; the `kindest/node` tag, the Argo CD chart and the Istio chart (for P21) resolved from
+  their indexes and recorded in `VERSIONS.md` with command + output + date. No P20 code yet, and
+  `docs/plan/ROADMAP.md` still stops at P19, so P20/P21 scope and verify need Samet's brief.
 - **Updated:** 2026-12-04
-- **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
-  `ci.yml` 47316262628 `success`; branch protection verified via `gh api`.
-- **Next action:** P19 is closed. Next is the phase after P19 in `docs/plan/ROADMAP.md` (there is
-  none: P00-P19 are the 20 phases), so a new phase needs Samet's brief (CHANGELOG/versioning/release
-  checklist, ROADMAP "Not in scope").
+- **Previous phase:** P19 - DONE (2026-12-04; local verify exit 0, gitleaks exit 0, CI 8/8, branch
+  protection applied) - see "P19 DONE (2026-12-04, `8f337a6`)".
+- **Latest verify:** P19: p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
+  `ci.yml` 47316262628 `success`. P20: no phase verify exists yet (no ROADMAP entry).
+- **Next action:** Samet: confirm P20/P21 scope + verify command in `docs/plan/ROADMAP.md`, then
+  write P20 (kind cluster + Argo CD). Version decision to note: Istio `entries.base[0]` is the
+  pre-release `1.31.0-rc.0`; the GA-only rule in `VERSIONS.md` selected `1.30.9`.
+
+## P20 version resolution (2026-12-04)
+
+Installed tools, real output (`kind --version`, `helm version`, `kubectl version --client=true`):
+
+```text
+kind version 0.33.0
+version.BuildInfo{Version:"v4.3.2", GitCommit:"8346aaa55e7161f7c547212d0a87f01367976727", GitTreeState:"clean", GoVersion:"go1.27.4", KubeClientVersion:"v1.37"}
+Client Version: v1.36.1
+Kustomize Version: v5.8.1
+```
+
+Resolved and recorded in `VERSIONS.md` ("P20 - Kubernetes and GitOps tooling"):
+
+| Artifact | Version | Source |
+| --- | --- | --- |
+| `kindest/node` image | v1.37.0 | Docker Hub tags API (179 tags paged, semver max of stable) |
+| `argo-cd` Helm chart | 10.20.4 (app v3.6.4) | `https://argoproj.github.io/argo-helm/index.yaml` `entries.'argo-cd'[0]` |
+| Istio `base` chart (P21) | 1.30.9 (app 1.30.9) | `https://istio-release.storage.googleapis.com/charts/index.yaml` |
+
+Istio note: `entries.base[0]` is `1.31.0-rc.0` (pre-release; the index has 78 pre-releases and no
+`1.31.0` GA). `VERSIONS.md` states GA-only, so the stable `1.30.9` (newest by `created`,
+2026-12-02) was recorded, and the raw `[0]` output is kept in the evidence. `VERSIONS.md` is now
+33031 bytes.
 
 ## P19 DONE (2026-12-04, `8f337a6`)
 
