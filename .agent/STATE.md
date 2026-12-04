@@ -5,17 +5,84 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, company Claude sandbox; nothing built, run, linted,
-  committed or pushed)
+- **Status:** BLOCKED (2026-12-04) - the two workflow files the phase depends on are absent from the
+  repository and from commit `2b81044`; P19 cannot be verified or marked DONE.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK), p18 exit 0 (13 OK / 1 WARN / 0 FAIL) - see
-  "Local verify P18 (green, 2026-12-03, P08/P18)" below.
-- **Next action:** local Windows: `verify p19`, `verify p08` (and `verify p18` regression, since
-  security-scan / sonar-scan / zap-baseline changed); then push and get the first green `ci.yml` run;
-  then `scripts/apply-branch-protection.ps1`. Details: `.agent/HANDOFF.md`.
+- **Latest verify:** p08 exit 0 (10 OK); p19 exit 1 (5 OK / 0 WARN / 8 FAIL) - see
+  "P19 local verify (BLOCKED, 2026-12-04)" below.
+- **Next action:** restore `.github/workflows/ci.yml` and `.github/workflows/release.yml` from the
+  company sandbox / Opus (they are not in git history, no branch, no stash, no lost commit), then
+  rerun `verify p19`. Do not author them here (feature work, outside local-opencode's mechanical
+  remit).
 
-## P19 code (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+## P19 local verify (BLOCKED, 2026-12-04)
+
+Local Windows, role=local. `git pull --rebase origin main` fast-forwarded to `2b81044`
+(`feat: github actions ci, ghcr release, cosign, gate enforcement [P19]`). Captures:
+`.agent/verify_p08.out.txt`, `.agent/verify_p19.out.txt` (plus `.exit.txt`).
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> exit 0
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+  3 passed (45.9s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p19 - `pwsh -NoProfile -File scripts/verify.ps1 p19` -> exit 1
+
+```text
+FAIL  static      .github/workflows/ci.yml missing; .github/workflows/release.yml missing
+FAIL  pins        no uses: found
+FAIL  runners     .github/workflows/ci.yml has no runs-on; .github/workflows/release.yml has no runs-on
+FAIL  perms       .github/workflows/ci.yml has no top-level permissions; .github/workflows/release.yml has no top-level permissions; ci.yml top-level permissions are not contents: read; release.yml top-level permissions are not {}; release.yml writes '', expected id-token,packages; release.yml job does not read contents
+FAIL  ci          triggers are not pull_request + push to main; concurrency cancel-in-progress is not true; ci.yml jobs [] differ from required checks [build-test-archunit, e2e-playwright, gitleaks, sbom, sonar-quality-gate, trivy, web-typecheck-build, zap-baseline]; ci.yml lacks 'scripts/build.ps1'; ci.yml lacks 'scripts/test.ps1'; ci.yml lacks 'scripts/verify.ps1 p08'; ci.yml lacks 'security-scan.ps1 -Only gitleaks'; ci.yml lacks 'trivy-fs, trivy-image'; ci.yml lacks 'sbom-java, sbom-web'; ci.yml lacks 'scripts/sonar-scan.ps1'; ci.yml lacks 'scripts/zap-baseline.ps1'; ci.yml lacks 'npm run typecheck'; ci.yml lacks 'npm run build'; ci.yml lacks 'fetch-depth: 0'; ci.yml lacks 'cache: maven'; ci.yml lacks 'cache: npm'; ci.yml lacks 'actions/upload-artifact@'
+FAIL  release     release.yml lacks 'tags: ['v*']'; release.yml lacks 'registry: ghcr.io'; release.yml lacks 'secrets.GITHUB_TOKEN'; release.yml lacks 'cosign sign --yes'; release.yml lacks 'cosign attest --yes --type cyclonedx'; release.yml lacks 'sbom-java'; release.yml lacks 'push: true'
+FAIL  xplat       dev-up.ps1 has a backslash path literal
+could not read ".github/workflows/ci.yml": open .github/workflows/ci.yml: no such file or directory
+FAIL  actionlint  actionlint exit 3
+OK    protect     apply-branch-protection.ps1 -SelfTest (union, nothing relaxed, idempotent)
+OK    build       scripts/build.ps1
+OK    test        scripts/test.ps1
+OK    reports     hardening, synchronous API, CORS and default wiring green
+OK    archunit    all ArchUnit rules (unchanged) green
+
+P19 verify: 5 OK, 0 WARN, 8 FAIL
+P19 verify FAILED.
+```
+
+### Root cause (not a mechanical fix)
+
+`git ls-tree -r 2b81044` and `git ls-files .github` are empty; `.github/` does not exist in the
+working tree. There is no such path in any branch (`git branch -a`: only `main`), stash
+(`git stash list`: empty), reflog entry, or dangling commit (`git fsck --no-reflogs --lost-found`:
+none). The company-machine commit `2b81044` lists 20 changed files and none of them is a workflow.
+So the P19 feature was never delivered; the verifier fails because the files it checks are absent,
+not because of a compile/import/config typo. Authoring two workflows from the HANDOFF prose would be
+feature work, so this local session stops here.
+
+Second, smaller item for Opus: the `xplat` check also flags `scripts/dev-up.ps1` line 118, where a
+`Join-Path` and a VERSIONS.md regex literal (`'^\|\s*...`) sit on the same line; the regex matches a
+backslash in the regex, not in a path. This is a verifier false positive, not a path bug.
+
+### CI
+
+`gh run list --branch main --limit 3` returned `[]`: there is no `ci.yml` on the repo, so no run
+exists and no run URL/conclusion can be recorded.
+
+## P19 code (company Claude sandbox, 2026-12-04) - WORKFLOWS MISSING
 
 Scope from Samet's P19 brief. ROADMAP P19 was re-scoped from "Observability & release"; the reason is
 recorded there. UNVERIFIED items: QUESTIONS.md P19 U1–U12; decisions V1–V7.
