@@ -46,7 +46,7 @@ function Get-RecordedJavaHome {
 
 function Find-Jdk27 {
     $candidates = if ($IsWindows) {
-        $roots = @((Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium'), (Join-Path $env:ProgramFiles 'Eclipse Adoptium'))
+        $roots = @((Join-Path $env:LOCALAPPDATA 'Programs/Eclipse Adoptium'), (Join-Path $env:ProgramFiles 'Eclipse Adoptium'))
         foreach ($root in $roots) {
             if (Test-Path $root -PathType Container) { Get-ChildItem $root -Directory -Filter 'jdk-27*' -ErrorAction SilentlyContinue }
         }

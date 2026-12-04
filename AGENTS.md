@@ -33,6 +33,8 @@ Rules for AI agents working in this repository (project **Rota**, a shift schedu
 7. **Checkpoint to `.agent/STATE.md`.** After every meaningful step, update
    `.agent/STATE.md` with: phase, status, files changed, verify command + output summary,
    next action.
+8. **Read back what you write.** After writing any file, read it back and report its path and
+   byte size. Never claim a file was written without reading it back.
 
 ## Workflow
 

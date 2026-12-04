@@ -241,7 +241,9 @@ foreach ($group in $reportGroups) {
 # --- 3. Live smoke ---
 $jar = Get-ChildItem (Join-Path $repoRoot 'bootstrap\target') -Filter 'rota-bootstrap-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notlike '*.original' } | Select-Object -First 1
-$portBusy = $null -ne (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue)
+# TCP connect instead of the Windows-only Get-NetTCPConnection (same answer: something listens on 8080)
+$probe = [System.Net.Sockets.TcpClient]::new()
+try { $portBusy = $probe.ConnectAsync('127.0.0.1', 8080).Wait(500) -and $probe.Connected } catch { $portBusy = $false } finally { $probe.Dispose() }
 if (-not $dockerOk -or $buildExit -ne 0 -or -not $jar) {
     Add-Result -Name 'smoke' -Status FAIL -Detail 'skipped (Docker not reachable, build failed or bootstrap jar missing)'
 }

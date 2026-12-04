@@ -1,0 +1,83 @@
+# P19 release. Final location: .github/workflows/release.yml. Staged in platform/ci/ by the company
+# sandbox (it cannot write .github/); local moves it with `git mv` (.agent/HANDOFF.md).
+# On a v* tag: build the API image from the repo-root Dockerfile, push it to ghcr.io with GITHUB_TOKEN,
+# sign it keyless with cosign (GitHub OIDC) and attach the Java CycloneDX SBOM as a signed attestation.
+# Actions pinned by the commit SHAs in VERSIONS.md. GitHub-hosted runner only.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # VERSIONS.md: Eclipse Temurin 27 JDK (x64 Linux) 27.0.1+100000004
+  JAVA_VERSION: '27.0.1'
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  release-image:
+    name: release-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - name: Build the jar (scripts/build.ps1)
+        run: pwsh -NoProfile -File scripts/build.ps1
+      - name: Java SBOM (CycloneDX)
+        run: pwsh -NoProfile -File scripts/security-scan.ps1 -Only sbom-java
+      - name: Image name (ghcr.io needs lower case)
+        id: meta
+        run: |
+          "image=ghcr.io/$($env:GITHUB_REPOSITORY.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.image }}:${{ github.ref_name }}
+          # attestations come from cosign below; the default docker driver cannot store BuildKit ones
+          provenance: false
+          sbom: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign (keyless) and attach the SBOM
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          $ref = "$env:IMAGE@$env:DIGEST"
+          cosign sign --yes $ref
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cosign attest --yes --type cyclonedx --predicate docs/security/reports/sbom-java.json $ref
+          exit $LASTEXITCODE
+      - name: Upload SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sbom
+          path: docs/security/reports/sbom-java.json
+          retention-days: 90

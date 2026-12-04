@@ -115,18 +115,19 @@ foreach ($required in @('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD')) {
 }
 
 if (-not $SkipBuild) {
-    & (Join-Path $repoRoot 'mvnw.cmd') -q -DskipTests package
+    # Invoke-Mvnw (scripts/env.ps1): mvnw.cmd on Windows, ./mvnw on Linux
+    Invoke-Mvnw -q -DskipTests package
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Build failed (exit $LASTEXITCODE)." -ForegroundColor Red
         exit $LASTEXITCODE
     }
 }
 
-$jar = Get-ChildItem (Join-Path $repoRoot 'bootstrap\target') -Filter 'rota-bootstrap-*.jar' -ErrorAction SilentlyContinue |
+$jar = Get-ChildItem (Join-Path $repoRoot 'bootstrap/target') -Filter 'rota-bootstrap-*.jar' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notlike '*.original' } |
     Select-Object -First 1
 if (-not $jar) {
-    Write-Host 'bootstrap\target\rota-bootstrap-*.jar not found; run without -SkipBuild.' -ForegroundColor Red
+    Write-Host 'bootstrap/target/rota-bootstrap-*.jar not found; run without -SkipBuild.' -ForegroundColor Red
     exit 2
 }
 
