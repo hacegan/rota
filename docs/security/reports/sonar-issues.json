@@ -1,0 +1,292 @@
+{
+  "generatedAt": "2026-12-04T09:21:05.4366900Z",
+  "projectKey": "rota",
+  "analysisId": "c627af70-f601-49f4-8198-2c9989cc4f09",
+  "total": 5,
+  "issues": [
+    {
+      "key": "ca16d022-b2c7-4566-a82f-cfe5a89e1c9e",
+      "rule": "java:S2077",
+      "severity": "MAJOR",
+      "component": "rota:search/src/main/java/dev/rota/search/RosterSearch.java",
+      "project": "rota",
+      "line": 97,
+      "hash": "1a84363ab8e7dd256b52574f0e053f46",
+      "textRange": {
+        "startLine": 97,
+        "endLine": 97,
+        "startOffset": 47,
+        "endOffset": 66
+      },
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "rota:search/src/main/java/dev/rota/search/RosterSearch.java",
+              "textRange": {
+                "startLine": 43,
+                "endLine": 51,
+                "startOffset": 46,
+                "endOffset": 70
+              },
+              "msg": "SQL Query is dynamically formatted and assigned to 'DOC_FROM_WRITE_SIDE'",
+              "msgFormattings": []
+            }
+          ]
+        }
+      ],
+      "status": "OPEN",
+      "message": "Make sure using a dynamically formatted SQL query is safe here.",
+      "effort": "20min",
+      "debt": "20min",
+      "author": "samet822@hotmail.com",
+      "tags": [
+        "cwe",
+        "spring",
+        "bad-practice",
+        "cert",
+        "hibernate",
+        "former-hotspot",
+        "sql"
+      ],
+      "creationDate": "2026-12-01T09:51:01+03:00",
+      "updateDate": "2026-12-04T12:18:47+03:00",
+      "type": "VULNERABILITY",
+      "scope": "MAIN",
+      "quickFixAvailable": false,
+      "messageFormattings": [],
+      "codeVariants": [],
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "LOW"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "prioritizedRule": false,
+      "fromSonarQubeUpdate": false,
+      "internalTags": [],
+      "linkedTicketStatus": "NOT_LINKED"
+    },
+    {
+      "key": "3a5b2146-5032-4e0b-8097-2055a21cdc7c",
+      "rule": "java:S2077",
+      "severity": "MAJOR",
+      "component": "rota:search/src/main/java/dev/rota/search/RosterSearch.java",
+      "project": "rota",
+      "line": 113,
+      "hash": "8e86ccba2a897ff4d2e95bbe0ec5aef3",
+      "textRange": {
+        "startLine": 113,
+        "endLine": 113,
+        "startOffset": 40,
+        "endOffset": 60
+      },
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "rota:search/src/main/java/dev/rota/search/RosterSearch.java",
+              "textRange": {
+                "startLine": 54,
+                "endLine": 64,
+                "startOffset": 47,
+                "endOffset": 109
+              },
+              "msg": "SQL Query is dynamically formatted and assigned to 'BULK_FROM_READ_MODEL'",
+              "msgFormattings": []
+            }
+          ]
+        }
+      ],
+      "status": "OPEN",
+      "message": "Make sure using a dynamically formatted SQL query is safe here.",
+      "effort": "20min",
+      "debt": "20min",
+      "author": "samet822@hotmail.com",
+      "tags": [
+        "cwe",
+        "spring",
+        "bad-practice",
+        "cert",
+        "hibernate",
+        "former-hotspot",
+        "sql"
+      ],
+      "creationDate": "2026-12-01T09:51:01+03:00",
+      "updateDate": "2026-12-04T12:18:47+03:00",
+      "type": "VULNERABILITY",
+      "scope": "MAIN",
+      "quickFixAvailable": false,
+      "messageFormattings": [],
+      "codeVariants": [],
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "MEDIUM"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "LOW"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "prioritizedRule": false,
+      "fromSonarQubeUpdate": false,
+      "internalTags": [],
+      "linkedTicketStatus": "NOT_LINKED"
+    },
+    {
+      "key": "89916053-8e3a-40e9-9042-dc43f5eaa0c4",
+      "rule": "java:S2789",
+      "severity": "MAJOR",
+      "component": "rota:persistence/src/main/java/dev/rota/persistence/PostgresRosterRepository.java",
+      "project": "rota",
+      "line": 47,
+      "hash": "19ca2fd5e57065ece0cccbcbfcf588ab",
+      "textRange": {
+        "startLine": 47,
+        "endLine": 47,
+        "startOffset": 15,
+        "endOffset": 28
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Ensure this \"Optional\" could never be null and remove this null-check.",
+      "effort": "15min",
+      "debt": "15min",
+      "author": "samet.dag@anatolia.com",
+      "tags": [
+        "java8"
+      ],
+      "creationDate": "2026-11-27T10:37:37+03:00",
+      "updateDate": "2026-12-04T12:18:47+03:00",
+      "type": "BUG",
+      "scope": "MAIN",
+      "quickFixAvailable": false,
+      "messageFormattings": [],
+      "codeVariants": [],
+      "cleanCodeAttribute": "CLEAR",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "prioritizedRule": false,
+      "fromSonarQubeUpdate": false,
+      "internalTags": [],
+      "linkedTicketStatus": "NOT_LINKED"
+    },
+    {
+      "key": "393fcf8e-6338-4a57-87ab-79a12a786e0f",
+      "rule": "java:S8696",
+      "severity": "CRITICAL",
+      "component": "rota:solver/src/main/java/dev/rota/solver/PlanningMapper.java",
+      "project": "rota",
+      "line": 121,
+      "hash": "a10171b6a635917368d161a3ec80ed8c",
+      "textRange": {
+        "startLine": 121,
+        "endLine": 121,
+        "startOffset": 16,
+        "endOffset": 41
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Use \".equals()\" instead of \"==\" or \"!=\" to compare objects of value-based types.",
+      "effort": "5min",
+      "debt": "5min",
+      "author": "samet.dag@anatolia.com",
+      "tags": [
+        "datetime",
+        "java8",
+        "suspicious"
+      ],
+      "creationDate": "2026-11-25T10:17:28+03:00",
+      "updateDate": "2026-12-04T12:18:47+03:00",
+      "type": "BUG",
+      "scope": "MAIN",
+      "quickFixAvailable": false,
+      "messageFormattings": [],
+      "codeVariants": [],
+      "cleanCodeAttribute": "LOGICAL",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "HIGH"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "prioritizedRule": false,
+      "fromSonarQubeUpdate": false,
+      "internalTags": [],
+      "linkedTicketStatus": "NOT_LINKED"
+    },
+    {
+      "key": "b3fff374-1bbc-4ef3-870c-78f5edc5ded3",
+      "rule": "java:S8696",
+      "severity": "CRITICAL",
+      "component": "rota:solver/src/main/java/dev/rota/solver/PlanningMapper.java",
+      "project": "rota",
+      "line": 121,
+      "hash": "a10171b6a635917368d161a3ec80ed8c",
+      "textRange": {
+        "startLine": 121,
+        "endLine": 121,
+        "startOffset": 45,
+        "endOffset": 68
+      },
+      "flows": [],
+      "status": "OPEN",
+      "message": "Use \".equals()\" instead of \"==\" or \"!=\" to compare objects of value-based types.",
+      "effort": "5min",
+      "debt": "5min",
+      "author": "samet.dag@anatolia.com",
+      "tags": [
+        "datetime",
+        "java8",
+        "suspicious"
+      ],
+      "creationDate": "2026-11-25T10:17:28+03:00",
+      "updateDate": "2026-12-04T12:18:47+03:00",
+      "type": "BUG",
+      "scope": "MAIN",
+      "quickFixAvailable": false,
+      "messageFormattings": [],
+      "codeVariants": [],
+      "cleanCodeAttribute": "LOGICAL",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "RELIABILITY",
+          "severity": "HIGH"
+        },
+        {
+          "softwareQuality": "MAINTAINABILITY",
+          "severity": "MEDIUM"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "prioritizedRule": false,
+      "fromSonarQubeUpdate": false,
+      "internalTags": [],
+      "linkedTicketStatus": "NOT_LINKED"
+    }
+  ]
+}
