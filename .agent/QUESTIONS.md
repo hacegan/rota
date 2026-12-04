@@ -1348,3 +1348,94 @@ P18). The allowlist is one `[[allowlists]]` entry: `generic-api-key` AND path
     active and that the allowlist does not cover other values.
   - **If `dir` is not available:** use `detect --no-git --source <folder>` for the probe only. The
     CI scan itself keeps `detect` with the git history.
+
+## P20 — Kubernetes + Helm + Argo CD GitOps + RBAC (2026-12-04)
+
+Company Claude sandbox, files only. Nothing was linted, rendered, scanned or applied. Pins from
+VERSIONS.md:
+- kind 0.33.0, helm v4.3.2, kubectl v1.36.1;
+- `kindest/node` v1.37.0;
+- argo-cd chart 10.20.4 (app v3.6.4);
+- workloads: `postgres:19.0`, `ghcr.io/hacegan/rota:v0.1.0`.
+
+### K. UNVERIFIED (confirm on the first local `verify p20`)
+
+- **K1 kind 0.33.0 + `kindest/node:v1.37.0`.** Each kind release lists the node images it was
+  built for. v1.37.0 is the newest stable tag (VERSIONS.md), but it is not confirmed as supported by
+  kind 0.33.0. If the node does not come up, take the image that kind 0.33.0's release notes list
+  (with its digest), resolve it into VERSIONS.md, and update `deploy/kind/kind-config.yaml`.
+- **K2 kind config fields:**
+  - `networking.apiServerAddress`;
+  - `nodes[].extraPortMappings[].listenAddress` / `containerPort` / `hostPort` / `protocol`;
+  - `name` at the top level.
+
+  These are the long-standing `kind.x-k8s.io/v1alpha4` fields. NodePorts 30080/30300 must be free on
+  127.0.0.1.
+- **K3 argo-cd chart 10.20.4 values keys:**
+  - `configs.rbac."policy.default"` / `"policy.csv"`, `configs.params."server.insecure"`;
+  - `dex.enabled`, `notifications.enabled`, `applicationSet.replicas`;
+  - `controller|repoServer|server|redis.resources`.
+
+  These keys follow the chart's long-standing values layout. An unknown key is ignored, so a wrong
+  RBAC key would leave the default role. verify_p20 step 3 reads `argocd-rbac-cm` `policy.default`
+  and fails if it is not `role:readonly`.
+- **K4 Argo CD controller breadth (decision + known gap).** The chart's default ClusterRole for the
+  application controller is cluster-wide. Only Rota's own RBAC is namespaced. Narrowing the
+  controller is deferred to ROADMAP P24 (ADR 0007).
+- **K5 Argo CD Application/AppProject fields (v3.6):**
+  - Application: `spec.source.helm.releaseName`, `valueFiles`,
+    `syncPolicy.automated.prune/selfHeal`, `syncOptions: CreateNamespace=false`;
+  - AppProject: `clusterResourceWhitelist: []`, `namespaceResourceWhitelist`, `roles: []`.
+
+  If v3.x needs `syncPolicy.automated.enabled: true` explicitly, add it.
+- **K6 NetworkPolicy enforcement.** kind's default CNI (kindnet) enforces NetworkPolicy only in
+  recent kind releases. If it is not enforced, the policy is inert, not harmful. verify_p20 does not
+  test denial (the API → PostgreSQL path must work).
+- **K7 PostgreSQL as uid 999 with a read-only root filesystem.** Assumed:
+  - the official image's entrypoint runs non-root when the data directory is writable;
+  - kind's local-path volumes are world-writable;
+  - `/var/run/postgresql` and `/tmp` emptyDirs are enough.
+
+  If initdb or startup fails on permissions:
+  1. set `readOnlyRootFilesystem: false` for postgres only;
+  2. if still failing, add an init step, recorded here.
+- **K8 API with a read-only root filesystem.** The JVM and Tomcat write only to `/tmp` (emptyDir).
+  The `JarLauncher` layout reads from `/app`. If Spring Boot needs another writable path, add an
+  emptyDir; do not drop the read-only root.
+- **K9 Helm v4.** `helm upgrade --install ... --repo <url> --version <v>` and `helm lint` /
+  `helm template` behave as in v3 (no `helm repo add` needed). Argo CD renders the chart with its
+  own bundled Helm.
+- **K10 PowerShell → native quoting.** Two calls pass embedded double quotes to native commands:
+  - `kubectl exec ... -- sh -c 'psql -U "$POSTGRES_USER" ...'` (verify step 4);
+  - the JSON `kubectl patch -p` in k8s-up.
+
+  This relies on PowerShell 7.3+ native argument passing. If the patch or psql call fails on
+  Windows, pass the JSON through a temp file (`--patch-file`), or run psql with fixed arguments
+  (`-U rota -d rota`), since both values come from k8s-up.
+- **K11 Trivy config on a Helm chart.** `trivy config /deploy` is expected to render the chart with
+  default values (web disabled) and to scan the kind and Argo CD YAML as plain files. CRITICAL fails
+  the step, HIGH is a WARN listing rule IDs, and the rest is reported. The first run decides whether
+  any HIGH finding needs a chart change or a justified exception in a new ADR (no `.trivyignore`
+  entry without one).
+
+### L. P20 decisions
+
+- **L1 Web disabled by default.** No web image exists: `release.yml` builds only the API, and
+  VERSIONS.md has no Node image. The web templates are linted with `web.enabled=true` but not
+  deployed. They are enabled in ROADMAP P22. The brief's "API + web + PostgreSQL" is therefore
+  delivered for API + PostgreSQL in the cluster and web as templates only. **Samet to confirm.**
+- **L2 Secret outside Git.** `k8s-up.ps1` creates `rota/rota-postgres` with a random password, which
+  is never printed or written to disk. The chart only references the name. A re-run keeps the
+  existing Secret, so PostgreSQL data on the PVC stays readable.
+- **L3 Namespace outside the AppProject.** The AppProject allows no cluster-scoped resources, so
+  `k8s-up.ps1` creates namespace `rota`, and the Application has `CreateNamespace=false`.
+- **L4 Roles with `rules: []`.** No workload calls the Kubernetes API, so least privilege means no
+  permissions. The empty Role/RoleBinding pair makes that explicit, and it is where a future
+  permission would go.
+- **L5 NodePorts on loopback.** The API is on 127.0.0.1:30080 (and web on 30300 once enabled) via
+  kind `extraPortMappings` with `listenAddress: 127.0.0.1`. verify_p20 still uses
+  `kubectl port-forward` (18080), as the brief requires.
+- **L6 Argo CD syncs from GitHub `main`.** The P20 files must be pushed before `verify p20` can pass.
+  `-Revision <branch>` tests a branch.
+- **L7 ROADMAP P21–P25 are proposals.** They are marked "(proposed)" and need Samet's scope before
+  any brief.

@@ -872,3 +872,127 @@ pwsh -NoProfile -File scripts/verify.ps1 p08
 
 Expected: both exit 0 with Docker running. Then, after the push, the first `ci.yml` run on GitHub is
 green, and `scripts/apply-branch-protection.ps1` requires its checks on `main`.
+
+---
+
+# Remaining arc: P20–P25 (Kubernetes and operations)
+
+Added 2026-12-04 with Samet's P20 brief. P20 is specified in full. **P21–P25 are proposed scope
+only** (company Claude sandbox): Samet confirms or changes each one before its brief, and versions are
+resolved into VERSIONS.md first, as for every phase. P21 uses the Istio chart already recorded in
+VERSIONS.md (P20 section, 1.30.9).
+
+---
+
+## P20 — Kubernetes + Helm + Argo CD GitOps + RBAC
+
+**Goal:** Run the API, the web demo and a minimal PostgreSQL on a local kind cluster, deployed by Argo
+CD from this repository (monorepo GitOps), with least-privilege RBAC.
+
+**Deliverables**
+
+- **`deploy/helm/rota`:** one chart.
+  - API: the GHCR release image.
+  - Web: templates present, `web.enabled=false` until a web image exists.
+  - PostgreSQL: a Deployment, Service and PVC on the pinned official `postgres` image, not Bitnami.
+  - Values for tag, replicas, resources, probes and env.
+  - No secrets in values: the Secret `rota-postgres` is referenced by name.
+  - Requests and limits sized for a 32 GB laptop.
+  - `helm lint` passes.
+- **`deploy/kind/kind-config.yaml`:** one control-plane node, cluster `rota`, `kindest/node` from
+  VERSIONS.md, API server and `extraPortMappings` on 127.0.0.1 only.
+- **`deploy/argocd/`:**
+  - AppProject: one source repo, destination namespace `rota`, no cluster-scoped resources;
+  - Application: path `deploy/helm/rota`, automated sync with prune and selfHeal;
+  - Argo CD values: RBAC `policy.default: role:readonly`.
+- **RBAC:** a ServiceAccount per workload (token not mounted) and a namespaced Role/RoleBinding with
+  no rules. No ClusterRole, no `cluster-admin`.
+- **Scripts:**
+  - `k8s-up.ps1`: refuses while obs2/quality compose stacks run; then kind, Argo CD via Helm (pinned
+    chart), the namespace and a generated Secret, AppProject/Application, and a wait for
+    Synced + Healthy.
+  - `k8s-down.ps1`: deletes only the kind cluster `rota`.
+  - `verify_p20.ps1`, registered as `p20`.
+- **ADR 0007:** monorepo GitOps; why only API + web + PostgreSQL run in the cluster; why
+  Kafka/Elasticsearch/MongoDB stay in compose.
+
+**Verify**
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p20
+```
+
+Steps:
+1. helm lint and a Trivy config scan of `deploy/`;
+2. `k8s-up`;
+3. the Argo CD app is Synced + Healthy;
+4. through a port-forward, `POST /api/rosters/solve?fixture=mini` returns a feasible score;
+5. RBAC negative test (`kubectl auth can-i ... delete pods` → no);
+6. selfHeal: a deleted Deployment comes back;
+7. `k8s-down`.
+
+Expected: exit 0 with Docker running, network access, and the P20 files pushed to the synced
+revision.
+
+---
+
+## P21 — Service mesh: Istio (proposed)
+
+**Goal:** mTLS between workloads and traffic policy without application changes.
+
+- **Install:** Istio (`base` + `istiod`, chart 1.30.9 from VERSIONS.md) into the kind cluster,
+  through Argo CD as its own Application and project.
+- **Mesh:** sidecar (or ambient, to be decided in an ADR) injection for namespace `rota`;
+  `PeerAuthentication` STRICT; `AuthorizationPolicy` allowing only api → postgres and web → api.
+- **Policy:** retries and timeouts for the API in a `VirtualService`, with values chosen against the
+  solver's 30-second limit.
+- **Verify:** mTLS is enforced (a plaintext call from a pod outside the mesh is refused), the policy
+  denies an unlisted path, and the P20 checks still pass.
+
+## P22 — Web image + ingress (proposed)
+
+**Goal:** the web demo runs in the cluster, behind one loopback entry point.
+
+- **Web image:**
+  - a `web/Dockerfile` (multi-stage, Next.js standalone output, non-root) on a Node base image
+    resolved into VERSIONS.md;
+  - `release.yml` builds, signs and attests it like the API image.
+- **Chart:** `web.enabled=true` with the released tag. `NEXT_PUBLIC_API_BASE` is a build-time value,
+  so this needs a decision: build per environment, or route same-origin through the gateway.
+- **Entry point:** an Istio Gateway (P21) or a kind ingress, on 127.0.0.1, routing `/` to web and
+  `/api` to the API. This also removes the CORS split.
+- **Verify:** the P08 Playwright E2E runs against the in-cluster web and API.
+
+## P23 — Event-driven profiles in Kubernetes (proposed)
+
+**Goal:** decide and implement how the events, projection, search, jobs and saga profiles run in a
+cluster (ADR 0007 kept them in compose).
+
+- **Decide (ADR):** operators (Strimzi for Kafka, ECK for Elasticsearch, a MongoDB operator) versus
+  managed services versus staying in compose, under the laptop memory budget.
+- **Implement:** at least one end-to-end event path in the cluster (outbox → Kafka → projection),
+  behind a values flag, off by default.
+- **Verify:** the event round trip in the cluster, and the profile switches stay isolated.
+
+## P24 — Supply-chain admission and platform hardening (proposed)
+
+**Goal:** the cluster only runs what CI signed, and the GitOps controller holds minimal rights.
+
+- **Admission policy** (sigstore policy-controller or Kyverno, resolved into VERSIONS.md): only images
+  signed keyless by this repository's `release.yml` OIDC identity run in namespace `rota`; unsigned
+  images are rejected.
+- **Pod Security Admission:** `restricted` enforced on namespace `rota`.
+- **Argo CD:** narrow the application controller to namespace `rota` (ADR 0007 known breadth), and
+  enable Argo CD's own audit or notifications if useful.
+- **Verify:** a signed image is admitted, an unsigned one is denied, and the P20 checks still pass.
+
+## P25 — Scale & performance + release hygiene (proposed)
+
+**Goal:** known limits and a repeatable release, picking up items moved out of P18 and P19.
+
+- **Benchmarks** (the original P18 scope): 1k/10k/100k-shift solves with recorded thresholds, and an
+  HPA experiment for the API in kind.
+- **Release hygiene** (dropped from the original P19): a versioning policy, `CHANGELOG.md`, and a
+  release checklist script.
+- **Verify:** the benchmarks meet the recorded thresholds, and the release checklist passes on a
+  `v*` tag.

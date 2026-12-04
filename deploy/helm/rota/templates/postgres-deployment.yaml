@@ -1,0 +1,76 @@
+{{- /*
+Minimal PostgreSQL: one replica of the official pinned image (not Bitnami), data on a PVC. For the local
+kind cluster only; no HA, no backups (ADR 0007).
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "rota.fullname" . }}-postgres
+  labels:
+    {{- include "rota.labels" (dict "ctx" . "component" "postgres") | nindent 4 }}
+spec:
+  replicas: 1
+  # ReadWriteOnce volume: never two pods on the same data directory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "rota.selectorLabels" (dict "ctx" . "component" "postgres") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "rota.labels" (dict "ctx" . "component" "postgres") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "rota.fullname" . }}-postgres
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "rota.podSecurityContext" .Values.postgres.uid | nindent 8 }}
+      containers:
+        - name: postgres
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          securityContext:
+            {{- include "rota.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            {{- range $key := list "POSTGRES_DB" "POSTGRES_USER" "POSTGRES_PASSWORD" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.postgresSecretName }}
+                  key: {{ $key }}
+            {{- end }}
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          volumeMounts:
+            # postgres 18+ keeps data in a versioned folder below /var/lib/postgresql (as in compose).
+            - name: data
+              mountPath: /var/lib/postgresql
+            # Read-only root filesystem: socket/lock files and temp files go to emptyDirs.
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "rota.fullname" . }}-postgres
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

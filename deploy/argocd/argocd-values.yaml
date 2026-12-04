@@ -1,0 +1,57 @@
+# Values for the argo-cd Helm chart (version pinned in VERSIONS.md, installed by scripts/k8s-up.ps1).
+# Local kind cluster only. Keys follow the argo-cd chart's values.yaml; UNVERIFIED for chart 10.20.4
+# (.agent/QUESTIONS.md P20 K3).
+
+configs:
+  rbac:
+    # Every authenticated Argo CD user (UI/CLI/API) is read-only unless policy.csv grants more; it grants
+    # nothing. The local admin account still exists for break-glass (its password stays in the cluster
+    # Secret argocd-initial-admin-secret; scripts never read it). The Application is managed through Git
+    # and kubectl, not through the Argo CD UI.
+    policy.default: role:readonly
+    policy.csv: ""
+  params:
+    # Plain HTTP inside the cluster; the UI is only reachable through kubectl port-forward on loopback.
+    server.insecure: true
+
+# Not needed for a local, single-user, Git-driven setup: no SSO, no notifications, no ApplicationSets.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
+
+# Sized for a 32 GB laptop next to Docker Desktop and the Rota workloads.
+controller:
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+repoServer:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+server:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+redis:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi

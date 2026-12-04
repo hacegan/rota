@@ -1,0 +1,23 @@
+# P20 local Kubernetes cluster (ADR 0007). Used only by scripts/k8s-up.ps1 / k8s-down.ps1.
+# One control-plane node; every host port is bound to 127.0.0.1 only (nothing on the LAN).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: rota
+networking:
+  # The Kubernetes API server is reachable only from this machine.
+  apiServerAddress: "127.0.0.1"
+nodes:
+  - role: control-plane
+    # Tag from VERSIONS.md ("kindest/node (Docker image)"); verify_p20 checks they match.
+    image: kindest/node:v1.37.0
+    extraPortMappings:
+      # API NodePort (deploy/helm/rota values api.service.nodePort) -> http://127.0.0.1:30080
+      - containerPort: 30080
+        hostPort: 30080
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      # Web NodePort (values web.service.nodePort), used once web.enabled -> http://127.0.0.1:30300
+      - containerPort: 30300
+        hostPort: 30300
+        listenAddress: "127.0.0.1"
+        protocol: TCP

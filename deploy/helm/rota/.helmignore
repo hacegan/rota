@@ -1,0 +1,6 @@
+# Files not packaged with the chart.
+.DS_Store
+*.swp
+*~
+*.orig
+.git/
