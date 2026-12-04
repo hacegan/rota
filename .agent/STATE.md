@@ -5,16 +5,66 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** LOCAL_GREEN (2026-12-04). Generated Sonar reports untracked (`git rm --cached`, files
-  kept on disk), ADR 0006 allowlist in `.gitleaks.toml` confirmed narrow. Local gitleaks exit 0 (no
-  leaks, 73 commits) and `verify p19` exit 0 (14 OK). Waiting on `ci.yml` for this commit (8/8).
+- **Status:** DONE (2026-12-04). `ci.yml` run `47316262628` for `8f337a6` is **success, 8/8 green**
+  (gitleaks included). Branch protection applied to `main` with strict mode and the 8 required
+  checks; `main` had no protection before, so nothing was relaxed.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks) -
-  see "P19 gitleaks clean after untracking (2026-12-04, `c8cc77c`)".
-- **Next action:** `gh run list --branch main --limit 1`, then `gh run watch <RUN_ID>
-  --exit-status`. Only if 8/8 green: mark P19 DONE and run
-  `scripts/apply-branch-protection.ps1 -DryRun` then without `-DryRun`.
+- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
+  `ci.yml` 47316262628 `success`; branch protection verified via `gh api`.
+- **Next action:** P19 is closed. Next is the phase after P19 in `docs/plan/ROADMAP.md` (there is
+  none: P00-P19 are the 20 phases), so a new phase needs Samet's brief (CHANGELOG/versioning/release
+  checklist, ROADMAP "Not in scope").
+
+## P19 DONE (2026-12-04, `8f337a6`)
+
+### CI - run `47316262628` -> conclusion `success`
+
+URL: https://github.com/hacegan/rota/actions/runs/47316262628 - head `8f337a6`
+(`fix: untrack generated sonar reports, gitleaks clean [P19]`).
+
+| job | conclusion |
+| --- | --- |
+| build-test-archunit | success |
+| web-typecheck-build | success |
+| e2e-playwright | success |
+| gitleaks | success |
+| trivy | success |
+| sbom | success |
+| sonar-quality-gate | success |
+| zap-baseline | success |
+
+`gh run watch 47316262628 --exit-status` -> `WATCH_EXIT=0` (`.agent/ci_watch_8f337a6.out.txt`).
+The preceding run `47314971278` (`c8cc77c`) was also green, which confirms ADR 0006's allowlist works
+in CI on its own.
+
+### Branch protection - applied
+
+Before: `gh api repos/hacegan/rota/branches/main/protection` -> `404 Branch not protected` (there was
+no existing protection to weaken).
+
+```text
+pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun   -> exit 0
+  (PUT .../protection: strict true, 8 checks, allow_force_pushes false, allow_deletions false)
+pwsh -NoProfile -File scripts/apply-branch-protection.ps1           -> exit 0
+hacegan/rota/main now requires: build-test-archunit, web-typecheck-build, e2e-playwright,
+  gitleaks, trivy, sbom, sonar-quality-gate, zap-baseline
+```
+
+Verified state:
+
+```json
+{"admins":false,"checks":["build-test-archunit","web-typecheck-build","e2e-playwright","gitleaks",
+"trivy","sbom","sonar-quality-gate","zap-baseline"],"del":false,"force":false,"strict":true}
+```
+
+Captures: `.agent/branch_protection_dryrun.out.txt` / `.exit.txt` (=0),
+`.agent/branch_protection_apply.out.txt` / `.exit.txt` (=0).
+
+**P19 is DONE:** local `verify p19` exit 0, local gitleaks exit 0, `ci.yml` 8/8 green, branch
+protection on `main`. No gate was weakened: `.gitleaks.toml` has one narrow allowlist (ADR 0006),
+`security-scan.ps1`, `ci.yml`, `.gitignore` and the gitleaks pin are unchanged, no force push and no
+history rewrite.
 
 ## P19 gitleaks clean after untracking (2026-12-04, `c8cc77c`)
 
