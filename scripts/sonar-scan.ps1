@@ -20,7 +20,8 @@
      http://127.0.0.1:9000, project key rota (root pom). The token goes in through the SONAR_TOKEN
      environment variable of this process only, not on the command line.
   5. Poll the compute-engine task from target/sonar/report-task.txt, then read the quality gate.
-  6. Write docs/security/reports/sonar-quality-gate.json.
+  6. Write docs/security/reports/sonar-quality-gate.json, plus sonar-issues.json (open bugs and
+     vulnerabilities) and sonar-hotspots.json (hotspots to review), all paginated in full.
   7. scripts/dev-down.ps1 -Stack quality (volumes kept; never with a volume-removal flag).
 
   Exit 0: report written and quality gate OK. Exit 1: report written, gate not OK. Exit 2: no report.
@@ -44,7 +45,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $reports = Join-Path $repoRoot 'docs/security/reports'
 New-Item -ItemType Directory -Force -Path $reports | Out-Null
 $reportFile = Join-Path $reports 'sonar-quality-gate.json'
-Remove-Item $reportFile -ErrorAction SilentlyContinue
+$issuesFile = Join-Path $reports 'sonar-issues.json'
+$hotspotsFile = Join-Path $reports 'sonar-hotspots.json'
+Remove-Item $reportFile, $issuesFile, $hotspotsFile -ErrorAction SilentlyContinue
 $envFile = Join-Path $repoRoot '.env'
 $sonar = 'http://127.0.0.1:9000'
 $projectKey = 'rota'
@@ -79,6 +82,23 @@ function Test-Login {
     param([hashtable]$Headers)
     try { return [bool](Invoke-RestMethod -Uri "$sonar/api/authentication/validate" -Headers $Headers -TimeoutSec 10).valid }
     catch { return $false }
+}
+
+# Collects every page of a Sonar search endpoint (p is 1-based, ps is capped at 500).
+function Get-SonarSearch {
+    param([string]$Path, [string]$ItemName)
+    $items = @()
+    $total = 0
+    $page = 1
+    while ($true) {
+        $response = Invoke-RestMethod -Uri "$sonar$Path&p=$page&ps=500" -Headers $auth -TimeoutSec 30
+        $total = [int]$response.paging.total
+        $pageItems = @($response.$ItemName)
+        if ($pageItems.Count -gt 0) { $items += $pageItems }
+        if ($items.Count -ge $total -or $pageItems.Count -eq 0) { break }
+        $page++
+    }
+    return @{ total = $total; items = $items }
 }
 
 if (-not (Test-Path $envFile -PathType Leaf)) {
@@ -169,6 +189,28 @@ try {
     }
     if ($task.status -ne 'SUCCESS') { throw "compute-engine task $ceTaskId ended as '$($task.status)'" }
     $gate = (Invoke-RestMethod -Uri "$sonar/api/qualitygates/project_status?analysisId=$($task.analysisId)" -Headers $auth -TimeoutSec 10).projectStatus
+
+    # --- P19: export open bugs/vulnerabilities and security hotspots for triage ---
+    $issueResult = Get-SonarSearch -Path "/api/issues/search?componentKeys=$projectKey&types=BUG,VULNERABILITY&statuses=OPEN,CONFIRMED,REOPENED" -ItemName 'issues'
+    [ordered]@{
+        generatedAt = (Get-Date).ToUniversalTime().ToString('o')
+        projectKey  = $projectKey
+        analysisId  = $task.analysisId
+        total       = $issueResult.total
+        issues      = $issueResult.items
+    } | ConvertTo-Json -Depth 10 | Set-Content $issuesFile -Encoding utf8
+
+    $hotspotResult = Get-SonarSearch -Path "/api/hotspots/search?project=$projectKey&status=TO_REVIEW" -ItemName 'hotspots'
+    [ordered]@{
+        generatedAt = (Get-Date).ToUniversalTime().ToString('o')
+        projectKey  = $projectKey
+        analysisId  = $task.analysisId
+        total       = $hotspotResult.total
+        hotspots    = $hotspotResult.items
+    } | ConvertTo-Json -Depth 10 | Set-Content $hotspotsFile -Encoding utf8
+
+    Write-Host "Sonar issues: $($issueResult.total) open bugs/vulnerabilities (docs/security/reports/sonar-issues.json)" -ForegroundColor Yellow
+    Write-Host "Sonar hotspots: $($hotspotResult.total) to review (docs/security/reports/sonar-hotspots.json)" -ForegroundColor Yellow
 
     [ordered]@{
         generatedAt = (Get-Date).ToUniversalTime().ToString('o')

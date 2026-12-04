@@ -47,3 +47,6 @@ playwright-report/
 # P18 scan output (may contain findings and paths); only the README is tracked
 docs/security/reports/*
 !docs/security/reports/README.md
+
+# Sonar scanner cache (Maven plugin)
+.sonar/

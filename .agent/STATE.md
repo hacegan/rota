@@ -17,6 +17,40 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
   Then push and get a green `ci.yml` run; only then mark P19 DONE and run
   `scripts/apply-branch-protection.ps1`.
 
+## P19 sonar issue export (2026-12-04)
+
+Plumbing only: `scripts/sonar-scan.ps1` now also exports, after the analysis and the quality-gate
+read, with `p`/`ps=500` paging until `paging.total` is reached:
+
+- `docs/security/reports/sonar-issues.json` <- `/api/issues/search?componentKeys=rota&types=BUG,VULNERABILITY&statuses=OPEN,CONFIRMED,REOPENED`
+- `docs/security/reports/sonar-hotspots.json` <- `/api/hotspots/search?project=rota&status=TO_REVIEW`
+  (this SonarQube version rejects `projectKey=` with HTTP 400; verified against the running server)
+- `sonar-quality-gate.json` unchanged; the `rota-ci` conditions are **not** modified (no threshold
+  raised, no condition dropped).
+
+Local run `pwsh -NoProfile -File scripts/sonar-scan.ps1` -> **exit 1** (gate ERROR, as before).
+`.env` created from `.env.example` (gitignored) with a local `SONAR_ADMIN_PASSWORD`.
+
+Gate (`docs/security/reports/sonar-quality-gate.json`, analysis `c627af70-f601-49f4-8198-2c9989cc4f09`):
+`qualityGate: ERROR`; reliability rating 4 > 1 (ERROR), security rating 3 > 1 (ERROR); the server's
+`project_status` also reports `new_violations > 0` = 0 (OK), which the script does not create.
+
+`sonar-issues.json`: 5 open bugs/vulnerabilities.
+
+| rule | severity | type | file | line | message |
+| --- | --- | --- | --- | --- | --- |
+| java:S2077 | MAJOR | VULNERABILITY | search/src/main/java/dev/rota/search/RosterSearch.java | 97 | Make sure using a dynamically formatted SQL query is safe here. |
+| java:S2077 | MAJOR | VULNERABILITY | search/src/main/java/dev/rota/search/RosterSearch.java | 113 | Make sure using a dynamically formatted SQL query is safe here. |
+| java:S2789 | MAJOR | BUG | persistence/src/main/java/dev/rota/persistence/PostgresRosterRepository.java | 47 | Ensure this "Optional" could never be null and remove this null-check. |
+| java:S8696 | CRITICAL | BUG | solver/src/main/java/dev/rota/solver/PlanningMapper.java | 121 | Use ".equals()" instead of "==" or "!=" to compare objects of value-based types. |
+| java:S8696 | CRITICAL | BUG | solver/src/main/java/dev/rota/solver/PlanningMapper.java | 121 | Use ".equals()" instead of "==" or "!=" to compare objects of value-based types. |
+
+`sonar-hotspots.json`: 0 hotspots to review.
+
+The gate is still BLOCKED (see below): the two ratings are driven by the wider issue set, not only
+these 5. Reports are committed with `git add -f` because `docs/security/reports/*` is gitignored by
+the P18 policy.
+
 ## P19 first CI run (BLOCKED, run 47302453555)
 
 Push `d82e3a2` (`feat: activate github actions ci and release [P19]`) triggered the first real run.
