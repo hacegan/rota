@@ -38,6 +38,7 @@ $verifiers = @{
     p16 = 'scripts/verify_p16.ps1'
     p17 = 'scripts/verify_p17.ps1'
     p18 = 'scripts/verify_p18.ps1'
+    p19 = 'scripts/verify_p19.ps1'
 }
 
 $key = $Phase.ToLowerInvariant()

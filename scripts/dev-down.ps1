@@ -53,7 +53,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env.ps1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$composeDir = Join-Path $repoRoot 'platform\compose'
+$composeDir = Join-Path $repoRoot 'platform/compose'
 $composeArgs = @(
     '-f', (Join-Path $composeDir 'postgres.yml'),
     '-f', (Join-Path $composeDir 'kafka.yml'),

@@ -31,13 +31,23 @@
 .PARAMETER SkipImageBuild
   Scan an existing image with that tag instead of running docker build.
 
+.PARAMETER Only
+  P19: run only these steps (gitleaks, trivy-fs, trivy-image, sbom-java, sbom-web); default all. The
+  CI jobs use it to run one gate each (.github/workflows/ci.yml); the gate rules are unchanged.
+
+  Windows (local) and Linux (CI): Maven through Invoke-Mvnw (scripts/env.ps1); on Linux the reports
+  folder is made writable for the non-root gitleaks container user.
+
 .EXAMPLE
   pwsh -NoProfile -File scripts/security-scan.ps1
+  pwsh -NoProfile -File scripts/security-scan.ps1 -Only gitleaks
 #>
 [CmdletBinding()]
 param(
     [string]$ImageTag = 'rota-api:p18',
-    [switch]$SkipImageBuild
+    [switch]$SkipImageBuild,
+    [ValidateSet('gitleaks', 'trivy-fs', 'trivy-image', 'sbom-java', 'sbom-web')]
+    [string[]]$Only = @('gitleaks', 'trivy-fs', 'trivy-image', 'sbom-java', 'sbom-web')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,14 +55,15 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env.ps1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$reports = Join-Path $repoRoot 'docs\security\reports'
+$reports = Join-Path $repoRoot 'docs/security/reports'
 New-Item -ItemType Directory -Force -Path $reports | Out-Null
+# Linux: bind-mounted folders keep host permissions; the gitleaks image user is not the runner user.
+if (-not $IsWindows) { & chmod a+rwx $reports }
 
 # Images from VERSIONS.md (P18 rows); keep in step (verify_p18 checks).
 $gitleaksImage = 'zricethezav/gitleaks:v8.30.1'
 $trivyImage = 'aquasec/trivy:0.77.0'
 $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
-$mvnw = Join-Path $repoRoot 'mvnw.cmd'
 
 $script:Steps = [ordered]@{}
 function Set-Step {
@@ -86,21 +97,24 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # --- gitleaks: git history, redacted; exit 1 = leaks found ---
-$gitleaksReport = Join-Path $reports 'gitleaks.json'
-Remove-Item $gitleaksReport -ErrorAction SilentlyContinue
-# safe.directory: the bind mount is owned by another uid than the container user (UNVERIFIED, P18 S3)
-& docker run --rm -v "${repoRoot}:/repo" --entrypoint sh $gitleaksImage -c `
-    'git config --global --add safe.directory /repo && gitleaks detect --source /repo --redact --no-banner --report-format json --report-path /repo/docs/security/reports/gitleaks.json --exit-code 1' | Out-Host
-$gitleaksExit = $LASTEXITCODE
-$leaks = if (Test-Path $gitleaksReport) { @(Get-Content $gitleaksReport -Raw | ConvertFrom-Json).Count } else { -1 }
-if ($gitleaksExit -eq 0 -and $leaks -eq 0) { Set-Step 'gitleaks' OK 'no leaks' }
-elseif ($gitleaksExit -eq 1 -and $leaks -gt 0) { Set-Step 'gitleaks' FAIL "$leaks finding(s), see docs/security/reports/gitleaks.json" }
-else { Set-Step 'gitleaks' FAIL "gitleaks exit $gitleaksExit, report entries $leaks" }
+$leaks = $null
+if ($Only -contains 'gitleaks') {
+    $gitleaksReport = Join-Path $reports 'gitleaks.json'
+    Remove-Item $gitleaksReport -ErrorAction SilentlyContinue
+    # safe.directory: the bind mount is owned by another uid than the container user (UNVERIFIED, P18 S3)
+    & docker run --rm -v "${repoRoot}:/repo" --entrypoint sh $gitleaksImage -c `
+        'git config --global --add safe.directory /repo && gitleaks detect --source /repo --redact --no-banner --report-format json --report-path /repo/docs/security/reports/gitleaks.json --exit-code 1' | Out-Host
+    $gitleaksExit = $LASTEXITCODE
+    $leaks = if (Test-Path $gitleaksReport) { @(Get-Content $gitleaksReport -Raw | ConvertFrom-Json).Count } else { -1 }
+    if ($gitleaksExit -eq 0 -and $leaks -eq 0) { Set-Step 'gitleaks' OK 'no leaks' }
+    elseif ($gitleaksExit -eq 1 -and $leaks -gt 0) { Set-Step 'gitleaks' FAIL "$leaks finding(s), see docs/security/reports/gitleaks.json" }
+    else { Set-Step 'gitleaks' FAIL "gitleaks exit $gitleaksExit, report entries $leaks" }
+}
 
 # --- Trivy common arguments: shared DB cache volume, .trivyignore, JSON, never fail by itself ---
 # Local Maven cache: Trivy resolves pom.xml parent/BOM versions from ~/.m2/repository when it is
 # present. Without it the scan queries Maven Central, which rate-limits this host (HTTP 429).
-$m2 = Join-Path $HOME '.m2\repository'
+$m2 = Join-Path $HOME '.m2/repository'
 $trivyMounts = @('-v', 'rota-trivycache:/cache', '-v', "${repoRoot}:/repo:ro", '-v', "${reports}:/reports")
 if (Test-Path $m2) { $trivyMounts += @('-v', "${m2}:/root/.m2/repository:ro") }
 $trivyRun = @('run', '--rm') + $trivyMounts
@@ -108,23 +122,25 @@ $trivyRun = @('run', '--rm') + $trivyMounts
 $trivyCommon = @('--cache-dir', '/cache', '--ignorefile', '/repo/.trivyignore', '--format', 'json', '--exit-code', '0', '--no-progress', '--timeout', '30m')
 
 # --- trivy fs ---
-& docker @trivyRun $trivyImage fs @trivyCommon --scanners vuln,secret `
-    --skip-dirs '**/target' --skip-dirs '**/node_modules' --skip-dirs '**/.next' --skip-dirs '.git' --skip-dirs 'docs/security/reports' `
-    --output /reports/trivy-fs.json /repo | Out-Host
-$fsReport = Join-Path $reports 'trivy-fs.json'
 $fsCritical = $null
-if ($LASTEXITCODE -eq 0 -and (Test-Path $fsReport)) {
-    $fsCritical = Get-TrivyCriticalCount $fsReport
-    if ($fsCritical -eq 0) { Set-Step 'trivy-fs' OK 'no CRITICAL' }
-    else { Set-Step 'trivy-fs' FAIL "$fsCritical CRITICAL finding(s), see docs/security/reports/trivy-fs.json" }
+if ($Only -contains 'trivy-fs') {
+    & docker @trivyRun $trivyImage fs @trivyCommon --scanners vuln,secret `
+        --skip-dirs '**/target' --skip-dirs '**/node_modules' --skip-dirs '**/.next' --skip-dirs '.git' --skip-dirs 'docs/security/reports' `
+        --output /reports/trivy-fs.json /repo | Out-Host
+    $fsReport = Join-Path $reports 'trivy-fs.json'
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $fsReport)) {
+        $fsCritical = Get-TrivyCriticalCount $fsReport
+        if ($fsCritical -eq 0) { Set-Step 'trivy-fs' OK 'no CRITICAL' }
+        else { Set-Step 'trivy-fs' FAIL "$fsCritical CRITICAL finding(s), see docs/security/reports/trivy-fs.json" }
+    }
+    else { Set-Step 'trivy-fs' FAIL "trivy fs exit $LASTEXITCODE or no report" }
 }
-else { Set-Step 'trivy-fs' FAIL "trivy fs exit $LASTEXITCODE or no report" }
 
 # --- API image: docker build, docker save, trivy image --input ---
 $imageCritical = $null
-$imageOk = $true
-if (-not $SkipImageBuild) {
-    $jar = Get-ChildItem (Join-Path $repoRoot 'bootstrap\target') -Filter 'rota-bootstrap-*.jar' -ErrorAction SilentlyContinue |
+$imageOk = $Only -contains 'trivy-image'
+if ($imageOk -and -not $SkipImageBuild) {
+    $jar = Get-ChildItem (Join-Path $repoRoot 'bootstrap/target') -Filter 'rota-bootstrap-*.jar' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notlike '*.original' }
     if (@($jar).Count -ne 1) {
         Set-Step 'image-build' FAIL "expected one bootstrap/target/rota-bootstrap-*.jar, found $(@($jar).Count); run scripts/build.ps1 first"
@@ -137,7 +153,7 @@ if (-not $SkipImageBuild) {
     }
 }
 if ($imageOk) {
-    $tar = Join-Path $repoRoot 'bootstrap\target\rota-api-image.tar'
+    $tar = Join-Path $repoRoot 'bootstrap/target/rota-api-image.tar'
     try {
         & docker save -o $tar $ImageTag
         if ($LASTEXITCODE -ne 0) { throw "docker save exit $LASTEXITCODE" }
@@ -152,24 +168,27 @@ if ($imageOk) {
     catch { Set-Step 'trivy-image' FAIL $_.Exception.Message }
     finally { Remove-Item $tar -ErrorAction SilentlyContinue }
 }
-else { Set-Step 'trivy-image' FAIL 'skipped (no image)' }
+elseif ($Only -contains 'trivy-image') { Set-Step 'trivy-image' FAIL 'skipped (no image)' }
 
 # --- SBOM Java: aggregate CycloneDX over the reactor (package first so module artifacts resolve) ---
-$javaSbom = Join-Path $reports 'sbom-java.json'
-Remove-Item $javaSbom -ErrorAction SilentlyContinue
-& $mvnw -q -DskipTests package org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
-$built = Join-Path $repoRoot 'target\rota-sbom-java.json'
-if ($LASTEXITCODE -eq 0 -and (Test-Path $built)) {
-    Copy-Item $built $javaSbom -Force
-    Set-Step 'sbom-java' OK 'docs/security/reports/sbom-java.json'
+if ($Only -contains 'sbom-java') {
+    $javaSbom = Join-Path $reports 'sbom-java.json'
+    Remove-Item $javaSbom -ErrorAction SilentlyContinue
+    Invoke-Mvnw -q -DskipTests package org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+    $built = Join-Path $repoRoot 'target/rota-sbom-java.json'
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $built)) {
+        Copy-Item $built $javaSbom -Force
+        Set-Step 'sbom-java' OK 'docs/security/reports/sbom-java.json'
+    }
+    else { Set-Step 'sbom-java' FAIL "cyclonedx-maven-plugin exit $LASTEXITCODE or target/rota-sbom-java.json missing" }
 }
-else { Set-Step 'sbom-java' FAIL "cyclonedx-maven-plugin exit $LASTEXITCODE or target/rota-sbom-java.json missing" }
 
 # --- SBOM web: npm run sbom (web/package.json) from package-lock.json, production dependencies ---
 $webSbom = Join-Path $reports 'sbom-web.json'
-Remove-Item $webSbom -ErrorAction SilentlyContinue
-if (-not (Get-Command $npm -ErrorAction SilentlyContinue)) { Set-Step 'sbom-web' FAIL 'npm not on PATH' }
+if ($Only -notcontains 'sbom-web') { }
+elseif (-not (Get-Command $npm -ErrorAction SilentlyContinue)) { Remove-Item $webSbom -ErrorAction SilentlyContinue; Set-Step 'sbom-web' FAIL 'npm not on PATH' }
 else {
+    Remove-Item $webSbom -ErrorAction SilentlyContinue
     Push-Location (Join-Path $repoRoot 'web')
     try { & $npm run --silent sbom | Out-Host; $npmExit = $LASTEXITCODE }
     finally { Pop-Location }

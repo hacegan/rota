@@ -11,7 +11,12 @@
      image default admin/admin (first run only).
   3. Token: if SONAR_TOKEN in .env is empty or no longer valid, generate a user token and write it into
      .env (gitignored). The token is never printed and never written to a tracked file.
-  4. mvnw -DskipTests package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar against
+  P19 (ADR 0005): before the analysis, ensure project rota exists and uses quality gate "rota-ci":
+     reliability rating A and security rating A on OVERALL code (the CI server is fresh on every
+     run, so new-code conditions would never be evaluated). MQR metric keys first, classic keys as
+     fallback (UNVERIFIED, QUESTIONS.md P19 U4). Idempotent: an existing rota-ci gate is reused.
+  4. Maven wrapper (Invoke-Mvnw: mvnw.cmd on Windows, ./mvnw on Linux)
+     -DskipTests package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar against
      http://127.0.0.1:9000, project key rota (root pom). The token goes in through the SONAR_TOKEN
      environment variable of this process only, not on the command line.
   5. Poll the compute-engine task from target/sonar/report-task.txt, then read the quality gate.
@@ -19,7 +24,8 @@
   7. scripts/dev-down.ps1 -Stack quality (volumes kept; never with a volume-removal flag).
 
   Exit 0: report written and quality gate OK. Exit 1: report written, gate not OK. Exit 2: no report.
-  P18 records the result only (non-blocking in verify_p18); CI enforces it from P19 (ADR 0005).
+  Local verify_p18 records the result only; the CI job "sonar" fails on exit != 0 (P19, ADR 0005).
+  CI creates a throw-away .env from .env.example with generated SONAR_* values (.github/workflows/ci.yml).
   Web API paths and the token type are UNVERIFIED for this SonarQube release (QUESTIONS.md P18 S5).
 
 .EXAMPLE
@@ -35,7 +41,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'env.ps1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$reports = Join-Path $repoRoot 'docs\security\reports'
+$reports = Join-Path $repoRoot 'docs/security/reports'
 New-Item -ItemType Directory -Force -Path $reports | Out-Null
 $reportFile = Join-Path $reports 'sonar-quality-gate.json'
 Remove-Item $reportFile -ErrorAction SilentlyContinue
@@ -111,16 +117,44 @@ try {
     }
     $auth = @{ Authorization = "Bearer $token" }
 
+    # --- P19: project + quality gate rota-ci (overall code; ADR 0005) ---
+    $found = Invoke-RestMethod -Uri "$sonar/api/projects/search?projects=$projectKey" -Headers $admin -TimeoutSec 10
+    if (@($found.components).Count -eq 0) {
+        Invoke-RestMethod -Method Post -Uri "$sonar/api/projects/create" -Headers $admin -Body @{ project = $projectKey; name = $projectKey } -TimeoutSec 30 | Out-Null
+    }
+    $gateName = 'rota-ci'
+    $gateExists = $true
+    try { Invoke-RestMethod -Uri "$sonar/api/qualitygates/show?name=$gateName" -Headers $admin -TimeoutSec 10 | Out-Null }
+    catch { $gateExists = $false }
+    if (-not $gateExists) {
+        Invoke-RestMethod -Method Post -Uri "$sonar/api/qualitygates/create" -Headers $admin -Body @{ name = $gateName } -TimeoutSec 30 | Out-Null
+        # rating 1 = A; GT 1 fails on anything worse than A
+        foreach ($pair in @(@('software_quality_reliability_rating', 'reliability_rating'), @('software_quality_security_rating', 'security_rating'))) {
+            $added = $false
+            foreach ($metric in $pair) {
+                try {
+                    Invoke-RestMethod -Method Post -Uri "$sonar/api/qualitygates/create_condition" -Headers $admin `
+                        -Body @{ gateName = $gateName; metric = $metric; op = 'GT'; error = '1' } -TimeoutSec 30 | Out-Null
+                    $added = $true; break
+                }
+                catch { Write-Host "Metric $metric not accepted, trying the next key." -ForegroundColor Yellow }
+            }
+            if (-not $added) { throw "no condition could be added for $($pair -join ' / ')" }
+        }
+        Write-Host "Quality gate $gateName created." -ForegroundColor Green
+    }
+    Invoke-RestMethod -Method Post -Uri "$sonar/api/qualitygates/select" -Headers $admin -Body @{ gateName = $gateName; projectKey = $projectKey } -TimeoutSec 30 | Out-Null
+
     # --- analysis ---
     $env:SONAR_TOKEN = $token
     try {
-        & (Join-Path $repoRoot 'mvnw.cmd') -q -DskipTests package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar `
+        Invoke-Mvnw -q -DskipTests package org.sonarsource.scanner.maven:sonar-maven-plugin:sonar `
             "-Dsonar.host.url=$sonar" "-Dsonar.projectKey=$projectKey"
         if ($LASTEXITCODE -ne 0) { throw "sonar-maven-plugin exit $LASTEXITCODE" }
     }
     finally { Remove-Item Env:SONAR_TOKEN -ErrorAction SilentlyContinue }
 
-    $taskFile = Join-Path $repoRoot 'target\sonar\report-task.txt'
+    $taskFile = Join-Path $repoRoot 'target/sonar/report-task.txt'
     if (-not (Test-Path $taskFile)) { throw 'target/sonar/report-task.txt missing after the analysis' }
     $ceTaskId = (Get-Content $taskFile | Where-Object { $_ -like 'ceTaskId=*' } | Select-Object -First 1) -replace '^ceTaskId=', ''
     if (-not $ceTaskId) { throw 'no ceTaskId in report-task.txt' }
@@ -140,10 +174,11 @@ try {
         generatedAt = (Get-Date).ToUniversalTime().ToString('o')
         projectKey  = $projectKey
         analysisId  = $task.analysisId
+        qualityGateName = $gateName
         qualityGate = $gate.status
         conditions  = $gate.conditions
         dashboard   = "$sonar/dashboard?id=$projectKey"
-        enforcement = 'recorded only in P18; CI enforces from P19 (ADR 0005)'
+        enforcement = 'recorded only by local verify_p18; blocking in the CI job sonar (P19, ADR 0005)'
     } | ConvertTo-Json -Depth 6 | Set-Content $reportFile -Encoding utf8
 
     $color = if ($gate.status -eq 'OK') { 'Green' } else { 'Yellow' }

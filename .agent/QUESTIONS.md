@@ -1094,3 +1094,116 @@ Company Claude sandbox, files only. Nothing was built, run or scanned; confirm o
 - **T7 MockMvc and filters.** Existing tests build MockMvc without filters, so they are unaffected.
   `SecurityHardeningTest` adds the filter explicitly. The P08 E2E runs the real server with the
   filter (valid requests unchanged).
+
+## P19 — CI/CD on GitHub Actions (2026-12-04)
+
+Company Claude sandbox, files only. Nothing was built, run, linted or pushed. The local
+`verify p19` confirms the static parts and actionlint. The first GitHub run confirms the rest.
+
+### U. UNVERIFIED (confirm on the local verify / first CI run)
+
+- **U1 setup-java version string.** `java-version: '27.0.1'` with `distribution: temurin` is
+  expected to resolve to the VERSIONS.md JDK `27.0.1+100000004`. If setup-java v6.3.0 cannot match
+  it, use `'27'`.
+- **U2 Node version (not in VERSIONS.md).** `NODE_VERSION: '26'` in ci.yml is the major of the local
+  verify (`node v26.13.1`, STATE P18). It is not a resolved VERSIONS.md row: resolve a Node row
+  (with evidence) and update ci.yml before DONE.
+- **U3 Runner image `ubuntu-24.04`.** Assumed:
+  - preinstalled pwsh 7, Docker with compose v2, and `sh`;
+  - `npx playwright install --with-deps chromium` works there;
+  - the label still exists in Dec 2026.
+
+  If GitHub has retired it, use the current `ubuntu-<version>` label (verify_p19 accepts any
+  `ubuntu-*` label).
+- **U4 Sonar quality-gate API (26.x).** These calls are used by `sonar-scan.ps1`:
+  - `GET /api/projects/search?projects=`;
+  - `POST /api/projects/create` (project, name);
+  - `GET /api/qualitygates/show?name=` (fails when the gate is missing);
+  - `POST /api/qualitygates/create` (name);
+  - `POST /api/qualitygates/create_condition` (gateName, metric, op=GT, error=1);
+  - `POST /api/qualitygates/select` (gateName, projectKey).
+
+  Metric keys: MQR `software_quality_reliability_rating` / `software_quality_security_rating`, then
+  classic `reliability_rating` / `security_rating` as fallback.
+
+  **Risk:** if the current code has a bug or vulnerability rated worse than A, the CI gate is red on
+  the first run. That is a real finding, not a setup error. Fix it, or decide (with an ADR note)
+  whether to relax a condition.
+- **U5 Linux bind mounts.** On a Linux runner, folder permissions are real:
+  - `security-scan.ps1` and `zap-baseline.ps1` run `chmod a+rwx docs/security/reports`, because the
+    gitleaks and zap container users differ from the runner user.
+  - Trivy runs as root, so its reports are root-owned. They are still readable for the artifact
+    upload.
+  - gitleaks still needs `safe.directory` (P18 S3).
+- **U6 ZAP rules file.** `zap-baseline.py -c zap-rules.tsv` reads the file relative to `/zap/wrk`;
+  the script copies it into the reports folder. Things to confirm:
+  - the tab-separated format `id<TAB>ACTION<TAB>(name)`;
+  - the rule IDs 10021, 10020, 10038, 10037, 90022 and 10049 in ZAP 2.17.1;
+  - that `--add-host host.docker.internal:host-gateway` reaches the API on a Linux runner.
+
+  If 10020/10038 only fire on HTML responses, they never trigger for the JSON API. That is
+  harmless.
+- **U7 SonarQube on a runner.** A throw-away stack per run (`dev-up.ps1 -Stack quality` with a
+  generated `.env`). Things to confirm:
+  - start-up within the 600 s timeout;
+  - memory on the standard runner;
+  - `SONAR_SEARCH_JAVAADDITIONALOPTS` still avoiding `vm.max_map_count` (P18 S7).
+
+  The local run has never produced a Sonar report (STATE P18: no `.env`), so this whole path is
+  untested.
+- **U8 Release.**
+  - build-push-action v7.4.0 on the default docker driver, with `provenance: false` and `sbom: false`
+    and `outputs.digest` set after the push;
+  - cosign from cosign-installer v4.1.4 (its default cosign release), with `sign --yes` and
+    `attest --yes --type cyclonedx --predicate`;
+  - a new GHCR package is private by default. Make it public by hand if wanted.
+- **U9 Branch protection API.** The PUT body shape:
+  - `checks` with and without `app_id`;
+  - `restrictions: null` on a user-owned repository;
+  - `lock_branch`, `allow_fork_syncing` and `block_creations` accepted;
+  - the 404 text "Branch not protected";
+  - required signatures (a separate endpoint) untouched by the PUT.
+- **U10 actionlint in Docker.** `docker run --rm -v <repo>:/repo --workdir /repo
+  rhysd/actionlint:1.7.12 -color <files>`, assuming the image entrypoint is actionlint. The `run:`
+  blocks are pwsh, so shellcheck does not apply.
+- **U11 `sh mvnw`.** The Maven Wrapper 3.3.4 only-script `mvnw` is POSIX sh. It is run through `sh`,
+  because the exec bit may be missing on a checkout made from Windows. On first use in CI it
+  downloads Maven from `distributionUrl`.
+- **U12 Rate limits.** In CI, Trivy downloads its DB per run, and `trivy fs` resolves pom versions.
+  `~/.m2/repository` is mounted after `build.ps1` (P18 fix). Maven Central or GHCR rate limits could
+  make a job flaky.
+
+### V. P19 decisions
+
+- **V1 Scripts, not marketplace actions.**
+  - CI calls the local scripts with the VERSIONS.md images. Only the 7 actions recorded in
+    VERSIONS.md are used.
+  - No download-artifact action is pinned, so each Java job builds the jar itself (cached Maven
+    repository).
+- **V2 Throw-away Sonar with an overall-code gate `rota-ci`** (ADR 0005 amendment). There are no
+  repository secrets, so fork PRs can run every required check.
+- **V3 Cross-platform scope.**
+  - Changed: `env.ps1`, `build.ps1`, `test.ps1`, `security-scan.ps1`, `sonar-scan.ps1`,
+    `zap-baseline.ps1`, and `dev-up.ps1` / `dev-down.ps1` (compose path only).
+  - `verify_p08.ps1` was already cross-platform; it is unchanged and runs in CI as is.
+  - Left Windows-oriented: the older `verify_p01`–`verify_p18`, `run-api*.ps1`, `preflight.ps1` and
+    `register-outbox-connector.ps1`. They run only on local Windows.
+- **V4 env.ps1 order.**
+  1. `JAVA_HOME`, if it is JDK 27 (checked with the `release` file);
+  2. `.agent/MACHINE.md`;
+  3. the Windows Adoptium folders;
+  4. Linux `/usr/lib/jvm/*27*`.
+
+  `MACHINE.md` is written only on Windows. Before, `MACHINE.md` came first, so a different JDK 27 in
+  `JAVA_HOME` now wins locally.
+- **V5 Branch protection.**
+  - Added: the 8 checks and strict mode.
+  - Not changed: `enforce_admins` and reviews. The company PowerShell pushes to `main` directly, and
+    a single maintainer cannot approve his own PRs. Both are listed as manual options in
+    `docs/ci/BRANCH-PROTECTION.md`.
+- **V6 Release.**
+  - Image tag = the git tag only (no `latest`).
+  - The attested SBOM is the Java aggregate (`sbom-java.json`), not an OS-package SBOM of the image.
+  - Signing and attestation go through cosign. The BuildKit attestations are off.
+- **V7 Node version.** The `NODE_VERSION` value in ci.yml is an exception to "versions only from
+  VERSIONS.md", pending U2.
