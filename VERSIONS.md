@@ -934,3 +934,106 @@ Temurin 27 is available for x64 Linux JDK. Recorded semver: **27.0.1+100000004**
 | --- | --- | --- |
 | `rhysd/actionlint` (Docker image) | 1.7.12 | https://hub.docker.com/v2/repositories/rhysd/actionlint/tags |
 | Eclipse Temurin 27 JDK (x64 Linux) | 27.0.1+100000004 | https://api.adoptium.net/v3/assets/latest/27/hotspot?architecture=x64&image_type=jdk&os=linux&vendor=eclipse |
+
+## P20 — Kubernetes and GitOps tooling (resolved 2026-12-04)
+
+Local toolchain, read from the installed binaries (not guessed):
+
+```powershell
+kind --version
+helm version
+kubectl version --client=true
+```
+
+Output:
+
+```text
+kind version 0.33.0
+version.BuildInfo{Version:"v4.3.2", GitCommit:"8346aaa55e7161f7c547212d0a87f01367976727", GitTreeState:"clean", GoVersion:"go1.27.4", KubeClientVersion:"v1.37"}
+Client Version: v1.36.1
+Kustomize Version: v5.8.1
+```
+
+| Tool | Version |
+| --- | --- |
+| `kind` | 0.33.0 |
+| `helm` | v4.3.2 |
+| `kubectl` (client) | v1.36.1 |
+
+### kindest/node image tag (Docker Hub)
+
+Command:
+
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/kindest/node/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Output (first 12 of the first page):
+
+```text
+v1.37.0
+v1.36.4
+v1.35.8
+v1.34.11
+v1.37.0-rc.1
+v1.33.12
+v1.34.8
+v1.35.5
+v1.36.1
+v1.35.1
+v1.35.0
+v1.31.14
+```
+
+All 179 tags were paged (`page=1..2`) and sorted as semver, excluding `latest`, `-rc*`, `-beta*`
+and `-alpha*`. Highest stable numeric tag: **v1.37.0** (next: v1.36.4, v1.36.1, v1.35.8).
+
+### Argo CD Helm chart (argo-helm index)
+
+Command (the index is YAML, so `Invoke-RestMethod` returns raw text; it was parsed as YAML to read
+`entries.'argo-cd'[0]`):
+
+```powershell
+$i=Invoke-RestMethod "https://argoproj.github.io/argo-helm/index.yaml"
+$i.entries.'argo-cd'[0] | Select-Object version, appVersion
+```
+
+Output (`entries.'argo-cd'[0]`, 971 chart versions in the index):
+
+```text
+version  appVersion
+10.20.4  v3.6.4
+```
+
+Entries 0-3: `10.20.4` (v3.6.4, 2026-12-02), `10.20.3` (v3.6.4), `10.20.2` (v3.6.3),
+`10.20.1` (v3.6.3). Highest entry is a stable release. Chart **10.20.4**, app **v3.6.4**.
+
+### Istio Helm chart (istio-release charts index, recorded for P21)
+
+Command (same YAML note as Argo CD):
+
+```powershell
+$s=Invoke-RestMethod "https://istio-release.storage.googleapis.com/charts/index.yaml"
+$s.entries.base[0] | Select-Object version, appVersion
+```
+
+Output (`entries.base[0]`, 245 chart versions in the index):
+
+```text
+version      appVersion
+1.31.0-rc.0  1.31.0-rc.0
+```
+
+`entries.base[0]` is a **pre-release** (`1.31.0-rc.0`, created 2026-08-19); the index has 78
+pre-releases and **no** `1.31.0` GA. Entries 0-10 are `1.31.0-rc.0`, `1.31.0-beta.2`,
+`1.31.0-beta.1`, `1.31.0-beta.0`, `1.31.0-alpha.2`, `1.31.0-alpha.1`, `1.31.0-alpha.0`, `1.30.9`,
+`1.30.8`, `1.30.7`, `1.30.6`. The newest entry by `created` is `1.30.9` (2026-12-02).
+
+Following this file's GA-only rule (exclude `-rc*`, `-beta*`, `-alpha*`), the resolved chart is
+**1.30.9** (appVersion `1.30.9`), not the `1.31.0-rc.0` that `[0]` happens to return.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `kindest/node` (Docker image) | v1.37.0 | https://hub.docker.com/v2/repositories/kindest/node/tags |
+| `argo-cd` Helm chart | 10.20.4 (app v3.6.4) | https://argoproj.github.io/argo-helm/index.yaml |
+| `base` Istio Helm chart | 1.30.9 (app 1.30.9) | https://istio-release.storage.googleapis.com/charts/index.yaml |
