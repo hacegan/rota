@@ -5,23 +5,62 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** BLOCKED (2026-12-04). Local `verify p19` exit 0 and local Sonar gate `rota-ci` OK, but
-  the real `ci.yml` run `47309951749` (head `e11f4b1`) fails on **gitleaks**: 5 findings, all
-  `generic-api-key` in `docs/security/reports/sonar-issues.json` at commit `1ec8b3a`. That file is a
-  generated report I force-added (`git add -f`) in `chore: export sonar issues for P19`; the P18
-  policy gitignores `docs/security/reports/*` precisely so scan output is not committed. The issue
-  `key` values (UUIDs) trip the generic-API-key rule. No real secret is involved, but the gate is
-  unchanged and must not be weakened.
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04). The company Claude sandbox wrote the gitleaks
+  remedy Samet decided on (no history rewrite, no force push, no removed check, no threshold
+  change): `.gitleaks.toml` with one narrow allowlist entry, ADR 0006, AGENTS.md hard rule 9, and
+  the `git rm --cached` commands in HANDOFF. Nothing was run or committed.
+- **Before this:** BLOCKED. `ci.yml` run `47309951749` (head `e11f4b1`) failed on **gitleaks**: 5
+  `generic-api-key` findings in `docs/security/reports/sonar-issues.json` at `1ec8b3a`. These are
+  Sonar issue UUIDs in a report that was force-added by mistake.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); sonar-scan exit 0 (gate OK);
   gitleaks exit 1 (5 findings, reproduced locally) - see "P19 CI BLOCKED (2026-12-04, `e11f4b1`)".
-- **Next action:** Samet/Opus decision, then Opus does the work. Options that keep gitleaks blocking:
-  (a) untrack the 3 generated reports (`git rm --cached`) so they follow the P18 policy, and add a
-  narrow, reviewed gitleaks allowlist for `docs/security/reports/` generated output - the findings
-  stay in `1ec8b3a` history either way; (b) approve a history rewrite / force push to drop the blob
-  (forbidden for opencode without explicit approval, AGENTS.md). Do **not** mark P19 DONE and do
-  **not** run `scripts/apply-branch-protection.ps1` until `ci.yml` is 8/8 green.
+- **Next action:** local Windows, in this order (exact commands in `.agent/HANDOFF.md`):
+  1. `git pull --rebase`;
+  2. `git rm --cached` the 3 Sonar reports (the files stay on disk);
+  3. confirm the 5 `Secret` values in `.agent/gitleaks-ci/gitleaks.json` (QUESTIONS X3);
+  4. `security-scan.ps1 -Only gitleaks`, expecting exit 0 and 0 findings;
+  5. the narrowness probe, expecting 1 finding;
+  6. `verify p19`;
+  7. commit and push; `ci.yml` must be 8/8 green;
+  8. only then: P19 DONE and `scripts/apply-branch-protection.ps1`.
+
+## P19 gitleaks remedy (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+
+Decision (Samet): no history rewrite, no force push, no check removal, no threshold change. Untrack
+the generated reports and add a narrow allowlist. Each file was written to the device, then staged
+back and compared byte for byte (sizes are in the session report).
+
+- **New: `.gitleaks.toml`.** `[extend] useDefault = true` (all built-in rules stay) plus ONE
+  `[[allowlists]]` entry. It is narrowed four ways at once:
+  - `targetRules = ["generic-api-key"]`;
+  - `condition = "AND"`;
+  - `paths = ['^docs/security/reports/sonar-issues\.json$']`;
+  - `regexTarget = "secret"` with 5 exact anchored UUIDs.
+
+  Each entry has a justification comment. There is no directory exclusion, no commit allowlist and
+  no stopword.
+- **New: `docs/adr/0006-scanner-reports-are-ci-artifacts.md`.** It records:
+  - reports are CI artifacts and never repository content;
+  - the false-positive evidence;
+  - the exact allowlist scope (a table of the 5 values with line and Sonar issue);
+  - why the history rewrite was rejected;
+  - the rejected alternatives.
+- **Changed: `AGENTS.md`.** Hard rule 9: never `git add -f` a generated scanner report; reports are
+  CI artifacts; allowlists must be narrow and justified.
+- **Changed: QUESTIONS.md P19 X1–X4.**
+  - X1: the `[[allowlists]]` schema for v8.30.1 is UNVERIFIED, with fallbacks that never widen the
+    allowlist.
+  - X2: config auto-discovery from `--source`.
+  - X3: the CI artifact `.agent/gitleaks-ci/gitleaks.json` is not on the company device. The 5
+    values come from the same analysis' `sonar-issues.json`, at the exact finding lines.
+  - X4: the narrowness probe.
+- **Untracking (local runs it):** `git rm --cached` on `sonar-issues.json`, `sonar-hotspots.json` and
+  `sonar-quality-gate.json`. `.gitignore` already ignores `docs/security/reports/*`, so it is
+  unchanged.
+- **Unchanged:** `scripts/security-scan.ps1`, `.github/workflows/ci.yml`, the gitleaks image pin, and
+  the gitleaks job (blocking, full history).
 
 ## P19 CI BLOCKED (2026-12-04, `e11f4b1`)
 
