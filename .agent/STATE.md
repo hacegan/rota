@@ -5,26 +5,79 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04). The company Claude sandbox wrote the gitleaks
-  remedy Samet decided on (no history rewrite, no force push, no removed check, no threshold
-  change): `.gitleaks.toml` with one narrow allowlist entry, ADR 0006, AGENTS.md hard rule 9, and
-  the `git rm --cached` commands in HANDOFF. Nothing was run or committed.
-- **Before this:** BLOCKED. `ci.yml` run `47309951749` (head `e11f4b1`) failed on **gitleaks**: 5
-  `generic-api-key` findings in `docs/security/reports/sonar-issues.json` at `1ec8b3a`. These are
-  Sonar issue UUIDs in a report that was force-added by mistake.
+- **Status:** LOCAL_GREEN (2026-12-04). Generated Sonar reports untracked (`git rm --cached`, files
+  kept on disk), ADR 0006 allowlist in `.gitleaks.toml` confirmed narrow. Local gitleaks exit 0 (no
+  leaks, 73 commits) and `verify p19` exit 0 (14 OK). Waiting on `ci.yml` for this commit (8/8).
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); sonar-scan exit 0 (gate OK);
-  gitleaks exit 1 (5 findings, reproduced locally) - see "P19 CI BLOCKED (2026-12-04, `e11f4b1`)".
-- **Next action:** local Windows, in this order (exact commands in `.agent/HANDOFF.md`):
-  1. `git pull --rebase`;
-  2. `git rm --cached` the 3 Sonar reports (the files stay on disk);
-  3. confirm the 5 `Secret` values in `.agent/gitleaks-ci/gitleaks.json` (QUESTIONS X3);
-  4. `security-scan.ps1 -Only gitleaks`, expecting exit 0 and 0 findings;
-  5. the narrowness probe, expecting 1 finding;
-  6. `verify p19`;
-  7. commit and push; `ci.yml` must be 8/8 green;
-  8. only then: P19 DONE and `scripts/apply-branch-protection.ps1`.
+- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks) -
+  see "P19 gitleaks clean after untracking (2026-12-04, `c8cc77c`)".
+- **Next action:** `gh run list --branch main --limit 1`, then `gh run watch <RUN_ID>
+  --exit-status`. Only if 8/8 green: mark P19 DONE and run
+  `scripts/apply-branch-protection.ps1 -DryRun` then without `-DryRun`.
+
+## P19 gitleaks clean after untracking (2026-12-04, `c8cc77c`)
+
+`git pull --rebase origin main` fast-forwarded `d8fe977..c8cc77c`
+(`fix: narrow gitleaks false-positive allowlist, adr 0006 [P19]`: `.gitleaks.toml`,
+`docs/adr/0006-scanner-reports-are-ci-artifacts.md`, `AGENTS.md` rule 9, HANDOFF, QUESTIONS, STATE).
+
+### 1. Untrack (files kept on disk)
+
+```text
+git rm --cached docs/security/reports/sonar-issues.json docs/security/reports/sonar-hotspots.json docs/security/reports/sonar-quality-gate.json
+rm 'docs/security/reports/sonar-hotspots.json'
+rm 'docs/security/reports/sonar-issues.json'
+rm 'docs/security/reports/sonar-quality-gate.json'
+git ls-files docs/security/reports   -> docs/security/reports/README.md   (only)
+Test-Path docs/security/reports/sonar-issues.json   -> True
+git status --short docs/security/reports   -> D for the 3 files, no "??"
+```
+
+### 2. Allowlisted values confirmed (QUESTIONS X3)
+
+The CI artifact `.agent/gitleaks-ci/gitleaks.json` is redacted (`Secret`: `REDACTED`), so the values
+were confirmed against the committed blob:
+
+```text
+git show 1ec8b3a:docs/security/reports/sonar-issues.json  (lines with "key")
+8 -> ca16d022-b2c7-4566-a82f-cfe5a89e1c9e
+78 -> 3a5b2146-5032-4e0b-8097-2055a21cdc7c
+148 -> 89916053-8e3a-40e9-9042-dc43f5eaa0c4
+192 -> 393fcf8e-6338-4a57-87ab-79a12a786e0f
+242 -> b3fff374-1bbc-4ef3-870c-78f5edc5ded3
+```
+
+All five match `.gitleaks.toml` exactly; nothing was widened.
+
+### 3. gitleaks - `pwsh -NoProfile -File scripts/security-scan.ps1 -Only gitleaks` -> exit 0
+
+```text
+10:22AM INF 73 commits scanned.
+10:22AM INF scanned ~1754975 bytes (1.75 MB) in 32.6s
+10:22AM INF no leaks found
+OK    gitleaks     no leaks
+Security scan passed.
+```
+
+Narrowness probe (fresh random UUID in a `key` field, same config): `leaks found: 1`,
+`PROBE_EXIT=1` - the default rules still run, the allowlist covers only the 5 exact values in that
+one path. The config schema was accepted by gitleaks v8.30.1 (no load error); no `--config` flag was
+needed in `security-scan.ps1`.
+
+### 4. p19 - `pwsh -NoProfile -File scripts/verify.ps1 p19` -> exit 0
+
+```text
+OK    placement / static / pins / runners / perms / ci / release / xplat / actionlint / protect
+OK    build       scripts/build.ps1
+OK    test        scripts/test.ps1
+OK    reports     hardening, synchronous API, CORS and default wiring green
+OK    archunit    all ArchUnit rules (unchanged) green
+P19 verify: 14 OK, 0 WARN, 0 FAIL
+```
+
+Captures: `.agent/gitleaks_local.out.txt` + `.exit.txt` (=0), `.agent/verify_p19.out.txt` +
+`.exit.txt` (=0). Gates untouched: `security-scan.ps1`, `ci.yml`, `.gitignore`, the gitleaks pin.
 
 ## P19 gitleaks remedy (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
 
