@@ -5,14 +5,73 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** LOCAL_VERIFY_GREEN (2026-12-04). p08 and p19 both exit 0; waiting on the first real
-  `ci.yml` run on `main` before DONE.
+- **Status:** BLOCKED (2026-12-04). Local verify is green, the workflows run, but the first `ci.yml`
+  run on `main` failed: `sonar-quality-gate` -> quality gate `rota-ci` = ERROR (reliability rating 4,
+  security rating 3, both threshold "worse than 1/A"). 7 of 8 jobs green.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK / 0 WARN / 0 FAIL); p19 exit 0 (14 OK / 0 WARN / 0 FAIL) -
-  see "P19 local verify (GREEN, 2026-12-04)" below.
-- **Next action:** commit + push, watch the first `ci.yml` run on `main`, record URL + conclusion
-  here, then mark P19 DONE and run `scripts/apply-branch-protection.ps1`.
+- **Latest verify:** p08 exit 0 (10 OK / 0 WARN / 0 FAIL); p19 exit 0 (14 OK / 0 WARN / 0 FAIL);
+  CI run 47302453555 -> `failure` - see "P19 first CI run (BLOCKED, run 47302453555)" below.
+- **Next action:** Opus/Samet: fix the code issues behind the Sonar reliability (D) and security (C)
+  ratings, or get an explicit decision to change the gate in ADR 0005. Do **not** relax the gate.
+  Then push and get a green `ci.yml` run; only then mark P19 DONE and run
+  `scripts/apply-branch-protection.ps1`.
+
+## P19 first CI run (BLOCKED, run 47302453555)
+
+Push `d82e3a2` (`feat: activate github actions ci and release [P19]`) triggered the first real run.
+
+- Run: `https://github.com/hacegan/rota/actions/runs/47302453555`, head `d82e3a2`, conclusion **failure**.
+- Jobs (8/8 present, 7 green):
+
+```text
+e2e-playwright        success   144937119159
+sonar-quality-gate    failure   144937119464
+web-typecheck-build   success   144937119555
+trivy                 success   144937119560
+zap-baseline          success   144937119562
+gitleaks              success   144937119576
+build-test-archunit   success   144937119614
+sbom                  success   144937119742
+```
+
+- Failing job log (`gh run view 47302453555 --job 144937119464 --log`), last lines:
+
+```text
+rota-sonarqube is healthy on http://127.0.0.1:9000.
+SonarQube admin password set from .env.
+Quality gate rota-ci created.
+Sonar quality gate: ERROR (docs/security/reports/sonar-quality-gate.json)
+##[error]Process completed with exit code 1.
+```
+
+- Gate detail from the uploaded `sonar-quality-gate` artifact
+  (`sonar-quality-gate.json`, artifact 15824741656):
+
+```json
+{
+  "projectKey": "rota",
+  "analysisId": "137cb928-7579-466b-9d1d-43894a19fef2",
+  "qualityGateName": "rota-ci",
+  "qualityGate": "ERROR",
+  "conditions": [
+    { "status": "ERROR", "metricKey": "software_quality_reliability_rating",
+      "comparator": "GT", "errorThreshold": "1", "actualValue": "4" },
+    { "status": "ERROR", "metricKey": "software_quality_security_rating",
+      "comparator": "GT", "errorThreshold": "1", "actualValue": "3" }
+  ]
+}
+```
+
+- This is the ADR 0005 gate as designed (`scripts/sonar-scan.ps1` creates exactly those two
+  conditions with `op=GT error=1`), evaluated for the first time. P18 recorded Sonar as WARN because
+  no local `.env` existed, so this is the first real rating. The ratings are driven by code issues
+  (reliability D, security C), not by a CI/plumbing defect, and the CI logs/artifacts do not carry
+  the issue list (the SonarQube container and its volumes are per-run and gone).
+- No gate was weakened and no check was disabled. Fixing the ratings is code work (Opus/Samet), so
+  this session stops here. The `.agent/STATE.md` edit for this BLOCKED record is **uncommitted**;
+  commit it only on request.
+- Later CI runs, if any, are separate; this record is for run 47302453555.
 
 ## P19 local verify (GREEN, 2026-12-04)
 
