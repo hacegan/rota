@@ -5,14 +5,77 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** LOCAL_GREEN (2026-12-04). `verify p19` exit 0 and local Sonar gate `rota-ci` OK
-  (exit 0, 0 open issues, 0 hotspots). Waiting on the real `ci.yml` run for `295f502` before DONE.
+- **Status:** BLOCKED (2026-12-04). Local `verify p19` exit 0 and local Sonar gate `rota-ci` OK, but
+  the real `ci.yml` run `47309951749` (head `e11f4b1`) fails on **gitleaks**: 5 findings, all
+  `generic-api-key` in `docs/security/reports/sonar-issues.json` at commit `1ec8b3a`. That file is a
+  generated report I force-added (`git add -f`) in `chore: export sonar issues for P19`; the P18
+  policy gitignores `docs/security/reports/*` precisely so scan output is not committed. The issue
+  `key` values (UUIDs) trip the generic-API-key rule. No real secret is involved, but the gate is
+  unchanged and must not be weakened.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); sonar-scan exit 0 (gate OK) -
-  see "P19 local green (2026-12-04, 295f502)" below.
-- **Next action:** commit + push, watch the `ci.yml` run on `main`, record URL + conclusion, then
-  mark P19 DONE and run `scripts/apply-branch-protection.ps1`.
+- **Latest verify:** p19 exit 0 (14 OK / 0 WARN / 0 FAIL); sonar-scan exit 0 (gate OK);
+  gitleaks exit 1 (5 findings, reproduced locally) - see "P19 CI BLOCKED (2026-12-04, `e11f4b1`)".
+- **Next action:** Samet/Opus decision, then Opus does the work. Options that keep gitleaks blocking:
+  (a) untrack the 3 generated reports (`git rm --cached`) so they follow the P18 policy, and add a
+  narrow, reviewed gitleaks allowlist for `docs/security/reports/` generated output - the findings
+  stay in `1ec8b3a` history either way; (b) approve a history rewrite / force push to drop the blob
+  (forbidden for opencode without explicit approval, AGENTS.md). Do **not** mark P19 DONE and do
+  **not** run `scripts/apply-branch-protection.ps1` until `ci.yml` is 8/8 green.
+
+## P19 CI BLOCKED (2026-12-04, `e11f4b1`)
+
+Run: https://github.com/hacegan/rota/actions/runs/47309951749 - conclusion `failure`.
+
+| job | conclusion |
+| --- | --- |
+| build-test-archunit | success |
+| e2e-playwright | success |
+| gitleaks | **failure** |
+| sbom | success |
+| sonar-quality-gate | **success** |
+| trivy | success |
+| web-typecheck-build | success |
+| zap-baseline | success |
+
+The Sonar gate now passes in CI (the earlier `47302453555` failure is resolved by `295f502`).
+
+`gitleaks` job log (`gh run view 47309951749 --job 144962455137 --log`):
+
+```text
+9:48AM INF 71 commits scanned.
+9:48AM INF scanned ~1731132 bytes (1.73 MB) in 602ms
+9:48AM WRN leaks found: 5
+FAIL  gitleaks     5 finding(s), see docs/security/reports/gitleaks.json
+Security scan FAILED: gitleaks
+##[error]Process completed with exit code 1.
+```
+
+All 5 findings are identical in shape (artifact `gitleaks-report`, 4319 bytes):
+
+```json
+{"RuleID":"generic-api-key","StartLine":8,"EndLine":8,"File":"docs/security/reports/sonar-issues.json","Commit":"1ec8b3a3b320ea5ed14c280cf54f438c8ae24270","Message":"chore: export sonar issues for P19 [P19]"}
+```
+
+lines 8, 78, 148, 192, 242 - i.e. the `"key": "<uuid>"` field of five Sonar issues.
+
+Local reproduction after `git pull` (run `47308388684`, head `295f502`, shows the same failure):
+
+```text
+pwsh -NoProfile -File scripts/security-scan.ps1 -Only gitleaks   -> exit 1
+9:56AM INF 71 commits scanned.
+9:56AM INF 1.73 MB in 59.2s
+9:56AM WRN leaks found: 5
+FAIL  gitleaks     5 finding(s), see docs/security/reports/gitleaks.json
+```
+
+Captures: `.agent/gitleaks_local.out.txt`, `.agent/gitleaks_local.exit.txt` (=1),
+`.agent/gitleaks-ci/gitleaks.json` (CI artifact). Tracked report files:
+`git ls-files docs/security/reports` -> `README.md`, `sonar-hotspots.json`, `sonar-issues.json`,
+`sonar-quality-gate.json` (the last three should not be tracked).
+
+No gate was weakened: `.gitleaks.toml` does not exist, `scripts/security-scan.ps1` and
+`.github/workflows/ci.yml` are unchanged, branch protection was not applied, P19 is not DONE.
 
 ## P19 local green (2026-12-04, `295f502`)
 
