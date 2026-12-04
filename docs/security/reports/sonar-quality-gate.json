@@ -1,10 +1,24 @@
 {
-  "generatedAt": "2026-12-04T09:21:05.4682687Z",
+  "generatedAt": "2026-12-04T09:47:29.1209321Z",
   "projectKey": "rota",
-  "analysisId": "c627af70-f601-49f4-8198-2c9989cc4f09",
+  "analysisId": "ce248dc2-773b-45d6-8b71-81698b4bfaaf",
   "qualityGateName": "rota-ci",
-  "qualityGate": "ERROR",
+  "qualityGate": "OK",
   "conditions": [
+    {
+      "status": "OK",
+      "metricKey": "new_coverage",
+      "comparator": "LT",
+      "errorThreshold": "80",
+      "actualValue": "0.0"
+    },
+    {
+      "status": "OK",
+      "metricKey": "new_duplicated_lines_density",
+      "comparator": "GT",
+      "errorThreshold": "3",
+      "actualValue": "0.0"
+    },
     {
       "status": "OK",
       "metricKey": "new_violations",
@@ -13,18 +27,18 @@
       "actualValue": "0"
     },
     {
-      "status": "ERROR",
+      "status": "OK",
       "metricKey": "software_quality_reliability_rating",
       "comparator": "GT",
       "errorThreshold": "1",
-      "actualValue": "4"
+      "actualValue": "1"
     },
     {
-      "status": "ERROR",
+      "status": "OK",
       "metricKey": "software_quality_security_rating",
       "comparator": "GT",
       "errorThreshold": "1",
-      "actualValue": "3"
+      "actualValue": "1"
     }
   ],
   "dashboard": "http://127.0.0.1:9000/dashboard?id=rota",
