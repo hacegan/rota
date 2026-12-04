@@ -1228,3 +1228,73 @@ Company Claude sandbox, files only. Nothing was built, run, linted or pushed. Th
     `verify_p16` / `verify_p17` use a TCP probe.
   - **Not converted:** the backslash paths inside the older `verify_p01`–`p18`. PowerShell on Linux
     accepts `\` in provider cmdlets, and those verifiers run only on local Windows.
+
+### W. Sonar gate `rota-ci` fixes (2026-12-04)
+
+Input: the local Sonar run of 2026-12-04 (analysis `c627af70-f601-49f4-8198-2c9989cc4f09`,
+`docs/security/reports/sonar-*.json`).
+- Gate ERROR: `software_quality_reliability_rating` 4 and `software_quality_security_rating` 3, both
+  with threshold `GT 1`.
+- 5 issues: 3 BUG, 2 VULNERABILITY. 0 hotspots (`sonar-hotspots.json` total 0).
+- The gate (conditions, thresholds) is unchanged. No rule is suppressed, there is no `NOSONAR`, and
+  no ignore multicriteria was added.
+
+- **W1 `java:S8696` × 2 (BUG, CRITICAL), `PlanningMapper.java:121`:** `dow == DayOfWeek.SATURDAY ||
+  dow == DayOfWeek.SUNDAY`.
+  - **Probably a false positive.** `java.time.DayOfWeek` is an `enum`, and enum constants are
+    singletons, so `==` is the correct and idiomatic comparison. JLS §8.9 explicitly permits `==` for
+    enum constants. Unlike `LocalDate` or `Instant`, `DayOfWeek` is not one of the `@ValueBased`
+    java.time classes. The rule's "value-based types" list seems to include it.
+  - **Fixed anyway**, with an equivalent exhaustive `switch` in a new `PlanningMapper.isWeekend`
+    (no `==`, no suppression).
+    - **Behaviour unchanged:** `PlanningMapperCalendarTest.onlySaturdayAndSundayAreWeekend` checks
+      all 7 days, plus `weekendKey` for every day of ISO week 2026-W48.
+    - **Existing tests unchanged:** the weekend test and the mini fixture mapping.
+  - **Proposed ADR (not written; Samet decides):** "Sonar S8696 on enums". If S8696 keeps flagging
+    `==` on enum constants elsewhere, accept the rule as written and use `switch`/`EnumSet` in new
+    code, rather than deactivating it in the quality profile. Deactivating a rule needs an ADR,
+    because it weakens what `rota-ci` measures. To confirm with SonarSource: whether S8696 is meant
+    to include enums.
+- **W2 `java:S2789` (BUG, MAJOR), `PostgresRosterRepository.java:47`:** a null-check on an `Optional`.
+  - **Real code smell.** `TransactionTemplate.execute` is `@Nullable`, so a `null` `Optional` was
+    possible in principle.
+  - **Fix:** the transaction returns a nullable `Roster` (`orElse(null)`), and `findById` builds the
+    `Optional` once with `Optional.ofNullable`. Same results: present when found, empty when
+    unknown or when the id is null.
+  - **Covered by existing Testcontainers tests:** `PostgresRosterRepositoryTest`
+    (`solveRosterRoundTripsUnchanged`, `repairRosterRoundTrips…`, `unknownIdIsEmpty`,
+    `multiLineReasonIsRejectedNotSplit`). No new test was needed.
+- **W3 `java:S2077` × 2 (VULNERABILITY, MAJOR), `RosterSearch.java:97` and `:113`:** a dynamically
+  formatted SQL query.
+  - **Not exploitable before.** The `.formatted(..)` arguments were compile-time constants (`"r.id"`,
+    `"rr.roster_id"`), and the roster id from the event is a JDBC bind parameter (`?`). Sonar cannot
+    prove the format arguments constant, so it reports the pattern.
+  - **Fix (not a suppression):** `DOC_FROM_WRITE_SIDE` and `BULK_FROM_READ_MODEL` are now plain
+    constant text blocks, with the assignment subquery spelled out in each. The SQL is the same
+    statement as before, so the documents and the API are unchanged.
+  - **Tests (`SearchQueryTest`, no Docker):**
+    - `indexQueriesAreConstantWithOnlyTheRosterIdBound`: one `?` on the write side, none in bulk,
+      no `%` left.
+    - `writeSideAndBulkShareTheSameAssignmentSubquery`: the two embedded subqueries are identical
+      apart from the outer roster id column, so the duplication cannot drift.
+  - **End to end:** the existing P13 search tests (Testcontainers) still exercise both queries.
+- **W4 To confirm on the next local Sonar run:**
+  - 0 BUG and 0 VULNERABILITY;
+  - reliability and security rating 1 (A);
+  - gate `rota-ci` OK.
+
+  If S8696 still fires on `PlanningMapper` (the switch has no `==`), that would confirm the rule
+  misreads enums. Then write the ADR from W1. Do not suppress the issue.
+
+  **Coverage gap in the export (UNVERIFIED).** `sonar-scan.ps1` exports only
+  `types=BUG,VULNERABILITY`. In MQR mode the `software_quality_*_rating` metrics are driven by
+  issue *impacts*, and an issue of type CODE_SMELL can also carry a RELIABILITY or SECURITY impact.
+  - **The 5 exported issues fully explain both ratings.** In MQR, a rating of 4 (D) means at least
+    one HIGH impact, and a rating of 3 (C) means at least one MEDIUM impact. Here, S8696 carries a
+    HIGH reliability impact and S2077 a MEDIUM security impact.
+  - **But** a CODE_SMELL-typed issue with such an impact would not appear in the export, and would
+    keep the gate red after these fixes.
+  - **Fix for next time:** the export should query
+    `impactSoftwareQualities=RELIABILITY,SECURITY` (all types) instead of `types=...`. That is a
+    script change for the next Sonar run, not done here (UNVERIFIED parameter name for this
+    SonarQube version).

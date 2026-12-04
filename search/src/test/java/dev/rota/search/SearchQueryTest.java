@@ -43,4 +43,35 @@ class SearchQueryTest {
     void controlCharactersAreUnicodeEscaped() {
         assertEquals("\"x\\u0001y\"", RosterSearch.json("x\u0001y"));
     }
+
+    /** Sonar S2077 fix: the SQL is constant text; the roster id is the only input and it is bound. */
+    @Test
+    void indexQueriesAreConstantWithOnlyTheRosterIdBound() {
+        assertEquals(1, count(RosterSearch.DOC_FROM_WRITE_SIDE, '?'), "write side binds exactly the roster id");
+        assertEquals(0, count(RosterSearch.BULK_FROM_READ_MODEL, '?'), "bulk reindex binds nothing");
+        assertFalse(RosterSearch.DOC_FROM_WRITE_SIDE.contains("%"), "no format placeholder left");
+        assertFalse(RosterSearch.BULK_FROM_READ_MODEL.contains("%"), "no format placeholder left");
+        assertTrue(RosterSearch.DOC_FROM_WRITE_SIDE.strip().endsWith("where r.id = ?"), RosterSearch.DOC_FROM_WRITE_SIDE);
+    }
+
+    /** Both index paths must build the same document fields from the assignment rows. */
+    @Test
+    void writeSideAndBulkShareTheSameAssignmentSubquery() {
+        String writeSide = lateral(RosterSearch.DOC_FROM_WRITE_SIDE).replace("a.roster_id = r.id", "a.roster_id = <id>");
+        String bulk = lateral(RosterSearch.BULK_FROM_READ_MODEL).replace("a.roster_id = rr.roster_id", "a.roster_id = <id>");
+
+        assertTrue(writeSide.contains("a.roster_id = <id>"), writeSide);
+        assertEquals(writeSide, bulk);
+    }
+
+    private static String lateral(String sql) {
+        int start = sql.indexOf("cross join lateral (");
+        int end = sql.lastIndexOf(") x");
+        assertTrue(start >= 0 && end > start, sql);
+        return sql.substring(start, end).replaceAll("\\s+", " ");
+    }
+
+    private static long count(String text, char c) {
+        return text.chars().filter(ch -> ch == c).count();
+    }
 }

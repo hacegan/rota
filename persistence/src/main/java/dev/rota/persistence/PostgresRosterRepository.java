@@ -43,7 +43,9 @@ public final class PostgresRosterRepository implements RosterRepository {
         if (id == null) {
             return Optional.empty();
         }
-        Optional<Roster> found = transactions.execute(status -> rows.findById(id).map(RosterMapper::toDomain));
-        return found == null ? Optional.empty() : found;
+        // TransactionTemplate.execute may return null, so the transaction yields a nullable Roster and the
+        // Optional is built once here (never a null Optional; Sonar S2789).
+        Roster found = transactions.execute(status -> rows.findById(id).map(RosterMapper::toDomain).orElse(null));
+        return Optional.ofNullable(found);
     }
 }
