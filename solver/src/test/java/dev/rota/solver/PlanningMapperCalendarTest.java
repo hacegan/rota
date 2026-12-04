@@ -3,9 +3,12 @@ package dev.rota.solver;
 import dev.rota.domain.TimeRange;
 import org.junit.jupiter.api.Test;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.EnumSet;
+import java.util.Set;
 
 import static dev.rota.solver.Seats.employee;
 import static dev.rota.solver.Seats.schedule;
@@ -41,6 +44,20 @@ class PlanningMapperCalendarTest {
         // Friday ending exactly at Saturday 00:00 does not.
         assertEquals(0, PlanningMapper.weekendKey(local("2026-11-27", "18:00", "2026-11-28", "00:00"), ZONE));
         assertEquals(0, PlanningMapper.weekendKey(local("2026-11-23", "08:00", "2026-11-23", "14:00"), ZONE));
+    }
+
+    @Test
+    void onlySaturdayAndSundayAreWeekend() {
+        Set<DayOfWeek> weekend = EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY);
+        for (DayOfWeek dow : DayOfWeek.values()) {
+            assertEquals(weekend.contains(dow), PlanningMapper.isWeekend(dow), dow::toString);
+        }
+        // Every day of ISO week 2026-W48 (Mon 23 .. Sun 29 Nov): only Sat and Sun give a weekend key.
+        for (int day = 23; day <= 29; day++) {
+            String date = "2026-11-" + day;
+            int expected = day >= 28 ? 202648 : 0;
+            assertEquals(expected, PlanningMapper.weekendKey(local(date, "08:00", date, "14:00"), ZONE), date);
+        }
     }
 
     @Test

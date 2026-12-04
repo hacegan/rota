@@ -23,23 +23,16 @@ import java.util.Optional;
  */
 public class RosterSearch {
 
-    /**
-     * Assignments of one roster as document fields; %s = the roster id column of the outer query.
-     * Times are written as UTC with seconds ({@code 2026-11-23T05:00:00Z}), the same form
-     * {@link #utc} uses in queries, so neither side depends on the session time zone.
+    /*
+     * Both queries embed the same lateral subquery: the roster's assignments as document fields. Times
+     * are written as UTC with seconds (2026-11-23T05:00:00Z), the same form utc(..) uses in queries,
+     * so neither side depends on the session time zone.
+     * The SQL is spelled out as constant text, not assembled with String.formatted (Sonar S2077): only
+     * the roster id varies, and it is a bind parameter. SearchQueryTest checks that the two subqueries
+     * stay identical apart from the outer roster id column.
      */
-    private static final String ASSIGNMENTS = """
-            select jsonb_build_object(
-                    'assignments', coalesce(jsonb_agg(jsonb_build_object('seatId', a.seat_id, 'employeeId', a.employee_id,
-                            'skill', a.skill,
-                            'start', to_char(a.start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                            'end', to_char(a.end_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
-                            order by a.position), '[]'::jsonb),
-                    'employeeIds', coalesce(jsonb_agg(distinct a.employee_id), '[]'::jsonb),
-                    'periodStart', to_char(min(a.start_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                    'periodEnd', to_char(max(a.end_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) as doc
-            from assignment a where a.roster_id = %s""";
 
+    /** One roster document from the write side; the single parameter is the roster id. */
     static final String DOC_FROM_WRITE_SIDE = """
             select (jsonb_build_object(
                     'rosterId', r.id,
@@ -47,8 +40,18 @@ public class RosterSearch {
                     'lastEventType', case r.operation when 'REPAIR' then 'RosterRepaired' else 'RosterSolved' end,
                     'score', jsonb_build_object('hard', r.hard_score, 'medium', r.medium_score, 'soft', r.soft_score))
                     || x.doc)::text
-            from roster r cross join lateral (%s) x
-            where r.id = ?""".formatted(ASSIGNMENTS.formatted("r.id"));
+            from roster r cross join lateral (
+                select jsonb_build_object(
+                        'assignments', coalesce(jsonb_agg(jsonb_build_object('seatId', a.seat_id, 'employeeId', a.employee_id,
+                                'skill', a.skill,
+                                'start', to_char(a.start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                                'end', to_char(a.end_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+                                order by a.position), '[]'::jsonb),
+                        'employeeIds', coalesce(jsonb_agg(distinct a.employee_id), '[]'::jsonb),
+                        'periodStart', to_char(min(a.start_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                        'periodEnd', to_char(max(a.end_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) as doc
+                from assignment a where a.roster_id = r.id) x
+            where r.id = ?""";
 
     /** One bulk "index" action + document per read_roster row, as NDJSON (without the final newline). */
     static final String BULK_FROM_READ_MODEL = """
@@ -61,7 +64,17 @@ public class RosterSearch {
                             'score', jsonb_build_object('hard', rr.hard_score, 'medium', rr.medium_score, 'soft', rr.soft_score))
                         || x.doc)::text,
                     chr(10) order by rr.roster_id), '')
-            from read_roster rr cross join lateral (%s) x""".formatted(ASSIGNMENTS.formatted("rr.roster_id"));
+            from read_roster rr cross join lateral (
+                select jsonb_build_object(
+                        'assignments', coalesce(jsonb_agg(jsonb_build_object('seatId', a.seat_id, 'employeeId', a.employee_id,
+                                'skill', a.skill,
+                                'start', to_char(a.start_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                                'end', to_char(a.end_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+                                order by a.position), '[]'::jsonb),
+                        'employeeIds', coalesce(jsonb_agg(distinct a.employee_id), '[]'::jsonb),
+                        'periodStart', to_char(min(a.start_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                        'periodEnd', to_char(max(a.end_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) as doc
+                from assignment a where a.roster_id = rr.roster_id) x""";
 
     /** Elasticsearch reply (filter_path=hits.total.value,hits.hits._source) → API JSON {total, rosters}. */
     static final String TO_RESPONSE = """

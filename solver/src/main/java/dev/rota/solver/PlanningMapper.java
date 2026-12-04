@@ -117,11 +117,18 @@ public final class PlanningMapper {
         LocalDate day = time.start().atZone(zone).toLocalDate();
         LocalDate last = time.end().minusNanos(1).atZone(zone).toLocalDate();
         for (; !day.isAfter(last); day = day.plusDays(1)) {
-            DayOfWeek dow = day.getDayOfWeek();
-            if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
+            if (isWeekend(day.getDayOfWeek())) {
                 return weekKey(day);
             }
         }
         return 0;
+    }
+
+    /** D3: Saturday and Sunday are the weekend. A switch, not ==, so no reference comparison is involved (Sonar S8696). */
+    static boolean isWeekend(DayOfWeek dow) {
+        return switch (dow) {
+            case SATURDAY, SUNDAY -> true;
+            case MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY -> false;
+        };
     }
 }

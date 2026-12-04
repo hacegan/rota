@@ -5,17 +5,41 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** BLOCKED (2026-12-04). Local verify is green, the workflows run, but the first `ci.yml`
-  run on `main` failed: `sonar-quality-gate` -> quality gate `rota-ci` = ERROR (reliability rating 4,
-  security rating 3, both threshold "worse than 1/A"). 7 of 8 jobs green.
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04). The company Claude sandbox fixed the 5 Sonar
+  issues behind the `rota-ci` ERROR (reliability 4, security 3). Nothing was compiled, tested,
+  scanned or committed. The gate itself is unchanged.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p08 exit 0 (10 OK / 0 WARN / 0 FAIL); p19 exit 0 (14 OK / 0 WARN / 0 FAIL);
-  CI run 47302453555 -> `failure` - see "P19 first CI run (BLOCKED, run 47302453555)" below.
-- **Next action:** Opus/Samet: fix the code issues behind the Sonar reliability (D) and security (C)
-  ratings, or get an explicit decision to change the gate in ADR 0005. Do **not** relax the gate.
-  Then push and get a green `ci.yml` run; only then mark P19 DONE and run
-  `scripts/apply-branch-protection.ps1`.
+  CI run 47302453555 -> `failure` (sonar only), before these fixes - see below.
+- **Next action:** local Windows:
+  1. `scripts/test.ps1` (solver, persistence and search tests changed);
+  2. `scripts/sonar-scan.ps1`: expect gate `rota-ci` OK, 0 BUG / 0 VULNERABILITY;
+  3. `verify p19` and `verify p08`;
+  4. commit and push; the `ci.yml` run must be all green (8/8);
+  5. only then: P19 DONE and `scripts/apply-branch-protection.ps1`.
+
+  Details: `.agent/HANDOFF.md`.
+
+## P19 Sonar fixes (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+
+Input: `docs/security/reports/sonar-issues.json` (5 issues), `sonar-hotspots.json` (0 to review),
+`sonar-quality-gate.json` (analysis `c627af70`). Each changed file was written to the device, then
+staged back and compared byte for byte (sizes are in the session report). Details and evidence:
+QUESTIONS.md P19 W1–W4.
+
+| Issue | File | Fix | Test |
+| --- | --- | --- | --- |
+| java:S8696 × 2 (BUG, HIGH reliability) | `solver/.../PlanningMapper.java:121` | `dow == SATURDAY \|\| dow == SUNDAY` -> new `isWeekend(DayOfWeek)`, an exhaustive `switch` (same result; probable false positive on an enum, recorded in W1 with a proposed ADR) | `PlanningMapperCalendarTest.onlySaturdayAndSundayAreWeekend` (new) |
+| java:S2789 (BUG) | `persistence/.../PostgresRosterRepository.java:47` | the transaction returns a nullable `Roster`; `Optional.ofNullable` once (no null `Optional`) | existing `PostgresRosterRepositoryTest` (found / unknown / null id) |
+| java:S2077 × 2 (VULNERABILITY, MEDIUM security) | `search/.../RosterSearch.java:97,113` | `DOC_FROM_WRITE_SIDE` and `BULK_FROM_READ_MODEL` as constant text blocks (no `String.formatted`); same SQL; the roster id stays a bind parameter | `SearchQueryTest.indexQueriesAreConstantWithOnlyTheRosterIdBound`, `writeSideAndBulkShareTheSameAssignmentSubquery` (new) |
+
+- **Not changed:** the gate `rota-ci` (conditions and thresholds); rules (no suppression, no
+  `NOSONAR`, no ignore multicriteria); API contracts; solver semantics; fixtures; existing tests.
+- **Risk (W4):** the issue export only lists `types=BUG,VULNERABILITY`. A CODE_SMELL-typed issue with
+  a reliability or security impact would not be listed but would still count in the MQR ratings.
+  The 5 issues fully explain 4/D and 3/C, so this is expected to be enough. If the gate stays red,
+  query `impactSoftwareQualities=RELIABILITY,SECURITY`.
 
 ## P19 sonar issue export (2026-12-04)
 

@@ -1,117 +1,71 @@
-# Handoff — P19 CI/CD on GitHub Actions, redo (company Claude sandbox → local Windows)
+# Handoff — P19 Sonar gate fixes (company Claude sandbox → local Windows)
 
 Date: 2026-12-04. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was built, tested, linted, committed or pushed, and no git or docker command was run.
+Nothing was compiled, tested, scanned, committed or pushed.
 
-**Why there is a redo.** The first P19 run (commit `2b81044`) delivered no workflow: the sandbox's
-remote tools refuse `.github/` as a protected path. The workflows are now **staged in
-`platform/ci/`**, and local must move them. Every file of this redo was written to the device, then
-staged back and read again (AGENTS.md hard rule 8).
+**Where P19 stands.**
+- The workflows are in `.github/workflows/` (commit `d82e3a2`). Local `verify p19` and `p08` are
+  green.
+- The first CI run (47302453555) failed only in `sonar-quality-gate`. Gate `rota-ci` = ERROR, with
+  reliability rating 4 (D) and security rating 3 (C).
+- This handoff fixes the 5 issues behind those ratings. The gate itself is untouched.
 
-## 1. Move the workflows (exact commands, repo root, PowerShell)
+## What changed (5 issues, 3 source files, 2 test files)
+
+| Sonar issue | Fix | Test |
+| --- | --- | --- |
+| `java:S8696` × 2, BUG, `solver/.../PlanningMapper.java:121`: `==` on `DayOfWeek` | new package-private `isWeekend(DayOfWeek)`, an exhaustive `switch`; `weekendKey` calls it. Same result. | new `PlanningMapperCalendarTest.onlySaturdayAndSundayAreWeekend` (all 7 days + every day of 2026-W48) |
+| `java:S2789`, BUG, `persistence/.../PostgresRosterRepository.java:47`: null-check on `Optional` | the transaction returns a nullable `Roster`; `findById` returns `Optional.ofNullable(found)` | existing `PostgresRosterRepositoryTest` (round trips, unknown id, null id) |
+| `java:S2077` × 2, VULNERABILITY, `search/.../RosterSearch.java:97,113`: SQL built with `String.formatted` | both queries as constant text blocks; the assignment subquery written out twice; same SQL; the roster id stays the only bind parameter | new `SearchQueryTest.indexQueriesAreConstantWithOnlyTheRosterIdBound` and `writeSideAndBulkShareTheSameAssignmentSubquery` (guards against the copies drifting) |
+
+Hotspots: `sonar-hotspots.json` lists 0 to review, so there was nothing to do.
+
+Not done, on purpose:
+- no change to `rota-ci` (thresholds, conditions);
+- no rule suppression, no `NOSONAR`, no ignore multicriteria;
+- no change to the API contract, solver semantics, fixtures or existing test intent.
+
+**Probable false positive, recorded (QUESTIONS P19 W1).** S8696 on `DayOfWeek`: an enum, for which
+`==` is correct (JLS §8.9). It was fixed with equivalent code anyway. If the rule fires on enums
+again, write the proposed ADR "Sonar S8696 on enums" before changing the quality profile.
+
+## Local steps
 
 ```powershell
 git pull --rebase origin main
-New-Item -ItemType Directory -Force .github/workflows | Out-Null
-git mv platform/ci/ci.yml .github/workflows/ci.yml
-git mv platform/ci/release.yml .github/workflows/release.yml
-git status --short .github platform/ci
-```
-
-Expected `git status`: `R  platform/ci/ci.yml -> .github/workflows/ci.yml`, and the same for
-`release.yml`. `platform/ci/` is then empty; git does not track empty folders.
-
-Size check after the move (bytes as written by the sandbox, LF line endings):
-
-```powershell
-(Get-Item .github/workflows/ci.yml).Length        # 9872
-(Get-Item .github/workflows/release.yml).Length   # 3061
-```
-
-If `.gitattributes` turns them into CRLF on checkout, each file grows by its number of lines. That
-is fine.
-
-## 2. Local verify
-
-```powershell
+pwsh -NoProfile -File scripts/test.ps1          # solver, persistence and search tests changed
+pwsh -NoProfile -File scripts/sonar-scan.ps1    # expect exit 0: gate rota-ci OK
 pwsh -NoProfile -File scripts/verify.ps1 p19
 pwsh -NoProfile -File scripts/verify.ps1 p08
-pwsh -NoProfile -File scripts/verify.ps1 p16   # port probe changed (Get-NetTCPConnection -> TCP connect)
-pwsh -NoProfile -File scripts/verify.ps1 p17   # same change
 ```
 
-`verify p19` steps:
-1. **placement:** FAIL while the workflows are still in `platform/ci/`;
-2. **static**, **pins**, **runners** (`ubuntu-latest` passes), **perms**, **ci**, **release**;
-3. **xplat:** the detector self-test, Windows-only tools only behind `$IsWindows` in every script,
-   `Invoke-Mvnw`, no backslash paths;
-4. **actionlint** (docker), **protect** (self-test), build, test, reports, ArchUnit.
+After `sonar-scan.ps1`, check:
+- `docs/security/reports/sonar-quality-gate.json`: `qualityGate: OK`, and both
+  `software_quality_*_rating` = 1;
+- `docs/security/reports/sonar-issues.json`: `total: 0`.
 
-## 3. Commit, push, CI
+Then commit and push. The `ci.yml` run on `main` must be 8/8 green. Only then:
+1. mark P19 DONE;
+2. run `pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun`, then without `-DryRun`.
 
-1. Commit the moved workflows together with the redo files (company PowerShell, or local).
-2. Push. The first `ci.yml` run on `main` must be green. Check the artifacts, in particular
-   `sonar-quality-gate.json` (gate `rota-ci`) and `zap-baseline.json`.
-3. `gh auth login` (admin on the repo).
-4. `pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun`, then without `-DryRun`.
-5. Optional:
-   - enable private vulnerability reporting, which SECURITY.md relies on;
-   - after the first `v*` tag, make the GHCR package public if wanted.
+## If the gate is still red
 
-Do not mark P19 DONE until all of these hold:
-1. `verify p19` exits 0;
-2. `verify p08` stays green;
-3. the first `ci.yml` run on GitHub is green.
+1. **New issues in `sonar-issues.json`:** fix them the same way (code, not suppression). Hand them to
+   Opus if the fix changes semantics.
+2. **`sonar-issues.json` is empty but the ratings are still above 1:** the export misses
+   CODE_SMELL-typed issues that carry a reliability or security impact (QUESTIONS W4).
+   - Query those issues with `/api/issues/search?componentKeys=rota&impactSoftwareQualities=RELIABILITY,SECURITY`
+     (the parameter name is UNVERIFIED for this version).
+   - Then hand them over.
+3. **S8696 still reported on `PlanningMapper`:** the switch has no `==`, so the rule misreads enums.
+   Write the W1 ADR, and ask Samet before touching the quality profile.
+4. **Never:** raise thresholds, drop conditions, add NOSONAR or ignore rules.
 
-**Still open:** Node is not in VERSIONS.md. ci.yml has `NODE_VERSION: '26'` (QUESTIONS P19 U2).
-Resolve a Node row with evidence and update ci.yml.
+## Risks
 
-## What changed in this redo
-
-- **New:**
-  - `platform/ci/ci.yml`: 8 jobs = the required checks, `runs-on: ubuntu-latest`, actions pinned to
-    the VERSIONS.md SHAs, `contents: read`, concurrency with cancel-in-progress, Maven and npm
-    caches, report artifacts, Temurin 27 via setup-java;
-  - `platform/ci/release.yml`: on `v*` tags, ghcr.io with `GITHUB_TOKEN`, cosign keyless sign plus
-    an SBOM attestation; job permissions `contents: read`, `packages: write`, `id-token: write`.
-- **`scripts/verify_p19.ps1`:**
-  - a `placement` check;
-  - the `xplat` false positive on `dev-up.ps1:118` is fixed. The detector now looks only at Join-Path
-    arguments, path parameters and path-variable assignments, and self-tests first.
-  - the Windows-only-tool rule covers every script (QUESTIONS V9).
-- **Scripts:**
-  - `run-api.ps1`, `run-api-postgres.ps1`: `Invoke-Mvnw`, `/` paths;
-  - `verify_p16.ps1`, `verify_p17.ps1`: TCP port probe;
-  - `env.ps1`: the Adoptium path uses `/`.
-- **Docs:** `AGENTS.md` (rule 8), ADR 0005 (decision line and staging note), `.agent/STATE.md`,
-  `.agent/QUESTIONS.md` (U3 `ubuntu-latest`, V8, V9).
-- **Unchanged from the first P19 run** (already on disk):
-  - `scripts/apply-branch-protection.ps1`, `docs/ci/BRANCH-PROTECTION.md`;
-  - `SECURITY.md`, `CONTRIBUTING.md`;
-  - `docs/security/zap-rules.tsv`;
-  - `security-scan.ps1`, `sonar-scan.ps1`, `zap-baseline.ps1`, `build.ps1`, `test.ps1`, `dev-up.ps1`,
-    `dev-down.ps1`, `verify.ps1`.
-
-## If something is red
-
-- **placement FAIL:** run section 1.
-- **xplat FAIL "detector self-test":** the detector's regex is wrong. Do not delete the cases; fix
-  the detector (a semantic change, for Opus).
-- **xplat FAIL naming a script and a line:** a real Windows-only call or backslash path. Fix the
-  script.
-- **actionlint:** fix the reported line. Never unpin an action.
-- **`setup-java` cannot resolve `27.0.1`:** try `'27'` (U1).
-- **Permission denied on `docs/security/reports` in a Linux job:** U5.
-- **sonar-quality-gate red:** stack health is U7, API calls are U4, and a gate ERROR is a real
-  finding. Do not loosen `rota-ci` without an ADR note.
-- **zap-baseline exit 1:** a FAIL rule fired. Fix it, or triage it to IGNORE with an ADR 0005
-  justification.
-
-## Risks (details: QUESTIONS.md P19 U1–U12, V1–V9)
-
-- **The Sonar CI path has never run end to end.** The overall-code gate can be red on the first run,
-  and that would be a real finding.
-- **`ubuntu-latest` moves with GitHub's image updates** (U3).
-- **env.ps1 prefers `JAVA_HOME` over `MACHINE.md`.**
-- **The older `verify_p01`–`p18` keep backslash paths.** They run only on local Windows; PowerShell
-  on Linux tolerates them in provider cmdlets.
+- **None of the changed code has been compiled or run.** That covers the exhaustive `switch` on
+  `DayOfWeek` (Java 27, no `default`), the `orElse(null)` inside the transaction, and the
+  text-block SQL.
+- **The search SQL is now duplicated.** The new test keeps both copies identical; any later edit
+  must change both.
+- **The export may not list every issue that drives the ratings** (W4).
