@@ -1,0 +1,35 @@
+# P20 Argo CD project for Rota (ADR 0007). Applied by scripts/k8s-up.ps1 (not itself managed by Argo CD).
+# Restricts: one source repo, one destination namespace, no cluster-scoped resources, and only the
+# namespaced kinds the chart renders.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: rota
+  namespace: argocd
+spec:
+  description: Rota (monorepo GitOps; chart deploy/helm/rota)
+  sourceRepos:
+    - https://github.com/hacegan/rota.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: rota
+  # No cluster-scoped resources (no Namespace, ClusterRole, ClusterRoleBinding, CRD, ...).
+  # The namespace and the PostgreSQL Secret are created by scripts/k8s-up.ps1, outside Git.
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: apps
+      kind: Deployment
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+  # No project roles: nobody gets write access to this project through Argo CD RBAC.
+  roles: []

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: rota
+description: Rota shift scheduling - API, web demo and a minimal PostgreSQL (local kind cluster, P20)
+type: application
+# Chart version (this chart's own SemVer); appVersion = the released API image tag (values.yaml api.image.tag).
+version: 0.1.0
+appVersion: "v0.1.0"

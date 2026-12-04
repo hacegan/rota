@@ -4,22 +4,60 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P20 - Kubernetes and GitOps (version resolution only)
-- **Status:** RELEASE_PUBLISHED (2026-12-04). Tag `v0.1.0` pushed at `a9d28cb`; release run
-  `47320171291` **success**; image `ghcr.io/hacegan/rota:v0.1.0` (digest
-  `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`) signed keyless and with
-  the CycloneDX attestation. The GHCR package is already public: anonymous pull works with no
-  registry credentials. The visibility PATCH could not be issued with the local `gh` token (no
-  `read:packages`/`write:packages`), but it was not needed - see below for the manual step.
+- **Phase:** P20 - Kubernetes + Helm + Argo CD GitOps + RBAC
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, company Claude sandbox; nothing linted, rendered,
+  scanned, applied or committed). See "P20 code (company Claude sandbox, 2026-12-04)" below.
+- **Before this:** RELEASE_PUBLISHED. Tag `v0.1.0` at `a9d28cb`; release run `47320171291` success;
+  image `ghcr.io/hacegan/rota:v0.1.0` (digest
+  `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`), signed keyless, with the
+  CycloneDX attestation; the GHCR package is public (anonymous pull works).
 - **Updated:** 2026-12-04
 - **Previous phase:** P19 - DONE (2026-12-04; local verify exit 0, gitleaks exit 0, CI 8/8, branch
   protection applied) - see "P19 DONE (2026-12-04, `8f337a6`)".
 - **Latest verify:** P19: p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
   `ci.yml` 47316262628 `success`. P20: release `47320171291` `success`; anonymous pull exit 0;
   anonymous registry manifest 200. No P20 phase verify exists yet (no ROADMAP entry).
-- **Next action:** Samet: confirm P20/P21 scope + verify in `docs/plan/ROADMAP.md`. Version decision
-  to note: Istio `entries.base[0]` is the pre-release `1.31.0-rc.0`; the GA-only rule in
-  `VERSIONS.md` selected `1.30.9`.
+- **Next action:** local Windows (`.agent/HANDOFF.md`):
+  1. `git pull --rebase`;
+  2. commit and push the P20 files: Argo CD syncs from GitHub `main`;
+  3. stop the obs2/quality compose stacks;
+  4. `verify p20` (it ends with `k8s-down`);
+  5. `verify p19` (regression).
+
+  Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
+  Version note kept: Istio `entries.base[0]` is the pre-release `1.31.0-rc.0`; the GA-only rule
+  selected `1.30.9`.
+
+## P20 code (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+
+Scope from Samet's P20 brief. Each file was written to the device, then staged back and compared byte
+for byte (sizes are in the session report). UNVERIFIED items: QUESTIONS.md P20 K1–K11; decisions
+L1–L7; ADR 0007.
+
+- **New, chart `deploy/helm/rota`:**
+  - `Chart.yaml`, `values.yaml`, `.helmignore`;
+  - templates: `_helpers.tpl`, `serviceaccounts.yaml`, `rbac.yaml`, `api-deployment.yaml`,
+    `api-service.yaml`, `web-deployment.yaml`, `web-service.yaml`, `postgres-deployment.yaml`,
+    `postgres-service.yaml`, `postgres-pvc.yaml`, `postgres-networkpolicy.yaml`.
+- **New, cluster and GitOps:** `deploy/kind/kind-config.yaml`; `deploy/argocd/appproject.yaml`,
+  `application.yaml`, `argocd-values.yaml`.
+- **New, scripts and docs:** `scripts/k8s-up.ps1`, `scripts/k8s-down.ps1`, `scripts/verify_p20.ps1`;
+  `docs/adr/0007-gitops-kind-in-cluster-scope.md`.
+- **Changed:**
+  - `scripts/verify.ps1` (p20 registered);
+  - `docs/plan/ROADMAP.md`: P20 in full, P21–P25 proposed: Istio, web image + ingress, event
+    profiles in Kubernetes, signed-image admission and platform hardening, scale + release hygiene;
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`.
+- **In the cluster:**
+  - the API `ghcr.io/hacegan/rota:v0.1.0` (profile postgres, NodePort 30080 on loopback);
+  - PostgreSQL `postgres:19.0` (Deployment, PVC 2Gi, ClusterIP, NetworkPolicy api → 5432);
+  - web: templates only, `web.enabled=false` (no web image yet, L1).
+- **RBAC:**
+  - one ServiceAccount per workload, with no token mounted;
+  - a Role (`rules: []`) + RoleBinding per workload;
+  - no ClusterRole and no cluster-admin;
+  - Argo CD `policy.default: role:readonly`.
+- **Not changed:** application code, tests, compose files, CI workflows, VERSIONS.md.
 
 ## P20 first signed release v0.1.0 (2026-12-04)
 
