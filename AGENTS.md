@@ -35,6 +35,8 @@ Rules for AI agents working in this repository (project **Rota**, a shift schedu
    next action.
 8. **Read back what you write.** After writing any file, read it back and report its path and
    byte size. Never claim a file was written without reading it back.
+9. **Scanner reports are CI artifacts.** Never `git add -f` a generated scanner report. Reports are
+   CI artifacts. Allowlists must be narrow and justified (ADR 0006).
 
 ## Workflow
 

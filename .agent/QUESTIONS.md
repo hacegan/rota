@@ -1298,3 +1298,53 @@ Input: the local Sonar run of 2026-12-04 (analysis `c627af70-f601-49f4-8198-2c99
     `impactSoftwareQualities=RELIABILITY,SECURITY` (all types) instead of `types=...`. That is a
     script change for the next Sonar run, not done here (UNVERIFIED parameter name for this
     SonarQube version).
+
+### X. gitleaks false positive and `.gitleaks.toml` (2026-12-04, ADR 0006)
+
+Company Claude sandbox, files only. The gitleaks pin is `zricethezav/gitleaks:v8.30.1` (VERSIONS.md
+P18). The allowlist is one `[[allowlists]]` entry: `generic-api-key` AND path
+`^docs/security/reports/sonar-issues\.json$` AND 5 exact anchored secrets, with
+`[extend] useDefault = true`.
+
+- **X1 Schema (UNVERIFIED for v8.30.1).** The config uses:
+  - `[extend] useDefault = true`;
+  - a top-level `[[allowlists]]` array (plural) with `description`, `targetRules`,
+    `condition = "AND"`, `regexTarget = "secret"`, `paths` and `regexes`.
+
+  This follows the gitleaks README for the v8.2x line, where `[[allowlists]]` and `targetRules`
+  replaced the single `[allowlist]` table. If v8.30.1 rejects or ignores a key, gitleaks either fails
+  to load the config (gitleaks exit is not 0 or 1, so the job fails), or it ignores the key and the
+  5 findings remain (exit 1). The job stays red either way, so the gate never opens silently. Use
+  the fallbacks in this order:
+  1. per-rule `[[rules]] id = "generic-api-key"` + `[[rules.allowlists]]` with the same
+     `condition`, `regexTarget`, `paths` and `regexes`;
+  2. a `.gitleaksignore` with the 5 finding fingerprints (`<commit>:<file>:<rule>:<line>`),
+     recorded in ADR 0006.
+
+  **Never** fall back to a path-only or a commit allowlist.
+- **X2 Config discovery (UNVERIFIED).** `security-scan.ps1` runs
+  `gitleaks detect --source /repo` without `--config`. gitleaks is expected to load
+  `/repo/.gitleaks.toml` from the source root. If the local run still reports the 5 findings,
+  check the log for the config it loaded before touching the allowlist. Adding
+  `--config /repo/.gitleaks.toml` to `security-scan.ps1` would then be a mechanical fix.
+- **X3 Secret values not re-read from `gitleaks.json`.**
+  - **The gap:** the brief points at `.agent/gitleaks-ci/gitleaks.json`, but that file does not
+    exist on the company device. `.agent/*` is gitignored and the folder holds only
+    STATE/HANDOFF/QUESTIONS/MACHINE.
+  - **Where the 5 values come from instead:** `sonar-issues.json` of analysis
+    `c627af70-f601-49f4-8198-2c9989cc4f09`, staged earlier on 2026-12-04, which is the analysis that
+    was committed in `1ec8b3a`. Its lines 8, 78, 148, 192 and 242 are exactly the five
+    `"key": "<uuid>"` lines that STATE lists for the findings. For `generic-api-key` the reported
+    value is the captured group, i.e. the UUID.
+  - **Confirm locally:** read the `Secret` and `StartLine` properties of every entry in
+    `.agent/gitleaks-ci/gitleaks.json` (PowerShell `ConvertFrom-Json`). They must be exactly the 5
+    values in `.gitleaks.toml`. Any difference: correct `.gitleaks.toml` to the reported values.
+    Never widen the regexes.
+- **X4 Narrowness probe (UNVERIFIED subcommand).** `gitleaks dir` (v8.19+) is assumed to exist in
+  v8.30.1.
+  - **What the probe does:** HANDOFF step 3 scans a temp folder with a fresh random UUID under a
+    `"key"` field, using this config.
+  - **Expected result:** 1 `generic-api-key` finding. That proves the default rules are still
+    active and that the allowlist does not cover other values.
+  - **If `dir` is not available:** use `detect --no-git --source <folder>` for the probe only. The
+    CI scan itself keeps `detect` with the git history.

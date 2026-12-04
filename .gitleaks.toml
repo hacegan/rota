@@ -1,0 +1,40 @@
+# gitleaks configuration (ADR 0006). Read by `gitleaks detect --source /repo` in
+# scripts/security-scan.ps1, which runs in the CI `gitleaks` job and locally.
+# Pinned gitleaks: zricethezav/gitleaks:v8.30.1 (VERSIONS.md). Schema notes and UNVERIFIED items:
+# .agent/QUESTIONS.md P19 X1-X4.
+
+title = "rota gitleaks config"
+
+# Keep every built-in rule. Without this, a config file replaces the default rule set and the gate
+# would silently scan with no rules at all.
+[extend]
+useDefault = true
+
+# ONE allowlist entry, scoped as narrowly as gitleaks allows. A finding is ignored only when ALL of
+# these hold (condition = AND):
+#   - the rule is generic-api-key (targetRules);
+#   - the file is exactly docs/security/reports/sonar-issues.json (paths, anchored);
+#   - the matched secret is exactly one of the five values below (regexTarget = secret, anchored).
+# No directory exclusion, no commit allowlist, no stopwords.
+[[allowlists]]
+description = "Sonar issue UUID keys in the sonar-issues.json report force-added in commit 1ec8b3a (false positive, ADR 0006)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = [
+    # The generated report that was committed by mistake with git add -f in 1ec8b3a. It is untracked
+    # again (git rm --cached), but stays in history, which is not rewritten (ADR 0006).
+    '''^docs/security/reports/sonar-issues\.json$''',
+]
+regexes = [
+    # sonar-issues.json@1ec8b3a line 8: issue key of java:S2077, RosterSearch.java:97 (UUID, not a credential)
+    '''^ca16d022-b2c7-4566-a82f-cfe5a89e1c9e$''',
+    # line 78: issue key of java:S2077, RosterSearch.java:113 (UUID, not a credential)
+    '''^3a5b2146-5032-4e0b-8097-2055a21cdc7c$''',
+    # line 148: issue key of java:S2789, PostgresRosterRepository.java:47 (UUID, not a credential)
+    '''^89916053-8e3a-40e9-9042-dc43f5eaa0c4$''',
+    # line 192: issue key of java:S8696, PlanningMapper.java:121, first occurrence (UUID, not a credential)
+    '''^393fcf8e-6338-4a57-87ab-79a12a786e0f$''',
+    # line 242: issue key of java:S8696, PlanningMapper.java:121, second occurrence (UUID, not a credential)
+    '''^b3fff374-1bbc-4ef3-870c-78f5edc5ded3$''',
+]

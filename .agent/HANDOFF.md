@@ -1,71 +1,128 @@
-# Handoff — P19 Sonar gate fixes (company Claude sandbox → local Windows)
+# Handoff — P19 gitleaks false positive (company Claude sandbox → local Windows)
 
 Date: 2026-12-04. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was compiled, tested, scanned, committed or pushed.
+Nothing was run, scanned, committed or pushed.
 
 **Where P19 stands.**
-- The workflows are in `.github/workflows/` (commit `d82e3a2`). Local `verify p19` and `p08` are
-  green.
-- The first CI run (47302453555) failed only in `sonar-quality-gate`. Gate `rota-ci` = ERROR, with
-  reliability rating 4 (D) and security rating 3 (C).
-- This handoff fixes the 5 issues behind those ratings. The gate itself is untouched.
+- The Sonar gate is green, locally and in CI.
+- `ci.yml` run 47309951749 (head `e11f4b1`) failed only in **gitleaks**: 5 `generic-api-key`
+  findings in `docs/security/reports/sonar-issues.json` at commit `1ec8b3a`.
+- The findings are Sonar issue UUIDs, in a report that was force-added (`git add -f`) against the
+  P18 policy.
 
-## What changed (5 issues, 3 source files, 2 test files)
+**Samet's decision:** no history rewrite, no force push, no removed check, no threshold change.
+Untrack the reports and add a narrow allowlist.
 
-| Sonar issue | Fix | Test |
-| --- | --- | --- |
-| `java:S8696` × 2, BUG, `solver/.../PlanningMapper.java:121`: `==` on `DayOfWeek` | new package-private `isWeekend(DayOfWeek)`, an exhaustive `switch`; `weekendKey` calls it. Same result. | new `PlanningMapperCalendarTest.onlySaturdayAndSundayAreWeekend` (all 7 days + every day of 2026-W48) |
-| `java:S2789`, BUG, `persistence/.../PostgresRosterRepository.java:47`: null-check on `Optional` | the transaction returns a nullable `Roster`; `findById` returns `Optional.ofNullable(found)` | existing `PostgresRosterRepositoryTest` (round trips, unknown id, null id) |
-| `java:S2077` × 2, VULNERABILITY, `search/.../RosterSearch.java:97,113`: SQL built with `String.formatted` | both queries as constant text blocks; the assignment subquery written out twice; same SQL; the roster id stays the only bind parameter | new `SearchQueryTest.indexQueriesAreConstantWithOnlyTheRosterIdBound` and `writeSideAndBulkShareTheSameAssignmentSubquery` (guards against the copies drifting) |
+## What was written
 
-Hotspots: `sonar-hotspots.json` lists 0 to review, so there was nothing to do.
+- **`.gitleaks.toml` (new):**
+  - `[extend] useDefault = true` (the full built-in rule set);
+  - ONE `[[allowlists]]` entry = rule `generic-api-key` **AND** path
+    `^docs/security/reports/sonar-issues\.json$` **AND** one of 5 exact anchored secret values
+    (`regexTarget = "secret"`);
+  - a justification comment per entry.
 
-Not done, on purpose:
-- no change to `rota-ci` (thresholds, conditions);
-- no rule suppression, no `NOSONAR`, no ignore multicriteria;
-- no change to the API contract, solver semantics, fixtures or existing test intent.
+  No directory exclusion, no commit allowlist.
+- **`docs/adr/0006-scanner-reports-are-ci-artifacts.md` (new):** the decision, the false-positive
+  evidence, the exact allowlist scope, and why the history rewrite was rejected.
+- **`AGENTS.md`:** hard rule 9 (no `git add -f` of scanner reports; narrow, justified allowlists).
+- **`.agent/QUESTIONS.md` P19 X1–X4:** the schema is UNVERIFIED for gitleaks v8.30.1, plus
+  fallbacks, config discovery, where the values came from, and the probe.
+- **Unchanged:** `.gitignore` (already ignores `docs/security/reports/*` except README),
+  `scripts/security-scan.ps1`, `.github/workflows/ci.yml`, the gitleaks pin.
 
-**Probable false positive, recorded (QUESTIONS P19 W1).** S8696 on `DayOfWeek`: an enum, for which
-`==` is correct (JLS §8.9). It was fixed with equivalent code anyway. If the rule fires on enums
-again, write the proposed ADR "Sonar S8696 on enums" before changing the quality profile.
+## Local steps (repo root, PowerShell, in this order)
 
-## Local steps
+### 1. Pull and untrack the generated reports (the files stay on disk)
 
 ```powershell
 git pull --rebase origin main
-pwsh -NoProfile -File scripts/test.ps1          # solver, persistence and search tests changed
-pwsh -NoProfile -File scripts/sonar-scan.ps1    # expect exit 0: gate rota-ci OK
-pwsh -NoProfile -File scripts/verify.ps1 p19
-pwsh -NoProfile -File scripts/verify.ps1 p08
+git rm --cached docs/security/reports/sonar-issues.json
+git rm --cached docs/security/reports/sonar-hotspots.json
+git rm --cached docs/security/reports/sonar-quality-gate.json
+git ls-files docs/security/reports        # expected: only docs/security/reports/README.md
+Test-Path docs/security/reports/sonar-issues.json   # expected: True (kept locally, now ignored)
+git status --short docs/security/reports  # expected: D for the 3 files, and no "??" (they are ignored)
 ```
 
-After `sonar-scan.ps1`, check:
-- `docs/security/reports/sonar-quality-gate.json`: `qualityGate: OK`, and both
-  `software_quality_*_rating` = 1;
-- `docs/security/reports/sonar-issues.json`: `total: 0`.
+Do not delete the files from disk. Do not `git add -f` anything under `docs/security/reports/`
+(AGENTS.md rule 9).
 
-Then commit and push. The `ci.yml` run on `main` must be 8/8 green. Only then:
+### 2. Confirm the 5 allowlisted values (QUESTIONS X3)
+
+The company sandbox could not read `.agent/gitleaks-ci/gitleaks.json`; it is not on that device. It
+took the values from the same analysis' `sonar-issues.json`, at the finding lines.
+
+```powershell
+(Get-Content .agent/gitleaks-ci/gitleaks.json -Raw | ConvertFrom-Json) | Select-Object -Property StartLine, Secret
+```
+
+Expected, by line:
+- 8 → `ca16d022-b2c7-4566-a82f-cfe5a89e1c9e`
+- 78 → `3a5b2146-5032-4e0b-8097-2055a21cdc7c`
+- 148 → `89916053-8e3a-40e9-9042-dc43f5eaa0c4`
+- 192 → `393fcf8e-6338-4a57-87ab-79a12a786e0f`
+- 242 → `b3fff374-1bbc-4ef3-870c-78f5edc5ded3`
+
+If a value differs, put the reported one into `.gitleaks.toml`, as an exact anchored value. Never
+widen the regexes.
+
+### 3. gitleaks with the config, then the narrowness probe
+
+```powershell
+pwsh -NoProfile -File scripts/security-scan.ps1 -Only gitleaks   # expected: exit 0, "no leaks"
+```
+
+Probe (proves the default rules still run and the allowlist covers nothing else). It scans a temp
+folder with a fresh random UUID under a `key` field. The value is generated at run time, so no fake
+secret is ever written into the repo.
+
+```powershell
+$probe = Join-Path ([IO.Path]::GetTempPath()) 'rota-gitleaks-probe'
+New-Item -ItemType Directory -Force $probe | Out-Null
+$fake = [guid]::NewGuid().ToString()
+Set-Content (Join-Path $probe 'probe.json') ('{ "key": "' + $fake + '" }')
+docker run --rm -v "${probe}:/probe:ro" -v "${PWD}/.gitleaks.toml:/cfg/gitleaks.toml:ro" `
+  zricethezav/gitleaks:v8.30.1 dir /probe --config /cfg/gitleaks.toml --no-banner --exit-code 1
+"probe exit: $LASTEXITCODE"   # expected: 1 (one generic-api-key finding)
+Remove-Item -Recurse -Force $probe
+```
+
+If `dir` is unknown in v8.30.1, use `detect --no-git --source /probe` instead (QUESTIONS X4).
+
+### 4. Verify, commit, push
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1 p19
+```
+
+Commit:
+- the untracking (the 3 `git rm --cached`);
+- `.gitleaks.toml`;
+- `docs/adr/0006-scanner-reports-are-ci-artifacts.md`;
+- `AGENTS.md`;
+- `.agent/STATE.md`, `HANDOFF.md`, `QUESTIONS.md`.
+
+Push. `ci.yml` must be **8/8 green**, gitleaks included. Only then:
 1. mark P19 DONE;
 2. run `pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun`, then without `-DryRun`.
 
-## If the gate is still red
+## If gitleaks is still red
 
-1. **New issues in `sonar-issues.json`:** fix them the same way (code, not suppression). Hand them to
-   Opus if the fix changes semantics.
-2. **`sonar-issues.json` is empty but the ratings are still above 1:** the export misses
-   CODE_SMELL-typed issues that carry a reliability or security impact (QUESTIONS W4).
-   - Query those issues with `/api/issues/search?componentKeys=rota&impactSoftwareQualities=RELIABILITY,SECURITY`
-     (the parameter name is UNVERIFIED for this version).
-   - Then hand them over.
-3. **S8696 still reported on `PlanningMapper`:** the switch has no `==`, so the rule misreads enums.
-   Write the W1 ADR, and ask Samet before touching the quality profile.
-4. **Never:** raise thresholds, drop conditions, add NOSONAR or ignore rules.
+- **The same 5 findings:**
+  1. the config was not loaded (X2): look for the config path in the gitleaks log. If it was not
+     picked up, add `--config /repo/.gitleaks.toml` in `security-scan.ps1` (a mechanical fix);
+  2. or the schema keys were ignored (X1): use the per-rule `[[rules.allowlists]]` fallback with the
+     same scope;
+  3. or the values differ (step 2).
+- **A config load error:** a schema problem (X1). Use the same fallbacks; never a path-only or a
+  commit allowlist.
+- **A new finding elsewhere:** a real finding. Handle it on its own merits.
 
 ## Risks
 
-- **None of the changed code has been compiled or run.** That covers the exhaustive `switch` on
-  `DayOfWeek` (Java 27, no `default`), the `orElse(null)` inside the transaction, and the
-  text-block SQL.
-- **The search SQL is now duplicated.** The new test keeps both copies identical; any later edit
-  must change both.
-- **The export may not list every issue that drives the ratings** (W4).
+- **The `[[allowlists]]` schema is unconfirmed for v8.30.1.** It fails safe: the job stays red, it
+  does not open.
+- **The allowlisted values come from the same analysis, not from the CI artifact** (X3). Step 2
+  confirms them.
+- **The 5 UUIDs stay in public history (`1ec8b3a`).** They are not secrets (ADR 0006).
