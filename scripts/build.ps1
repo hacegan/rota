@@ -4,8 +4,8 @@
   Build Rota with the Maven wrapper.
 
 .DESCRIPTION
-  Dot-sources scripts/env.ps1 to put the machine JDK 27 on the session PATH, then runs
-  the Maven wrapper. Windows only (mvnw.cmd); never bash.
+  Dot-sources scripts/env.ps1 (JDK 27 on the session PATH), then runs the Maven wrapper through
+  Invoke-Mvnw: mvnw.cmd on Windows, ./mvnw on Linux (CI).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/build.ps1
@@ -17,6 +17,5 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'env.ps1')
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-& (Join-Path $repoRoot 'mvnw.cmd') -q -DskipTests package
+Invoke-Mvnw -q -DskipTests package
 exit $LASTEXITCODE

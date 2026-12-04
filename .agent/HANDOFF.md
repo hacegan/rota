@@ -1,125 +1,129 @@
-# Handoff — P18 Security and quality gates (company Claude sandbox → local Windows)
+# Handoff — P19 CI/CD on GitHub Actions (company Claude sandbox → local Windows)
 
-Date: 2026-12-03. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was built, tested, scanned or committed, and no git or docker command was run. P17 is DONE
-(see STATE.md). Do not mark P18 DONE until `verify p18` exits 0 and `verify p08` stays green.
+Date: 2026-12-04. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
+Nothing was built, tested, linted, committed or pushed, and no git or docker command was run. P18 is
+DONE (see STATE.md).
 
-ROADMAP P18 was "Scale & performance"; Samet's P18 brief replaces it. The reason is recorded in
-ROADMAP P18, and benchmarks need a new phase if they are still wanted.
+Do not mark P19 DONE until all of these hold:
+1. `verify p19` exits 0;
+2. `verify p08` stays green;
+3. the first `ci.yml` run on GitHub is green.
+
+ROADMAP P19 was "Observability & release"; Samet's brief replaces it. The reason is recorded in
+ROADMAP P19. `CHANGELOG.md` and a versioning policy need a new phase, if they are still wanted.
 
 ## What it does
 
-- **API image:** `Dockerfile`.
-  - Built on the host jar, with two stages on `eclipse-temurin:27.0.1.1_4-jre`. Spring Boot layers
-    are extracted with jarmode tools.
-  - Runs as uid 10001, listens on all container interfaces, and contains no secrets.
-  - `.dockerignore` whitelists only the jar and `fixtures/`.
-  - Run it: `docker run --rm -p 127.0.0.1:8080:8080 rota-api:p18`.
-- **Hardening (all profiles; valid requests unchanged):**
-  - `ApiHardeningFilter`:
-    - security headers (nosniff, `X-Frame-Options` DENY, CSP `default-src 'none'`,
-      `Referrer-Policy`, `Permissions-Policy`), plus `Cache-Control: no-store` on `/api/**`;
-    - 413 `payload_too_large` over 64 KB;
-    - 400 `invalid_parameter` for bad query parameters or path segments; values are never echoed.
-  - `ApiExceptionHandler.unexpected` returns 500 `internal_error` with no internals.
-  - New `server.error.*` and request-limit keys.
-  - `fixture` keeps its allow-list error, `unknown_fixture`.
-- **Quality stack:** `platform/compose/quality.yml`.
-  - sonarqube on `127.0.0.1:9000`, plus sonar-db (postgres, no host port), in compose profile
-    `quality`.
-  - Started and stopped with `dev-up.ps1` / `dev-down.ps1 -Stack quality` (volumes kept).
-- **Scanners, all via `docker run` except the SBOMs** (reports go to `docs/security/reports/`,
-  which is gitignored):
-  - `scripts/security-scan.ps1`:
-    - gitleaks;
-    - trivy fs;
-    - docker build + `docker save` + trivy image;
-    - Java SBOM (cyclonedx-maven-plugin);
-    - web SBOM (`npm run sbom`).
-  - `scripts/sonar-scan.ps1`:
-    1. Bring the quality stack up.
-    2. Change the admin password, generate a token into `.env`, run the Maven Sonar plugin and
-       poll the quality gate.
-    3. Write `sonar-quality-gate.json` and bring the stack down.
-  - `scripts/zap-baseline.ps1`:
-    1. Start the jar on 8080.
-    2. Run the ZAP baseline against `host.docker.internal:8080/api/health`.
-    3. Write the HTML and JSON reports and stop the API.
-- **Gates (ADR 0005):**
-  - Blocking: build/tests/ArchUnit, docker build, gitleaks, Trivy CRITICAL (fs + image; exceptions
-    only via `.trivyignore` with a comment), SBOMs, static checks.
-  - Recorded only, until P19 CI: Sonar and ZAP.
+- **Cross-platform scripts.**
+  - `scripts/env.ps1` finds JDK 27 in this order:
+    1. `JAVA_HOME`, if its `release` file says 27;
+    2. `.agent/MACHINE.md`;
+    3. the Windows Adoptium folders;
+    4. Linux `/usr/lib/jvm/*27*`.
+  - It defines `Invoke-Mvnw`: `mvnw.cmd` on Windows, `sh ./mvnw` on Linux.
+  - `build`, `test`, `security-scan` and `sonar-scan` use `Invoke-Mvnw`.
+  - `security-scan`, `sonar-scan`, `zap-baseline`, `dev-up` and `dev-down` use `/` paths.
+  - `zap-baseline` checks the port with a TCP connect instead of `Get-NetTCPConnection`.
+- **`security-scan.ps1 -Only <steps>`** runs single gates (gitleaks, trivy-fs, trivy-image,
+  sbom-java, sbom-web). The default still runs all of them, so `verify p18` is unchanged.
+- **`.github/workflows/ci.yml`** runs on pull_request and on push to main. It has 8 jobs, which are
+  the required checks:
+  - `build-test-archunit`;
+  - `web-typecheck-build`;
+  - `e2e-playwright` (runs `verify p08`);
+  - `gitleaks`;
+  - `trivy`;
+  - `sbom`;
+  - `sonar-quality-gate`;
+  - `zap-baseline`.
+
+  Other settings:
+  - The token is `contents: read`. Concurrency cancels in-progress runs, with Maven and npm caches.
+  - Reports are uploaded as artifacts.
+  - Runners: `ubuntu-24.04` only.
+  - Actions are pinned by the VERSIONS.md SHAs.
+- **`.github/workflows/release.yml`** runs on a `v*` tag:
+  1. builds the jar and the Java SBOM;
+  2. builds and pushes `ghcr.io/<owner>/<repo>:<tag>` with `GITHUB_TOKEN`;
+  3. runs `cosign sign` keyless (OIDC) and `cosign attest --type cyclonedx`.
+
+  Permissions: top level `{}`; the job has `contents: read`, `packages: write`, `id-token: write`.
+- **Gates blocking in CI (ADR 0005 amended):**
+  - **Sonar:** a throw-away SonarQube per run, with a generated, masked `.env`. `sonar-scan.ps1` now
+    creates and selects quality gate `rota-ci`: reliability A and security A on overall code. This
+    gate is also used locally.
+  - **ZAP:** `docs/security/zap-rules.tsv` sets 5 rules to FAIL (10021, 10020, 10038, 10037, 90022)
+    and IGNOREs 10049.
+  - Locally, both stay report-only in `verify p18`.
+- **Branch protection:** `scripts/apply-branch-protection.ps1` (with `-DryRun` and `-SelfTest`) and
+  `docs/ci/BRANCH-PROTECTION.md`.
+  - It adds the union of the existing and the 8 CI checks, and turns on strict.
+  - It keeps everything else.
+  - It is idempotent: it sends nothing when protection is already complete.
+- **`SECURITY.md`** (private vulnerability reporting) and **`CONTRIBUTING.md`** (Windows run,
+  "Reproduce CI" table, PR and pinning rules, releases).
 
 ## Before the first run
 
-1. Add the new keys to the local `.env` (see `.env.example`): `SONAR_DB_USER`, `SONAR_DB_PASSWORD`,
-   `SONAR_ADMIN_PASSWORD` and an empty `SONAR_TOKEN=`.
-   - `SONAR_ADMIN_PASSWORD` must meet SonarQube's policy (12+ characters, upper, lower, digit,
-     special).
-   - `sonar-scan.ps1` writes `SONAR_TOKEN` itself.
-2. Docker Desktop must be running, with network access for image pulls, the Trivy DB, Maven Central
-   and npm. Node/npm must be on PATH, and port 8080 free.
+1. **Docker Desktop running.** `verify p19` pulls `rhysd/actionlint:1.7.12` and runs the
+   Testcontainers tests.
+2. **Node version (QUESTIONS P19 U2).** ci.yml has `NODE_VERSION: '26'`, which is not a VERSIONS.md
+   row. Resolve a Node row with evidence, put it in ci.yml, then verify.
 
 ## Local verify
 
 ```powershell
-pwsh -NoProfile -File scripts/verify.ps1 p18
+pwsh -NoProfile -File scripts/verify.ps1 p19
 pwsh -NoProfile -File scripts/verify.ps1 p08
+pwsh -NoProfile -File scripts/verify.ps1 p18   # regression: security-scan / sonar-scan / zap-baseline changed
 ```
 
-`verify p18` runs these steps:
-1. **Static checks.**
-2. **`.trivyignore` justification check.**
-3. **`docker compose config`** over all ten files, with profile quality.
-4. **Build, tests, and the surefire reports:** SecurityHardeningTest, RosterApiTest, CorsTest and
-   DefaultProfileWiringTest, plus all ArchUnit reports.
-5. **`docker build -t rota-api:p18 .`**
-6. **`security-scan.ps1 -SkipImageBuild`.** Then, from the reports: gitleaks has 0 findings, both
-   Trivy reports have 0 CRITICAL, and both SBOMs are CycloneDX.
-7. **`sonar-scan.ps1` and `zap-baseline.ps1`.** OK when their reports exist, WARN otherwise
-   (non-blocking).
-8. **`verify-p18-summary.json`.**
+`verify p19` runs these steps:
+1. **static:** files, docs, ADR, zap rules, no machine paths or tokens;
+2. **pins:** every `uses:` pinned to a 40-character SHA that matches VERSIONS.md;
+3. **runners:** ubuntu only, never self-hosted;
+4. **perms:** least privilege, no `pull_request_target`;
+5. **ci:** triggers, concurrency, job names = required checks, scripts, caches, uploads;
+6. **release:** tag trigger, ghcr, cosign;
+7. **xplat:** Windows and Linux branches in the scripts;
+8. **actionlint** (docker);
+9. **protect:** the branch-protection self-test;
+10. **build, test, reports and ArchUnit.**
+
+## After local green (company PowerShell: commit and push)
+
+1. Push. The `ci.yml` run on `main` must be green. Check the artifacts, in particular
+   `sonar-quality-gate.json` (gate `rota-ci`) and `zap-baseline.json`.
+2. `gh auth login` (admin on the repo).
+3. `pwsh -NoProfile -File scripts/apply-branch-protection.ps1 -DryRun`, then without `-DryRun`.
+4. Optional:
+   - enable private vulnerability reporting (Settings, Code security), as SECURITY.md relies on it;
+   - after the first `v*` tag, make the GHCR package public if wanted.
 
 ## If something is red
 
-- **docker build fails at `COPY --from ... snapshot-dependencies`:** that layer folder was not
-  created (QUESTIONS P18 S1). Remove that COPY line.
-- **gitleaks exits with code 2 or later, or writes no report:** see S3. The safe.directory or
-  report-path handling in the container is the likely cause.
-- **SonarQube does not get healthy:** see S6 (PostgreSQL 19 support), S7 (`vm.max_map_count`) and
-  S8. Logs: `docker logs rota-sonarqube`.
-- **A Trivy CRITICAL finding:** upgrade the dependency or base image (re-resolve it into
-  VERSIONS.md), or add a `.trivyignore` entry with a justification comment directly above it.
-- **SBOM web missing:** check `npm run sbom` in `web/` (S10).
+- **actionlint:** fix the reported line. Never unpin an action.
+- **`setup-java` cannot find 27.0.1:** try `'27'` (U1).
+- **A Linux job fails with "permission denied" on `docs/security/reports`:** the gitleaks or zap
+  container user cannot write there (U5).
+- **`sonar-quality-gate`:**
+  - stack not healthy: U7, see `docker logs rota-sonarqube` in the job log;
+  - API 400/404 on the gate calls: U4;
+  - gate ERROR: a real reliability or security issue, see the artifact. Do not loosen `rota-ci`
+    without an ADR note.
+- **`zap-baseline` exit 1:** a FAIL rule was raised. That is a real header or error-disclosure issue,
+  or a false positive, which is triaged to IGNORE with a justification in ADR 0005.
+- **`trivy` flaky with 429 / DB download errors:** U12; re-run the job.
+- **release `cosign attest` or digest empty:** U8.
 
-## Files
+## Risks / UNVERIFIED (details: QUESTIONS.md P19 U1–U12, decisions V1–V7)
 
-- New:
-  - Image and scanner config: `Dockerfile`, `.dockerignore`, `.trivyignore`,
-    `platform/compose/quality.yml`.
-  - Hardening code: `bootstrap/src/main/java/dev/rota/bootstrap/ApiHardeningFilter.java`,
-    `bootstrap/src/test/java/dev/rota/bootstrap/SecurityHardeningTest.java`.
-  - Docs: `docs/security/ASVS.md`, `docs/security/THREAT-MODEL.md`,
-    `docs/security/reports/README.md`, `docs/adr/0005-security-quality-gates.md`.
-  - Scripts: `scripts/security-scan.ps1`, `scripts/sonar-scan.ps1`, `scripts/zap-baseline.ps1`,
-    `scripts/verify_p18.ps1`.
-- Changed:
-  - Build: `pom.xml` (pluginManagement: cyclonedx 2.9.3, sonar 5.9.0.7382; `sonar.projectKey`),
-    `web/package.json` (`sbom`).
-  - Error handling: `bootstrap/.../ApiExceptionHandler.java`, `bootstrap/.../ErrorResponse.java`,
-    `bootstrap/src/main/resources/application.properties`, `docs/contracts/openapi/rota.yaml`.
-  - Repo config: `.env.example`, `.gitignore`.
-  - Scripts: `scripts/dev-up.ps1`, `scripts/dev-down.ps1`, `scripts/verify.ps1`.
-  - Docs: `docs/plan/ROADMAP.md`, `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`.
-
-## Risks / UNVERIFIED (details: QUESTIONS.md P18 S1–S12)
-
-- Boot 4 jarmode layout (S1). Boot 4 spelling of the error and limit keys (S2); a wrong name fails
-  silently.
-- gitleaks, Trivy and ZAP container flags and mounts on Windows (S3, S4, S9). The Sonar web API and
-  PostgreSQL 19 support (S5, S6).
-- The web SBOM relies on host npm, because VERSIONS.md has no Node image (S10).
-- The filter refuses previously accepted odd requests on `/api/**`: repeated parameters, values over
-  256 characters, `employeeId` outside `[A-Za-z0-9_.-]`, and unusual characters in a path segment.
-  The demo UI is not affected.
-- `verify p18` takes long: Sonar starts a server. Its first run downloads several images.
+- **The Sonar path has never run end to end.** Locally it had no `.env`. The overall-code gate could
+  be red on the first CI run, and that would be a real finding.
+- **env.ps1 now prefers `JAVA_HOME` over `MACHINE.md`.** Locally, a different JDK 27 in `JAVA_HOME`
+  now wins.
+- **Only the CI-used scripts are cross-platform.** The older `verify_p01`–`p18` and `run-api*.ps1` stay
+  Windows-oriented.
+- **Every Java CI job builds the jar itself.** No download-artifact action is pinned in VERSIONS.md.
+  This costs runner time, not correctness.
+- **Node version not in VERSIONS.md** (U2).

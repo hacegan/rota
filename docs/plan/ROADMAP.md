@@ -809,21 +809,66 @@ Expected: exit code 0 with Docker running and port 8080 free.
 
 ---
 
-## P19 — Observability & release
+## P19 — CI/CD on GitHub Actions
 
-**Goal:** Operable and shippable.
+**Goal:** Every pull request and every push to `main` runs the P18 gates on GitHub-hosted runners,
+including Sonar and ZAP as blocking gates. A `v*` tag ships a signed image with an SBOM.
+
+**Scope changed 2026-12-04 (Samet's P19 brief).** The original P19 was "Observability & release":
+structured logging, metrics and a health check, a versioning policy, `CHANGELOG.md`, a release
+checklist, and CI enforcing the P18 gates.
+- The observability part is done: P16/P17 for logging and metrics, `/api/health` since P06.
+- The action SHAs, the actionlint image and the Temurin 27 JDK were resolved for CI.
+- Samet's brief replaces P19 with CI/CD. The release automation (`release.yml`) covers "shippable".
+- `CHANGELOG.md`, a written versioning policy and a release checklist need a new phase, if they are
+  still wanted.
 
 **Deliverables**
 
-- Structured logging, basic metrics, health check.
-- Versioning policy, `CHANGELOG.md`, release checklist.
-- CI pipeline that enforces the P18 gates, including the Sonar quality gate and the ZAP baseline,
-  which are non-blocking locally in P18 (ADR 0005).
+- **Cross-platform scripts (Windows local + Linux CI):**
+  - `scripts/env.ps1` finds JDK 27 in this order: an existing `JAVA_HOME`, then `.agent/MACHINE.md`,
+    then the Windows Adoptium folders, then Linux `/usr/lib/jvm`. It defines `Invoke-Mvnw`, which
+    runs `mvnw.cmd` on Windows and `./mvnw` on Linux.
+  - `build.ps1`, `test.ps1`, `security-scan.ps1` (new `-Only`), `sonar-scan.ps1`, `zap-baseline.ps1`,
+    `dev-up.ps1` and `dev-down.ps1` call Maven through `Invoke-Mvnw` where they use it, and use
+    forward-slash paths.
+  - No hardcoded machine paths.
+- **`.github/workflows/ci.yml`** (pull_request + push to main):
+  - jobs `build-test-archunit`, `web-typecheck-build`, `e2e-playwright`, `gitleaks`, `trivy`,
+    `sbom`, `sonar-quality-gate`, `zap-baseline`;
+  - actions pinned by the VERSIONS.md SHAs; `permissions: contents: read`;
+  - concurrency with cancel-in-progress; Maven and npm caches;
+  - reports uploaded as artifacts; GitHub-hosted runners only.
+- **`.github/workflows/release.yml`** (tag `v*`):
+  - builds the image and pushes it to ghcr.io with `GITHUB_TOKEN`;
+  - signs it keyless with cosign (OIDC) and attaches the SBOM as a cosign attestation;
+  - job permissions: `contents: read`, `packages: write`, `id-token: write`.
+- **Gates (ADR 0005 amended):** the Sonar quality gate `rota-ci` (overall reliability and security
+  rating A, on a throw-away SonarQube per run) and the ZAP FAIL rules
+  (`docs/security/zap-rules.tsv`) block in CI. Locally they stay report-only.
+- **Branch protection:** `docs/ci/BRANCH-PROTECTION.md` and `scripts/apply-branch-protection.ps1`
+  (`gh api`). The script is idempotent: it adds the 8 checks and strict mode, and never weakens
+  existing protection (`-DryRun`, `-SelfTest`).
+- `SECURITY.md` (private vulnerability reporting) and `CONTRIBUTING.md` (local Windows run, how to
+  reproduce CI).
+- `scripts/verify_p19.ps1`:
+  1. actionlint (docker) on both workflows;
+  2. every `uses:` pinned to a 40-character SHA that matches VERSIONS.md;
+  3. no self-hosted runner, and least-privilege permissions;
+  4. Windows and Linux branches in the scripts;
+  5. branch-protection self-test;
+  6. build, tests and ArchUnit.
+- The default profile behaviour is unchanged, so the P08 E2E stays green. It also runs in CI.
+
+**Not in scope:** `CHANGELOG.md` and a versioning policy; deployment; a hosted Sonar service
+(ADR 0005); Dependabot or Renovate; macOS/Windows CI runners.
 
 **Verify**
 
 ```powershell
-pwsh -File scripts/verify.ps1 p19
+pwsh -NoProfile -File scripts/verify.ps1 p19
+pwsh -NoProfile -File scripts/verify.ps1 p08
 ```
 
-Expected: release checklist passes; health endpoint responds.
+Expected: both exit 0 with Docker running. Then, after the push, the first `ci.yml` run on GitHub is
+green, and `scripts/apply-branch-protection.ps1` requires its checks on `main`.

@@ -4,12 +4,40 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P19 - CI tooling versions resolved (feature work not started)
-- **Status:** VERSIONS_RESOLVED (2026-12-03); no feature code written
-- **Updated:** 2026-12-03
+- **Phase:** P19 - CI/CD on GitHub Actions
+- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, company Claude sandbox; nothing built, run, linted,
+  committed or pushed)
+- **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
 - **Latest verify:** p08 exit 0 (10 OK), p18 exit 0 (13 OK / 1 WARN / 0 FAIL) - see
   "Local verify P18 (green, 2026-12-03, P08/P18)" below.
+- **Next action:** local Windows: `verify p19`, `verify p08` (and `verify p18` regression, since
+  security-scan / sonar-scan / zap-baseline changed); then push and get the first green `ci.yml` run;
+  then `scripts/apply-branch-protection.ps1`. Details: `.agent/HANDOFF.md`.
+
+## P19 code (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+
+Scope from Samet's P19 brief. ROADMAP P19 was re-scoped from "Observability & release"; the reason is
+recorded there. UNVERIFIED items: QUESTIONS.md P19 U1–U12; decisions V1–V7.
+
+- **New:**
+  - workflows: `.github/workflows/ci.yml`, `.github/workflows/release.yml`;
+  - scripts: `scripts/apply-branch-protection.ps1`, `scripts/verify_p19.ps1`;
+  - docs and config: `docs/ci/BRANCH-PROTECTION.md`, `docs/security/zap-rules.tsv`, `SECURITY.md`,
+    `CONTRIBUTING.md`.
+- **Changed:**
+  - `scripts/env.ps1` (JAVA_HOME first, Windows and Linux lookup, `Invoke-Mvnw`);
+  - `scripts/build.ps1`, `scripts/test.ps1` (Invoke-Mvnw);
+  - `scripts/security-scan.ps1` (`-Only`, Invoke-Mvnw, `/` paths, chmod on Linux);
+  - `scripts/sonar-scan.ps1` (quality gate `rota-ci`, Invoke-Mvnw, `/` paths);
+  - `scripts/zap-baseline.ps1` (`-c zap-rules.tsv`, TCP port check, `/` paths, chmod on Linux);
+  - `scripts/dev-up.ps1`, `scripts/dev-down.ps1` (compose path `/`);
+  - `scripts/verify.ps1` (p19 registered);
+  - docs: `docs/adr/0005-security-quality-gates.md` (Sonar and ZAP blocking in CI),
+    `docs/plan/ROADMAP.md` (P19), `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`.
+- **CI jobs (= required checks):** `build-test-archunit`, `web-typecheck-build`, `e2e-playwright`,
+  `gitleaks`, `trivy`, `sbom`, `sonar-quality-gate`, `zap-baseline`.
+- **Open before DONE:** Node is not in VERSIONS.md (ci.yml uses `NODE_VERSION: '26'`, U2).
 
 ## P19 CI tooling versions (resolved 2026-12-03)
 
