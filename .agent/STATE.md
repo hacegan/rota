@@ -5,21 +5,85 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P19 - CI/CD on GitHub Actions
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, P19 redo by the company Claude sandbox; nothing
-  built, run, linted, committed or pushed). The workflows are **staged in `platform/ci/`** and must
-  be moved by local with `git mv` into `.github/workflows/` (`.agent/HANDOFF.md`).
+- **Status:** LOCAL_VERIFY_GREEN (2026-12-04). p08 and p19 both exit 0; waiting on the first real
+  `ci.yml` run on `main` before DONE.
 - **Updated:** 2026-12-04
 - **Previous phase:** P18 - DONE (local verify green, 2026-12-03)
-- **Latest verify:** p08 exit 0 (10 OK); p19 exit 1 (5 OK / 0 WARN / 8 FAIL), before the redo - see
-  "P19 local verify (BLOCKED, 2026-12-04)" below.
-- **Next action:** local Windows:
-  1. `git pull --rebase`;
-  2. the two `git mv` commands in HANDOFF;
-  3. `verify p19`, `verify p08`, then `verify p16` / `verify p17` (port probe changed);
-  4. commit and push, so the first `ci.yml` run happens;
-  5. `scripts/apply-branch-protection.ps1`.
+- **Latest verify:** p08 exit 0 (10 OK / 0 WARN / 0 FAIL); p19 exit 0 (14 OK / 0 WARN / 0 FAIL) -
+  see "P19 local verify (GREEN, 2026-12-04)" below.
+- **Next action:** commit + push, watch the first `ci.yml` run on `main`, record URL + conclusion
+  here, then mark P19 DONE and run `scripts/apply-branch-protection.ps1`.
 
-## P19 redo (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+## P19 local verify (GREEN, 2026-12-04)
+
+Local Windows, role=local. `git pull --rebase origin main` fast-forwarded `c6f9c87..007e4a8`
+(the redo, which staged the workflows in `platform/ci/`). Then the plumbing move:
+
+```text
+New-Item -ItemType Directory -Force -Path .github/workflows
+git mv platform/ci/ci.yml            .github/workflows/ci.yml
+git mv platform/ci/release.yml       .github/workflows/release.yml
+Remove-Item platform/ci            # was empty
+```
+
+Read back: `.github/workflows/ci.yml` 9872 bytes / 267 lines, `.github/workflows/release.yml`
+3061 bytes / 83 lines. One mechanical fix was needed in the verifier itself: the `xplat` backslash
+detector's self-test counted `Join-Path 'C:\tools' 'x'` twice, because the `-Path` inside the
+`Join-Path` token also matched the generic path-parameter regex. The path-parameter regex now uses a
+`(?<![\w-])` guard (`scripts/verify_p19.ps1`). No gate was relaxed and no check was removed.
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> exit 0
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+  ok 1 [chromium] solve mini: grid renders with 14 assigned cells and a feasible score (5.3s)
+  ok 2 [chromium] solve tight: unassigned seats panel shows reasons (3.6s)
+  ok 3 [chromium] sick repair: changed cells highlighted, change list visible, screenshot (3.7s)
+  3 passed (21.0s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+```
+
+### p19 - `pwsh -NoProfile -File scripts/verify.ps1 p19` -> exit 0
+
+```text
+OK    placement   .github/workflows/ci.yml and release.yml in place
+OK    static      files, docs, ADR 0005, zap rules, no machine paths or tokens
+OK    pins        31 uses: pinned to the VERSIONS.md SHAs
+OK    runners     GitHub-hosted ubuntu runners only
+OK    perms       ci: contents read only; release: contents read, packages + id-token write
+OK    ci          8 jobs = required checks; gates call the local scripts
+OK    release     v* -> ghcr.io (GITHUB_TOKEN), cosign keyless sign + SBOM attestation
+OK    xplat       env.ps1 Windows + Linux branches; Windows-only tools only behind $IsWindows in all scripts; Invoke-Mvnw; no backslash paths
+OK    actionlint  rhysd/actionlint:1.7.12, both workflows clean
+OK    protect     apply-branch-protection.ps1 -SelfTest (union, nothing relaxed, idempotent)
+OK    build       scripts/build.ps1
+OK    test        scripts/test.ps1
+OK    reports     hardening, synchronous API, CORS and default wiring green
+OK    archunit    all ArchUnit rules (unchanged) green
+
+P19 verify: 14 OK, 0 WARN, 0 FAIL
+P19 verify passed. Next: push, let ci.yml run green, then scripts/apply-branch-protection.ps1.
+```
+
+Captures: `.agent/verify_p08.out.txt`, `.agent/verify_p08.exit.txt` (=0),
+`.agent/verify_p19.out.txt`, `.agent/verify_p19.exit.txt` (=0).
+
+### CI
+
+Pending the push of this state.
+
+## P19 redo (company Claude sandbox, 2026-12-04) - SUPERSEDED BY LOCAL VERIFY GREEN
 
 Fixes the BLOCKED local verify below. Each file was written to the device, then staged back and read
 again (path and byte size are in the session report). Nothing was run.

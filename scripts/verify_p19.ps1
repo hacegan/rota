@@ -116,7 +116,7 @@ function Get-BackslashPathHits {
             if ($value -match '^[''"]' -and $value.Contains('\')) { $hits += $m.Value; break }
         }
     }
-    foreach ($m in [regex]::Matches($Code, "-(?:Path|LiteralPath|FilePath|Destination|ChildPath|WorkingDirectory)\s+$quoted")) {
+    foreach ($m in [regex]::Matches($Code, "(?<![\w-])-(?:Path|LiteralPath|FilePath|Destination|ChildPath|WorkingDirectory)\s+$quoted")) {
         if ($m.Groups[1].Value.Contains('\')) { $hits += $m.Value }
     }
     foreach ($m in [regex]::Matches($Code, "(?im)^\s*\`$\w*(?:path|dir|file|folder|root|report|log|jar|tar)\w*\s*=\s*$quoted")) {
