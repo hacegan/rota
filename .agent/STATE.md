@@ -4,27 +4,92 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P20 - Kubernetes + Helm + Argo CD GitOps + RBAC
-- **Status:** **DONE** (2026-12-05, local Windows `role: local`). `verify p20` exit 0:
-  **10 OK / 0 WARN / 0 FAIL**, all ten checks ran (static, tools, lint, trivy, up, argocd, solve,
-  rbac, selfheal, down). The `rbac` and `selfheal` checks were not skipped. See
-  "P20 DONE (2026-12-05)" below for the real output.
-- **Before this:** RELEASE_PUBLISHED. Tag `v0.1.0` at `a9d28cb`; release run `47320171291` success;
-  image `ghcr.io/hacegan/rota:v0.1.0` (digest
+- **Phase:** P21 - Istio (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-05, local Windows `role: local`). Istio `base`, `istiod`,
+  `ztunnel`, `cni` = **1.30.9** (GA, all four equal); `curlimages/curl` test image = **8.23.0**.
+  Recorded in `VERSIONS.md` ("P21 — Istio and test tooling versions"). No code written yet.
+- **Before this:** P20 DONE (2026-12-05; `verify p20` exit 0, 10 OK / 0 WARN / 0 FAIL; commit
+  `e2b19e2`). Release `v0.1.0` run `47320171291` success; image `ghcr.io/hacegan/rota:v0.1.0` (digest
   `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`), signed keyless, with the
   CycloneDX attestation; the GHCR package is public (anonymous pull works).
 - **Updated:** 2026-12-05
-- **Previous phase:** P19 - DONE (2026-12-04; local verify exit 0, gitleaks exit 0, CI 8/8, branch
-  protection applied) - see "P19 DONE (2026-12-04, `8f337a6`)".
-- **Latest verify:** P20: p20 exit 0 (10 OK / 0 WARN / 0 FAIL). P19 regression still the P19 record
-  (p19 exit 0, gitleaks exit 0, `ci.yml` 47316262628 `success`).
-- **Next action:** commit and push `VERSIONS.md`, `scripts/k8s-up.ps1`, the chart template comment fix
-  and this checkpoint (`chore: local verify P20 [P20]`). Then the next roadmap phase (P21, pending
-  Samet's confirmation of the proposed P21–P25 scope).
+- **Previous phase:** P20 - DONE - see "P20 DONE (2026-12-05)" below.
+- **Latest verify:** P20: p20 exit 0 (10 OK / 0 WARN / 0 FAIL). No P21 verify exists yet; this step
+  resolved versions only and ran no build, test or cluster command.
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve istio and test image versions [P21]`). Then P21 implementation (Opus).
 
   Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
-  Version note kept: Istio `entries.base[0]` is the pre-release `1.31.0-rc.0`; the GA-only rule
-  selected `1.30.9`.
+  Istio: `entries.<chart>[0]` is `1.31.0-rc.0` for all four charts; per the GA-only rule and Samet's
+  decision of 2026-12-05 the recorded version is `1.30.9`.
+
+## P21 version resolution (2026-12-05)
+
+Precondition check (step 1 of the brief): `.agent/STATE.md` already carries the `v0.1.0` release
+evidence - run URL `https://github.com/hacegan/rota/actions/runs/47320171291`, conclusion
+**success**, and the cosign step log (`Generating ephemeral keys... Signing artifact... Pushing
+signature to: ghcr.io/hacegan/rota`, digest `sha256:3a6b9f4d...`). Nothing was invented or re-read
+from the network.
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `e2b19e2`.
+
+### Istio Helm charts
+
+Source: https://istio-release.storage.googleapis.com/charts/index.yaml
+
+The brief's command (`$s=Invoke-RestMethod ...; $s.entries.base[0].version` ...) returns raw YAML
+text on this machine, so `$s.entries` is null:
+
+```text
+InvalidOperation: Cannot index into a null array.
+base=
+InvalidOperation: Cannot index into a null array.
+istiod=
+InvalidOperation: Cannot index into a null array.
+ztunnel=
+InvalidOperation: Cannot index into a null array.
+cni=
+```
+
+Parsing the same body per chart (`entries.<chart>[0].version`):
+
+```text
+base    1.31.0-rc.0   (245 versions)
+istiod  1.31.0-rc.0   (245 versions)
+ztunnel 1.31.0-rc.0   (170 versions)
+cni     1.31.0-rc.0   (245 versions)
+```
+
+All four are equal, so the brief's "if they differ" stop condition did not trigger. The value is
+however a **pre-release**, and `VERSIONS.md` has a GA-only rule (P20 recorded `base` 1.30.9 and
+flagged exactly this). Newest GA in all four lists is `1.30.9`; no `1.31.0` GA exists. **Samet chose
+`1.30.9` (newest GA) on 2026-12-05**, so that is what is recorded:
+
+```text
+base    version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.05620983Z
+istiod  version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.058961873Z
+ztunnel version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.059443213Z
+cni     version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.056896037Z
+```
+
+### curl test image
+
+Source: https://hub.docker.com/v2/repositories/curlimages/curl/tags?page_size=100&ordering=last_updated
+
+86 tags returned; first 10 by `last_updated`:
+`latest, 8.23.0, 8.22.0, 8.21.0, 8.20.0, 8.19.0, 8.18.0, 8.17.0,
+sha256-463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6.sig, 8.16.0`.
+Filtered to `^\d+\.\d+\.\d+$` (60 stable numeric tags, no `latest`/`rc`/`beta`/`alpha`/digest names);
+highest **8.23.0** (next 8.22.0, 8.21.0, 8.20.0, 8.19.0).
+
+### Recorded
+
+`VERSIONS.md` -> new section "P21 — Istio and test tooling versions (resolved 2026-12-05)" with the
+source URL, command, real output and date for both artifacts. `VERSIONS.md` is now 36251 bytes /
+1123 lines (was 33031 / 1039).
+
+No build, test, cluster or verify command was run for this step; the only commands were the two
+read-only index queries and the git pull.
 
 ## P20 DONE (2026-12-05, local Windows `role: local`)
 
