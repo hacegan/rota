@@ -1035,5 +1035,5 @@ Following this file's GA-only rule (exclude `-rc*`, `-beta*`, `-alpha*`), the re
 | Artifact | Version | Source URL |
 | --- | --- | --- |
 | `kindest/node` (Docker image) | v1.37.0 | https://hub.docker.com/v2/repositories/kindest/node/tags |
-| `argo-cd` Helm chart | 10.20.4 (app v3.6.4) | https://argoproj.github.io/argo-helm/index.yaml |
-| `base` Istio Helm chart | 1.30.9 (app 1.30.9) | https://istio-release.storage.googleapis.com/charts/index.yaml |
+| `argo-cd` Helm chart (app v3.6.4) | 10.20.4 | https://argoproj.github.io/argo-helm/index.yaml |
+| `base` Istio Helm chart (app 1.30.9) | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |

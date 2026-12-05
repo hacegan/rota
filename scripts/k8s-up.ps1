@@ -101,6 +101,12 @@ else {
 if ($LASTEXITCODE -ne 0) { Stop-WithError "context $ctx is not reachable." }
 
 # --- 4. Argo CD (pinned chart, read-only default RBAC) ---
+# Hermetic Helm repo state: Helm 4 fails to resolve --repo when the user's repositories.yaml lists a
+# repo whose cached index is missing. A repo-local config + cache keeps this install independent of
+# the machine (QUESTIONS.md P20 K12).
+$env:HELM_REPOSITORY_CONFIG = Join-Path $repoRoot 'target/helm/repositories.yaml'
+$env:HELM_REPOSITORY_CACHE = Join-Path $repoRoot 'target/helm/repository'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $env:HELM_REPOSITORY_CONFIG) | Out-Null
 & helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version $argoChart `
     --kube-context $ctx --namespace argocd --create-namespace `
     --values (Join-Path $repoRoot 'deploy/argocd/argocd-values.yaml') --wait --timeout 10m | Out-Host
