@@ -5,30 +5,138 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P20 - Kubernetes + Helm + Argo CD GitOps + RBAC
-- **Status:** CODE_WRITTEN_UNVERIFIED (2026-12-04, company Claude sandbox; nothing linted, rendered,
-  scanned, applied or committed). See "P20 code (company Claude sandbox, 2026-12-04)" below.
+- **Status:** **DONE** (2026-12-05, local Windows `role: local`). `verify p20` exit 0:
+  **10 OK / 0 WARN / 0 FAIL**, all ten checks ran (static, tools, lint, trivy, up, argocd, solve,
+  rbac, selfheal, down). The `rbac` and `selfheal` checks were not skipped. See
+  "P20 DONE (2026-12-05)" below for the real output.
 - **Before this:** RELEASE_PUBLISHED. Tag `v0.1.0` at `a9d28cb`; release run `47320171291` success;
   image `ghcr.io/hacegan/rota:v0.1.0` (digest
   `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`), signed keyless, with the
   CycloneDX attestation; the GHCR package is public (anonymous pull works).
-- **Updated:** 2026-12-04
+- **Updated:** 2026-12-05
 - **Previous phase:** P19 - DONE (2026-12-04; local verify exit 0, gitleaks exit 0, CI 8/8, branch
   protection applied) - see "P19 DONE (2026-12-04, `8f337a6`)".
-- **Latest verify:** P19: p19 exit 0 (14 OK / 0 WARN / 0 FAIL); gitleaks exit 0 (no leaks);
-  `ci.yml` 47316262628 `success`. P20: release `47320171291` `success`; anonymous pull exit 0;
-  anonymous registry manifest 200. No P20 phase verify exists yet (no ROADMAP entry).
-- **Next action:** local Windows (`.agent/HANDOFF.md`):
-  1. `git pull --rebase`;
-  2. commit and push the P20 files: Argo CD syncs from GitHub `main`;
-  3. stop the obs2/quality compose stacks;
-  4. `verify p20` (it ends with `k8s-down`);
-  5. `verify p19` (regression).
+- **Latest verify:** P20: p20 exit 0 (10 OK / 0 WARN / 0 FAIL). P19 regression still the P19 record
+  (p19 exit 0, gitleaks exit 0, `ci.yml` 47316262628 `success`).
+- **Next action:** commit and push `VERSIONS.md`, `scripts/k8s-up.ps1`, the chart template comment fix
+  and this checkpoint (`chore: local verify P20 [P20]`). Then the next roadmap phase (P21, pending
+  Samet's confirmation of the proposed P21–P25 scope).
 
   Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
   Version note kept: Istio `entries.base[0]` is the pre-release `1.31.0-rc.0`; the GA-only rule
   selected `1.30.9`.
 
-## P20 code (company Claude sandbox, 2026-12-04) - CODE_WRITTEN_UNVERIFIED
+## P20 DONE (2026-12-05, local Windows `role: local`)
+
+`pwsh -NoProfile -File scripts/verify.ps1 p20` -> **exit 0**. Captures:
+`.agent/verify_p20.out.txt` (real run output) and `.agent/verify_p20.exit.txt` (=0).
+HEAD before the commit: `02fb991` (merge of PR #1 `p20-k8s`, `2e61d6f`). Argo CD revision: `main`.
+
+### Run history (4 invocations, honestly recorded)
+
+| # | Date | Exit | Result |
+| --- | --- | --- | --- |
+| 1 | 2026-12-04 | 1 | `4 OK / 6 FAIL`: `FAIL static VERSIONS.md has no argo-cd row; postgres must not use Bitnami`; `FAIL up k8s-up.ps1 exit 2`; argocd/solve/rbac/selfheal skipped |
+| 2 | 2026-12-04 | 1 | `4 OK / 6 FAIL`: `FAIL static postgres must not use Bitnami`; cluster up OK; `helm install of argo-cd 10.20.4 failed (exit 1)` - `no cached repo found ... prometheus-community-index.yaml: The system cannot find the file specified` |
+| 3 | 2026-12-05 | 1 | **aborted at the `tools` precondition**: `FAIL tools Docker daemon not reachable`; Docker Desktop was not running, so nothing was linted, installed or applied - no signal about the fixes |
+| 4 | 2026-12-05 | **0** | `10 OK / 0 WARN / 0 FAIL`, all ten checks ran |
+
+Run 3 is not a code failure: Docker Desktop was off, the `tools` check failed first, and the run
+skipped `up`/`argocd`/`solve`/`rbac`/`selfheal`. Docker Desktop was started (no OS or config change),
+the daemon answered (`docker info --format '{{.ServerVersion}}'` -> `29.10.1`, exit 0), and run 4
+was the first run that actually exercised the two fixes.
+
+### Mechanical fixes applied (3 files, no gate weakened)
+
+1. **`VERSIONS.md`** (P20 table row). The P20 static check reads the row as
+   `name -> version`, so `(app v3.6.4)` moved out of the version cell into the artifact cell:
+   `| \`argo-cd\` Helm chart (app v3.6.4) | 10.20.4 | ... |`. The verifier's parser was not changed.
+2. **`deploy/helm/rota/templates/postgres-deployment.yaml`** (line 2 comment). The word "Bitnami"
+   appeared in a comment, which the static rule `-match '(?i)bitnami'` flagged. Reworded to
+   "the official pinned image (no vendor fork)" - same meaning, check unchanged and still blocking.
+3. **`scripts/k8s-up.ps1`** (before the Argo CD install). Helm 4 resolved `--repo` through the user's
+   `HELM_REPOSITORY_CONFIG` (`...\AppData\Roaming\helm\repositories.yaml`, which lists
+   `prometheus-community`) while `HELM_REPOSITORY_CACHE` (`...\Temp\helm\repository`) was empty, so
+   `--repo` died with `no cached repo found`. The script now sets a repo-local pair before the call:
+   `target/helm/repositories.yaml` + `target/helm/repository`. The install still uses the pinned
+   `--repo https://argoproj.github.io/argo-helm --version 10.20.4`; no chart version, RBAC, AppProject
+   or values file was touched.
+
+Nothing was relaxed: the `rbac` and `selfheal` checks, the AppProject restriction, `role:readonly`,
+selfHeal+prune and the no-ClusterRoleBinding assertion all ran and passed.
+
+### Run 4 - real output
+
+```text
+Rota P20 verify
+Repository: C:\dev\rota; Argo CD revision: main
+Note: Argo CD syncs from GitHub, so the P20 files must be pushed to that revision.
+
+OK    static    pins, loopback kind, GHCR image, no secrets, namespaced RBAC only, restricted AppProject, selfHeal+prune, read-only Argo CD
+OK    tools     kind version 0.33.0; v4.3.2+g8346aaa
+==> Linting C:\dev\rota\deploy\helm\rota
+[INFO] Chart.yaml: icon is recommended
+1 chart(s) linted, 0 chart(s) failed
+OK    lint      helm lint (defaults + web enabled), helm template renders all kinds
+OK    trivy     LOW=4, MEDIUM=1 (target/verify-p20/trivy-config.json)
+Creating cluster "rota" ...
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
+ ✓ Preparing nodes 📦
+ ✓ Writing configuration 📜
+ ✓ Starting control-plane 🕹️
+ ✓ Installing CNI 🔌
+ ✓ Installing StorageClass 💾
+ ✓ Waiting ≤ 3m0s for control-plane = Ready ⏳
+ ✓ Ready after 15s 💚
+Set kubectl context to "kind-rota"
+Kubernetes control plane is running at https://127.0.0.1:16151
+Release "argocd" does not exist. Installing it now.
+NAME: argocd
+NAMESPACE: argocd
+STATUS: deployed
+REVISION: 1
+namespace/rota created
+secret/rota-postgres created
+Secret rota/rota-postgres created (random password, kept only in the cluster).
+appproject.argoproj.io/rota created
+application.argoproj.io/rota created
+  argocd application rota: 'Synced Progressing'
+Argo CD application rota is Synced and Healthy (revision main, context kind-rota).
+OK    up        scripts/k8s-up.ps1 -Revision main
+OK    argocd    application rota Synced + Healthy; Argo CD RBAC default role:readonly
+OK    solve     roster r1: feasible, hard 0, medium 0, 14 assignments; 1 row(s) in PostgreSQL
+OK    rbac      rota-api, rota-postgres: delete pods / get secrets / create deployments / list configmaps denied; no ClusterRoleBinding
+deployment.apps "rota-api" deleted from rota namespace
+OK    selfheal  deleted Deployment rota-api was recreated by Argo CD (new uid, available, Synced + Healthy)
+Deleting cluster "rota" ...
+Deleted nodes: ["rota-control-plane"]
+kind cluster 'rota' deleted (other clusters untouched).
+OK    down      scripts/k8s-down.ps1: cluster rota deleted
+
+P20 verify: 10 OK, 0 WARN, 0 FAIL
+P20 verify passed.
+EXIT_CODE=0
+```
+
+The run printed ANSI colour codes around the kind/trivy log lines; they are stripped above and
+nothing else was edited.
+
+### Cluster and compose state after the run
+
+```text
+kind get clusters            -> No kind clusters found.   (KIND_EXIT=0)
+docker ps -a --format '{{.Names}}' -> (no output: no containers running)
+```
+
+Only the `rota` cluster existed and only it was deleted. The obs2 and quality compose stacks had
+already been stopped before the run (`dev-down.ps1 -Stack obs2` exit 0,
+`dev-down.ps1 -Stack quality` exit 0) with their volumes kept.
+
+**P20 is DONE.** Gate status: `trivy` reported LOW=4 / MEDIUM=1 and no CRITICAL or HIGH, which is the
+documented threshold (ADR 0005/0006 unchanged); `rbac` and `selfheal` ran, were not skipped, and
+passed; no ClusterRole or cluster-admin was created; branch protection on `main` was not touched.
+
+## P20 code (company Claude sandbox, 2026-12-04) - SUPERSEDED BY LOCAL VERIFY GREEN
 
 Scope from Samet's P20 brief. Each file was written to the device, then staged back and compared byte
 for byte (sizes are in the session report). UNVERIFIED items: QUESTIONS.md P20 K1–K11; decisions

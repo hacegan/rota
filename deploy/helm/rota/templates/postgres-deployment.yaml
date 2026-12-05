@@ -1,5 +1,5 @@
 {{- /*
-Minimal PostgreSQL: one replica of the official pinned image (not Bitnami), data on a PVC. For the local
+Minimal PostgreSQL: one replica of the official pinned image (no vendor fork), data on a PVC. For the local
 kind cluster only; no HA, no backups (ADR 0007).
 */ -}}
 apiVersion: apps/v1
