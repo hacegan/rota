@@ -1037,3 +1037,87 @@ Following this file's GA-only rule (exclude `-rc*`, `-beta*`, `-alpha*`), the re
 | `kindest/node` (Docker image) | v1.37.0 | https://hub.docker.com/v2/repositories/kindest/node/tags |
 | `argo-cd` Helm chart (app v3.6.4) | 10.20.4 | https://argoproj.github.io/argo-helm/index.yaml |
 | `base` Istio Helm chart (app 1.30.9) | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
+
+## P21 — Istio and test tooling versions (resolved 2026-12-05)
+
+### Istio Helm charts — base, istiod, ztunnel, cni
+
+Source URL: https://istio-release.storage.googleapis.com/charts/index.yaml
+
+Command:
+
+```powershell
+$s=Invoke-RestMethod "https://istio-release.storage.googleapis.com/charts/index.yaml"
+$s.entries.base[0].version
+$s.entries.istiod[0].version
+$s.entries.ztunnel[0].version
+$s.entries.cni[0].version
+```
+
+Output of that command as written on this machine (2026-12-05):
+
+```text
+InvalidOperation: Cannot index into a null array.
+base=
+InvalidOperation: Cannot index into a null array.
+istiod=
+InvalidOperation: Cannot index into a null array.
+ztunnel=
+InvalidOperation: Cannot index into a null array.
+cni=
+```
+
+The index is YAML, so `Invoke-RestMethod` returns the body as raw text and `$s.entries` is null (the
+same note as the P20 Argo CD section). The identical text was parsed per chart — the first
+`version:` line under each top-level chart key — which is `entries.<chart>[0].version`:
+
+```text
+base    1.31.0-rc.0   (245 versions)
+istiod  1.31.0-rc.0   (245 versions)
+ztunnel 1.31.0-rc.0   (170 versions)
+cni     1.31.0-rc.0   (245 versions)
+```
+
+All four charts agree on `1.31.0-rc.0`, but that is a **pre-release**. In the same four lists the
+newest GA version is `1.30.9` (no `1.31.0` GA exists in the index). Per this file's GA-only rule and
+Samet's decision (2026-12-05), the recorded version is **1.30.9** for all four charts, not the
+`1.31.0-rc.0` that `[0]` returns.
+
+```text
+base    version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.05620983Z
+istiod  version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.058961873Z
+ztunnel version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.059443213Z
+cni     version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.056896037Z
+```
+
+| Chart | Version | appVersion | Source URL |
+| --- | --- | --- | --- |
+| `base` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
+| `istiod` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
+| `ztunnel` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
+| `cni` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
+
+### curl test image (`curlimages/curl`)
+
+Source URL: https://hub.docker.com/v2/repositories/curlimages/curl/tags?page_size=100&ordering=last_updated
+
+Command:
+
+```powershell
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/curlimages/curl/tags?page_size=100&ordering=last_updated").results.name
+```
+
+Output (86 names returned; first 10 by `last_updated`):
+
+```text
+latest, 8.23.0, 8.22.0, 8.21.0, 8.20.0, 8.19.0, 8.18.0, 8.17.0,
+sha256-463eaf6072688fe96ac64fa623fe73e1dbe25d8ad6c34404a669ad3ce1f104b6.sig, 8.16.0
+```
+
+Filter: keep only `^\d+\.\d+\.\d+$` — this drops `latest`, any `rc`/`beta`/`alpha` tag and the
+digest/`.sig` names — leaving 60 stable numeric tags. Sorted as semver, the highest is **8.23.0**
+(next: 8.22.0, 8.21.0, 8.20.0, 8.19.0).
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `curlimages/curl` (Docker image) | 8.23.0 | https://hub.docker.com/v2/repositories/curlimages/curl/tags |
