@@ -1,5 +1,7 @@
 package dev.rota.bootstrap;
 
+import dev.rota.application.ArtifactNotFoundException;
+import dev.rota.application.ArtifactStoreException;
 import dev.rota.application.RosterNotFoundException;
 import dev.rota.application.UnknownFixtureException;
 import org.slf4j.Logger;
@@ -36,6 +38,25 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> rosterNotFound(RosterNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(ErrorResponse.ROSTER_NOT_FOUND, e.getMessage()));
+    }
+
+    /** P23 (profile aws): no artifact with this id. */
+    @ExceptionHandler(ArtifactNotFoundException.class)
+    public ResponseEntity<ErrorResponse> artifactNotFound(ArtifactNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse(ErrorResponse.ARTIFACT_NOT_FOUND, e.getMessage()));
+    }
+
+    /**
+     * P23: S3/LocalStack unreachable or failing. Fixed message (no SDK text, ASVS V7.4); details go to the log.
+     * Export only reads the roster, so nothing was lost: the call can be repeated.
+     */
+    @ExceptionHandler(ArtifactStoreException.class)
+    public ResponseEntity<ErrorResponse> artifactStoreUnavailable(ArtifactStoreException e) {
+        LOG.error("artifact store call failed", e);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(ErrorResponse.ARTIFACT_STORE_UNAVAILABLE,
+                        "artifact store unavailable; the roster is unchanged, try again later"));
     }
 
     /** Catch-all; the specific handlers above win for their types. Spring's own web errors keep their status. */

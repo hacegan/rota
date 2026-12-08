@@ -23,6 +23,7 @@
     -Stack obs      stop + remove prometheus, loki, tempo, grafana (P16)
     -Stack obs2     stop + remove mimir, jaeger, otel-collector, logstash, kibana (P17)
     -Stack quality  stop + remove sonarqube and sonar-db     (P18)
+    -Stack localstack stop + remove localstack only          (P23)
     -Stack redis    stop + remove redis only                 (P12)
     -Stack connect  stop + remove connect only
     -Stack kafka    stop + remove connect and kafka          (connect cannot run without Kafka)
@@ -36,7 +37,7 @@
   WAL is retained until Connect resumes (QUESTIONS.md P11 T6).
 
 .PARAMETER Stack
-  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | all. Default postgres (P09 behaviour).
+  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | all. Default postgres (P09 behaviour).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-down.ps1
@@ -44,7 +45,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'all')]
+    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'all')]
     [string]$Stack = 'postgres'
 )
 
@@ -66,6 +67,7 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'obs.yml'),
     '-f', (Join-Path $composeDir 'obs2.yml'),
     '-f', (Join-Path $composeDir 'quality.yml'),
+    '-f', (Join-Path $composeDir 'localstack.yml'),
     # P18: activating the profile starts nothing here (stop/rm/down only); it makes the quality services visible
     '--profile', 'quality')
 $envFile = Join-Path $repoRoot '.env'
@@ -83,7 +85,7 @@ if ($Stack -eq 'all') {
         Write-Host "docker compose down failed (exit $LASTEXITCODE)." -ForegroundColor Red
         exit $LASTEXITCODE
     }
-    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata, the obs, obs2 and quality volumes kept.' -ForegroundColor Green
+    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata, rota-localstackdata, the obs, obs2 and quality volumes kept.' -ForegroundColor Green
     exit 0
 }
 
@@ -97,6 +99,7 @@ $services = @{
     obs      = @('prometheus', 'loki', 'tempo', 'grafana')
     obs2     = @('kibana-setup', 'kibana', 'otel-collector', 'logstash', 'jaeger', 'mimir')
     quality  = @('sonarqube', 'sonar-db')
+    localstack = @('localstack')
     kafka    = @('connect', 'kafka')
     postgres = @('connect', 'postgres')
 }[$Stack]

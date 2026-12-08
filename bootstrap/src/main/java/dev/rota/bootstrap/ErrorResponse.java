@@ -12,4 +12,6 @@ public record ErrorResponse(String error, String message) {
     public static final String INTERNAL_ERROR = "internal_error";
     public static final String REQUEST_REJECTED = "request_rejected";
     public static final String PAYLOAD_TOO_LARGE = "payload_too_large";
+    public static final String ARTIFACT_NOT_FOUND = "artifact_not_found";
+    public static final String ARTIFACT_STORE_UNAVAILABLE = "artifact_store_unavailable";
 }

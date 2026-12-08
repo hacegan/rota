@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ACTIONS, apiBase, runAction, type DemoAction } from "../lib/api";
+import { ACTIONS, apiBase, apiMode, runAction, type DemoAction } from "../lib/api";
 import { dayLabel, describeChange, formatScore, localDate, timeRange } from "../lib/format";
+import { runGraphqlAction } from "../lib/graphql";
 import { buildWeekGrid, cellKey, isChangedCell, type CellEntry, type WeekGrid } from "../lib/grid";
 import type { Roster, UnassignedSeat } from "../lib/types";
 
@@ -24,7 +25,11 @@ export default function RosterDemo() {
     setError(null);
     setRoster(null);
     try {
-      setRoster(await runAction(action, controller.signal));
+      const result =
+        apiMode() === "graphql"
+          ? await runGraphqlAction(action, controller.signal)
+          : await runAction(action, controller.signal);
+      setRoster(result);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") {
         return;
@@ -43,7 +48,16 @@ export default function RosterDemo() {
       <header className="header">
         <h1>Rota — calendar demo</h1>
         <p className="muted">
-          API: <code>{apiBase()}</code>. Every result is computed by the solver; nothing is mocked.
+          {apiMode() === "graphql" ? (
+            <>
+              API: <code>{apiBase()}/graphql</code> (GraphQL BFF)
+            </>
+          ) : (
+            <>
+              API: <code>{apiBase()}</code>
+            </>
+          )}
+          . Every result is computed by the solver; nothing is mocked.
         </p>
       </header>
 

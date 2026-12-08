@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:graphql": "playwright test -c playwright.graphql.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

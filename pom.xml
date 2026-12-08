@@ -39,6 +39,7 @@
     <module>saga</module>
     <module>grpc</module>
     <module>bff</module>
+    <module>aws</module>
     <module>bootstrap</module>
   </modules>
 
@@ -60,6 +61,15 @@
         <groupId>com.google.protobuf</groupId>
         <artifactId>protobuf-java</artifactId>
         <version>4.36.2</version>
+      </dependency>
+      <!-- P23: AWS SDK for Java v2 from VERSIONS.md (used only by the aws module, against LocalStack;
+           ADR 0010: no real AWS). -->
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>2.60.1</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>
