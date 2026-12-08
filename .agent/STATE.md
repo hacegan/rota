@@ -4,23 +4,52 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P21 - Istio ambient + mTLS + L4 authorization
-- **Status:** **DONE** (2026-12-08, local Windows `role: local`). `verify p21` exit 0 on attempt 2:
-  **9 OK / 0 WARN / 0 FAIL** (static, tools, render, up, mesh, argocd, allowed, denied, down). The
-  denied-SA test ran and was not skipped. See "P21 DONE (2026-12-08)" below for the real output.
-- **Before this:** P21 code merged (`da747ff`, PR #2, `b29df20 feat: istio ambient, mtls
-  authorization, verify p21 [P21]`). P21 versions resolved 2026-12-05 (Istio 1.30.9 x4,
-  `curlimages/curl` 8.23.0; `baf2068`). P20 DONE 2026-12-05 (`e2b19e2`).
+- **Phase:** P22 - gRPC + protobuf + GraphQL (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-08, local Windows `role: local`). `io.grpc:grpc-bom`
+  **1.86.0**, `com.google.protobuf:protobuf-java` **4.36.2** (GA; `<release>` is the pre-release
+  4.37.0-RC3), `io.github.ascopes:protobuf-maven-plugin` **5.1.13** (HTTP 200, no fallback),
+  `kr.motd.maven:os-maven-plugin` **1.7.1**. Recorded in `VERSIONS.md` ("P22"). No feature code.
+- **Before this:** P21 DONE (2026-12-08; `verify p21` exit 0 on attempt 2, 9 OK / 0 WARN / 0 FAIL;
+  commit `35b0e3d`). P20 DONE 2026-12-05 (`e2b19e2`).
 - **Updated:** 2026-12-08
-- **Files changed (P21, local):** `scripts/verify_p21.ps1` (line 260, mechanical array fix),
-  this file.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p21` -> exit 0.
-  Captures: `verify_p21_attempt1.out.txt` / `.exit.txt` (=1), `verify_p21.out.txt` / `.exit.txt` (=0).
-- **Next action:** commit and push `scripts/verify_p21.ps1` + this checkpoint
-  (`chore: local verify P21 [P21]`). Then the next roadmap phase (P22, pending Samet's confirmation of
-  the proposed P21–P25 scope).
+- **Files changed (P22, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve grpc and graphql versions [P22]`). Then P22 implementation (Opus).
 
   Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
+  Note: `spring-boot-starter-graphql` and Spring GraphQL come from the Spring Boot BOM (4.1.2).
+
+## P22 version resolution (2026-12-08)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `35b0e3d`.
+
+All four Maven Central metadata URLs returned **HTTP 200** (the plugin coordinate exists, so the 404
+stop condition did not trigger and nothing was substituted). GA-only rule applied as written at the
+top of `VERSIONS.md`.
+
+```text
+[grpc-bom]              STATUS=200 count=156 release=1.86.0           newestGA=1.86.0
+[protobuf-java]         STATUS=200 count=223 release=4.37.0-RC3       newestGA=4.36.2
+[protobuf-maven-plugin] STATUS=200 count=138 release=5.1.13           newestGA=5.1.13
+[os-maven-plugin]       STATUS=200 count=17  release=1.7.1            newestGA=1.7.1
+```
+
+- **`io.grpc:grpc-bom` = 1.86.0** - `<release>` is already GA (next: 1.85.1, 1.85.0, 1.84.3, 1.84.2).
+- **`com.google.protobuf:protobuf-java` = 4.36.2** - `<release>` is the **pre-release 4.37.0-RC3**
+  (223 versions, 75 lettered: `-RC*`/beta/alpha), so the newest GA `4.36.2` is used instead.
+  Tail: `4.36.0, 4.36.1, 4.36.2, 4.37.0-RC1, 4.37.0-RC3`.
+- **`io.github.ascopes:protobuf-maven-plugin` = 5.1.13** - HTTP 200, no 404, no fallback to another
+  plugin (next: 5.1.12, 5.1.11, 5.1.10, 5.1.9).
+- **`kr.motd.maven:os-maven-plugin` = 1.7.1** - all 17 versions listed in the evidence; the `.Final`
+  entries are 1.2.0-1.5.0, i.e. older than 1.7.1.
+
+Note recorded: `spring-boot-starter-graphql` and Spring GraphQL come from the Spring Boot BOM
+(`org.springframework.boot:spring-boot-starter-parent` 4.1.2) and are not resolved separately.
+
+Full commands and outputs: `VERSIONS.md` section "P22 - gRPC, protobuf and GraphQL tooling versions
+(resolved 2026-12-08)" (file now 40311 bytes / 1242 lines). No feature code was written; no build,
+test or cluster command was run.
 
 ## P21 DONE (2026-12-08, local Windows `role: local`)
 
