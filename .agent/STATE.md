@@ -4,24 +4,47 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P22 - internal gRPC + GraphQL BFF
-- **Status:** **DONE** (2026-12-08, local Windows `role: local`). Both verifiers green on the first
-  attempt, no fixes needed: `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`) and `verify p22`
-  **exit 0** (`15 OK / 0 WARN / 0 FAIL`). See "P22 DONE (2026-12-08)" below for the real output.
-- **Before this:** P22 code merged (`c043e9f`, PR #3, `c9729a3 feat: grpc solver service and graphql
-  bff [P22]`). P22 versions resolved 2026-12-08 (`44e2c73`: grpc-bom 1.86.0, protobuf-java 4.36.2,
-  protobuf-maven-plugin 5.1.13, os-maven-plugin 1.7.1). P21 DONE 2026-12-08 (`35b0e3d`).
+- **Phase:** P23 - LocalStack + AWS SDK v2 (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-08, local Windows `role: local`). LocalStack image
+  **2026.11.2** (highest stable numeric tag) and `software.amazon.awssdk:bom` **2.60.1** (HTTP 200,
+  `<release>` already GA). Recorded in `VERSIONS.md` ("P23"). No feature code.
+- **Before this:** P22 DONE (2026-12-08; `verify p08` exit 0 and `verify p22` exit 0, first attempt;
+  commit `fc2f3d0`). P21 DONE 2026-12-08 (`35b0e3d`).
 - **Updated:** 2026-12-08
-- **Files changed (P22, local):** none - no mechanical fix was required; only this file.
-- **Verify command:**
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt` +
-    `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p22` -> **exit 0** (`.agent/verify_p22.out.txt` +
-    `.exit.txt` = 0).
-- **Next action:** commit and push this checkpoint (`chore: local verify P22 [P22]`). Then the next
-  roadmap phase (P23, pending Samet's confirmation of the proposed scope).
+- **Files changed (P23, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve localstack and aws sdk versions [P23]`). Then P23 implementation (Opus).
 
-  Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P23–P26 scope.
+  Notes recorded: AWS SDK v2 is used programmatically with an endpoint override for LocalStack - no
+  real AWS account; the Testcontainers LocalStack module comes from the existing Testcontainers BOM
+  (2.0.5). Samet: confirm decision L1 and the proposed P23–P26 scope.
+
+## P23 version resolution (2026-12-08)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `fc2f3d0`.
+
+Both sources returned real data (HTTP 200); no ambiguity, nothing invented, no feature code.
+
+```text
+[localstack tags]  count=100  stable_count=18  highest_stable=2026.11.2
+                   stable_top8=2026.11.2, 2026.11.1, 2026.11.0, 2026.10.8, 2026.10.7, 2026.10.6, 2026.10.5, 2026.10.4
+[awssdk bom]       STATUS=200 count=1907 release=2.60.1  newestGA=2.60.1
+                   top5=2.60.1, 2.60.0, 2.59.16, 2.59.15, 2.59.14
+```
+
+- **`localstack/localstack` = 2026.11.2** - filter `^\d+\.\d+\.\d+$` drops `latest`, `stable`,
+  `dev`, `fusion`, every `-arm64` / `-amd64` / `-bigdata` variant and any `rc` / `beta` / `alpha`
+  tag (18 stable numeric tags remain). LocalStack uses CalVer, so highest = newest.
+- **`software.amazon.awssdk:bom` = 2.60.1** - HTTP 200, `<release>` already GA (only lettered
+  entries are the old `2.0.0-preview-*`).
+
+Notes recorded in `VERSIONS.md`: use AWS SDK v2 programmatically with an endpoint override for
+LocalStack; **no real AWS account**; the Testcontainers LocalStack module comes from the existing
+Testcontainers BOM (2.0.5) and is not versioned separately.
+
+Full commands and outputs: `VERSIONS.md` section "P23 - LocalStack and AWS SDK versions (resolved
+2026-12-08)" (file now 43957 bytes / 1327 lines). No build, test or cluster command was run.
 
 ## P22 version resolution (2026-12-08, previous "Current")
 

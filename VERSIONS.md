@@ -1240,3 +1240,88 @@ therefore not resolved as separate artifacts here.
 | `com.google.protobuf:protobuf-java` | 4.36.2 | https://repo1.maven.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml |
 | `io.github.ascopes:protobuf-maven-plugin` | 5.1.13 | https://repo1.maven.org/maven2/io/github/ascopes/protobuf-maven-plugin/maven-metadata.xml |
 | `kr.motd.maven:os-maven-plugin` | 1.7.1 | https://repo1.maven.org/maven2/kr/motd/maven/os-maven-plugin/maven-metadata.xml |
+
+## P23 — LocalStack and AWS SDK versions (resolved 2026-12-08)
+
+### a. LocalStack image (`localstack/localstack`)
+
+Source URL: https://hub.docker.com/v2/repositories/localstack/localstack/tags?page_size=100&ordering=last_updated
+
+Command (exactly as run):
+
+```powershell
+$t=(Invoke-RestMethod "https://hub.docker.com/v2/repositories/localstack/localstack/tags?page_size=100&ordering=last_updated").results.name
+Write-Output "count=$($t.Count)"
+Write-Output "first15=$(($t[0..14]) -join ', ')"
+$stable=@($t | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_ } -Descending)
+Write-Output "stable_count=$($stable.Count)"
+Write-Output "highest_stable=$($stable[0])"
+Write-Output "stable_top8=$(($stable[0..7]) -join ', ')"
+```
+
+Output:
+
+```text
+count=100
+first15=dev, dev-arm64, dev-amd64, 2026.11.2, 2026.11, 2026, stable, latest, 2026.11.2-arm64, 2026.11-arm64, 2026-arm64, stable-arm64, latest-arm64, 2026.11.2-amd64, 2026.11-amd64
+stable_count=18
+highest_stable=2026.11.2
+stable_top8=2026.11.2, 2026.11.1, 2026.11.0, 2026.10.8, 2026.10.7, 2026.10.6, 2026.10.5, 2026.10.4
+```
+
+Filter: keep only `^\d+\.\d+\.\d+$` - this drops `latest`, `stable`, `dev`, `fusion`, every
+`-arm64` / `-amd64` / `-bigdata` variant and any `rc` / `beta` / `alpha` tag - leaving 18 stable
+numeric tags. Sorted as semver:
+
+```text
+2026.11.2, 2026.11.1, 2026.11.0, 2026.10.8, 2026.10.7, 2026.10.6, 2026.10.5, 2026.10.4
+```
+
+LocalStack uses CalVer, so the newest-by-date tag is also the highest version; the 2-part tags
+(`2026.11`, `2026.10`, `2026`) rank below `2026.11.2` anyway. Highest stable numeric tag:
+**2026.11.2**.
+
+**Version: 2026.11.2**
+
+### b. AWS SDK for Java v2 BOM (`software.amazon.awssdk:bom`)
+
+Source URL: https://repo1.maven.org/maven2/software/amazon/awssdk/bom/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/software/amazon/awssdk/bom/maven-metadata.xml' -UseBasicParsing
+$x=[xml]$m.Content
+Write-Output "STATUS=$($m.StatusCode) count=$(@($x.metadata.versioning.versions.version).Count) release=$($x.metadata.versioning.release)"
+$v=@($x.metadata.versioning.versions.version)
+$ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending)
+Write-Output "newestGA=$($ga[0]) top5=$(($ga[0..4]) -join ', ')"
+Write-Output "last8raw=$(($v | Select-Object -Last 8) -join ', ')"
+Write-Output "lettered=$(($v | Where-Object { $_ -match '[A-Za-z]' } | Select-Object -Last 6) -join ', ')"
+```
+
+Output:
+
+```text
+STATUS=200 count=1907 release=2.60.1
+newestGA=2.60.1 top5=2.60.1, 2.60.0, 2.59.16, 2.59.15, 2.59.14
+last8raw=2.59.11, 2.59.12, 2.59.13, 2.59.14, 2.59.15, 2.59.16, 2.60.0, 2.60.1
+lettered=2.0.0-preview-8, 2.0.0-preview-9, 2.0.0-preview-10, 2.0.0-preview-11, 2.0.0-preview-12, 2.0.0-preview-13
+```
+
+1907 versions; `<release>` is **2.60.1**, already GA (the only lettered entries are the old
+`2.0.0-preview-*`). Next: 2.60.0, 2.59.16, 2.59.15, 2.59.14.
+
+**Version: 2.60.1**
+
+### Note
+
+Use AWS SDK v2 programmatically with an **endpoint override** for LocalStack. There is **no real AWS
+account** - nothing in this repository may call AWS. The Testcontainers LocalStack module comes from
+the existing Testcontainers BOM (`org.testcontainers:testcontainers` 2.0.5, see "## Resolved" above)
+and is not versioned separately here.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `localstack/localstack` (Docker image) | 2026.11.2 | https://hub.docker.com/v2/repositories/localstack/localstack/tags |
+| `software.amazon.awssdk:bom` | 2.60.1 | https://repo1.maven.org/maven2/software/amazon/awssdk/bom/maven-metadata.xml |
