@@ -1,50 +1,49 @@
-# Handoff — P20 Kubernetes + Helm + Argo CD GitOps + RBAC (company Claude sandbox → local Windows)
+# Handoff — P21 Istio ambient + mTLS + L4 authorization (company Claude sandbox → local Windows)
 
-Date: 2026-12-04. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was linted, rendered, scanned, applied, committed or pushed. P19 is DONE (STATE.md).
+Date: 2026-12-08. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
+Nothing was rendered, installed, applied, committed or pushed. P20 is DONE (STATE.md).
 
 ## What it does
 
-- **Chart `deploy/helm/rota`:**
-  - API `ghcr.io/hacegan/rota:v0.1.0`: profile `postgres`, NodePort 30080, probes on
-    `/api/health`, requests 500m/768Mi and limits 2/1536Mi;
-  - PostgreSQL: the official `postgres:19.0`, as a Deployment (Recreate) with a 2Gi PVC, a ClusterIP
-    Service, and a NetworkPolicy that admits only the API on 5432;
-  - web: templates only, `web.enabled=false`, because no web image exists (QUESTIONS P20 L1).
-  - **Pods:** non-root, seccomp RuntimeDefault, read-only root filesystem, all capabilities dropped,
-    no service-account token.
-  - **RBAC:** one ServiceAccount + Role (`rules: []`) + RoleBinding per workload; no cluster-wide
-    RBAC.
-  - **Credentials:** from Secret `rota-postgres`, referenced by name only.
-- **`deploy/kind/kind-config.yaml`:** cluster `rota`, one control-plane node on
-  `kindest/node:v1.37.0`, API server and NodePorts 30080/30300 on 127.0.0.1.
-- **`deploy/argocd/`:**
-  - AppProject `rota`: repo `https://github.com/hacegan/rota.git` only, namespace `rota` only, no
-    cluster-scoped kinds;
-  - Application `rota`: path `deploy/helm/rota`, revision `main`, automated prune + selfHeal;
-  - Argo CD values: `policy.default: role:readonly`, no dex, no notifications, no ApplicationSet,
-    sized resources.
-- **Scripts:**
-  - `scripts/k8s-up.ps1`:
-    1. refuses while obs2/quality containers run;
-    2. creates kind, then Argo CD via Helm (chart 10.20.4 from VERSIONS.md, `--repo`, no `helm repo
-       add`);
-    3. creates namespace `rota` and Secret `rota-postgres` (random password, never printed);
-    4. applies the AppProject and Application, and waits for Synced + Healthy.
-  - `scripts/k8s-down.ps1`: `kind delete cluster --name rota` only.
-  - `scripts/verify_p20.ps1`, registered as `p20`.
-- **Docs:** ADR 0007 (monorepo GitOps, what runs in-cluster, why the rest stays in compose); ROADMAP
-  P20 plus proposed P21–P25.
+- **`scripts/istio-up.ps1` (new):**
+  - installs Istio **ambient** into context `kind-rota` with Helm, in this order: `base` → `istiod`
+    (profile ambient) → `cni` (profile ambient) → `ztunnel`;
+  - the version comes from VERSIONS.md (all four must be the same GA version, today 1.30.9), the
+    repo is `https://istio-release.storage.googleapis.com/charts`, the Helm config and cache are
+    repo-local (`target/helm/`), and there is no `helm repo add`;
+  - it waits for `istiod`, `istio-cni-node` and `ztunnel`;
+  - it labels namespace `rota` `istio.io/dataplane-mode=ambient`, and refuses if the namespace has
+    an `istio-injection` label. There are no sidecars.
+- **`scripts/k8s-up.ps1 -Istio`:**
+  - runs kind → `istio-up.ps1` → Argo CD → app;
+  - still refuses while obs2/quality containers run;
+  - patches the Application with the Helm parameter `istioTest.enabled=true`.
+  - Without `-Istio` it behaves as in P20.
+- **Chart:**
+  - `values.yaml` gets `istioTest.enabled: false` (the default);
+  - `templates/istio-test.yaml` renders, only when enabled:
+    - ServiceAccounts `rota-test-allowed` and `rota-test-denied`, with no Role and no token;
+    - AuthorizationPolicy `rota-api`: ALLOW, selector on the API pods, the single principal
+      `cluster.local/ns/rota/sa/rota-test-allowed`, port 8080. L4, enforced by ztunnel, with no
+      waypoint.
+  - The PostgreSQL NetworkPolicy also admits HBONE port 15008, from the API pods only.
+- **`deploy/argocd/appproject.yaml`:** also admits `security.istio.io/AuthorizationPolicy`.
+  The cluster-scoped whitelist stays empty.
+- **`scripts/verify_p21.ps1`** (registered as `p21`) and ADR 0008 (ambient vs sidecar, L4 principal
+  authorization as the mTLS evidence, no mesh HTTP retry). ROADMAP P21 is rewritten.
 
 ## Before running
 
-1. **Push first.** Argo CD reads the chart from GitHub `main`, not from this disk.
+1. **Ship through a PR** (`main` is protected; a direct push is rejected):
    ```powershell
    git pull --rebase origin main
+   git switch -c p21-istio
+   git add -A
+   git commit -m "feat: istio ambient, mtls, l4 authorization [P21]"
+   git push -u origin p21-istio
+   gh pr create --base main --head p21-istio --title "feat: istio ambient, mtls, l4 authorization [P21]" --body "P21, ADR 0008"
    ```
-   Then commit the P20 files (list below) and `git push`. Without the push, `k8s-up` waits until it
-   times out and verify fails at `up`.
-   To try a branch instead: push the branch and run `verify_p20.ps1 -Revision <branch>`.
+   Argo CD reads the chart from GitHub. To verify before merging, pass `-Revision p21-istio`.
 2. **Stop heavy compose stacks** (k8s-up refuses otherwise; volumes are kept):
    ```powershell
    pwsh -NoProfile -File scripts/dev-down.ps1 -Stack obs2
@@ -52,71 +51,75 @@ Nothing was linted, rendered, scanned, applied, committed or pushed. P19 is DONE
    ```
 3. **Have these ready:**
    - Docker Desktop running;
-   - kind/helm/kubectl on PATH (VERSIONS.md: 0.33.0 / v4.3.2 / v1.36.1);
-   - host ports 30080/30300 and 18080 free;
-   - network access to Docker Hub, GHCR, `argoproj.github.io` and GitHub.
+   - kind/helm/kubectl on PATH;
+   - network access to `istio-release.storage.googleapis.com`, Docker Hub (`curlimages/curl`,
+     Istio images), GHCR, `argoproj.github.io` and GitHub;
+   - no kind cluster named `rota` left over (verify deletes it at the end).
 
 ## Local verify
 
 ```powershell
-pwsh -NoProfile -File scripts/verify.ps1 p20
-pwsh -NoProfile -File scripts/verify.ps1 p19   # regression (verify.ps1 changed; p19 xplat now also scans k8s-*.ps1)
+pwsh -NoProfile -File scripts/verify_p21.ps1 -Revision p21-istio   # before merge
+pwsh -NoProfile -File scripts/verify.ps1 p21                       # after merge (main)
+pwsh -NoProfile -File scripts/verify.ps1 p20                       # regression: plain path, no Istio
+pwsh -NoProfile -File scripts/verify.ps1 p19                       # regression: xplat scan covers the new scripts
 ```
 
-`verify p20` steps:
-- **static:** pins, loopback, no secrets, namespaced RBAC only, restricted AppProject, prune +
-  selfHeal, read-only Argo CD;
-- **lint:** `helm lint` (defaults and web enabled), `helm template`;
-- **trivy:** `trivy config deploy/`; CRITICAL fails, HIGH is a WARN listing rule IDs;
-- **up:** `k8s-up`;
-- **argocd:** Synced + Healthy, and `policy.default` is `role:readonly`;
-- **solve:** port-forward 18080, `POST /api/rosters/solve?fixture=mini` → 201, feasible, hard 0; GET
-  the roster; at least one row in PostgreSQL;
-- **rbac:** `can-i` delete pods / get secrets / create deployments / list configmaps as `rota-api`
-  and `rota-postgres` → no; admin control → yes; no ClusterRoleBinding for namespace `rota`;
-- **selfheal:** delete Deployment `rota-api` → Argo CD recreates it (new uid, available);
-- **down:** `k8s-down`, always, unless `-KeepCluster`.
+`verify p21` steps:
+- **static:**
+  - Istio charts pinned to one GA version; curl image pinned;
+  - the ambient label is set and nothing enables sidecar injection;
+  - no ALLOW-all, no ClusterRoleBinding or cluster-admin;
+  - the policy has one principal, the AppProject admits it, and k8s-up runs in the right order;
+- **render:** `helm template` with defaults has no Istio resources; with `istioTest.enabled` it has
+  the 2 ServiceAccounts and 1 policy, whose only principal is `cluster.local/ns/rota/sa/rota-test-allowed`;
+- **up:** `k8s-up -Istio`;
+- **mesh:** istiod, istio-cni-node and ztunnel ready; `rota` ambient, not injected; pods without
+  `istio-proxy` and with `ambient.istio.io/redirection: enabled`;
+- **argocd:** Synced + Healthy; AuthorizationPolicy `rota-api` is live with the one principal;
+- **allowed:** curl pod as `rota-test-allowed` → `POST /api/rosters/solve?fixture=mini` → 201,
+  feasible, hard 0;
+- **denied:** curl pod as `rota-test-denied` → must fail (reset, timeout or 403). This counts only
+  if `allowed` passed and the pod ran;
+- **down:** curl pods deleted, then `k8s-down` (cluster `rota` only), unless `-KeepCluster`.
 
-Debug run that leaves the cluster up: `pwsh -NoProfile -File scripts/verify_p20.ps1 -KeepCluster`,
-then `scripts/k8s-down.ps1`.
+Work files: `target/verify-p21/` (pod manifests, curl logs, rendered chart).
 
 ## Files to commit
 
 - **New:**
-  - `deploy/helm/rota/` (Chart.yaml, values.yaml, .helmignore, templates/*: 11 files);
-  - `deploy/kind/kind-config.yaml`;
-  - `deploy/argocd/appproject.yaml`, `application.yaml`, `argocd-values.yaml`;
-  - `scripts/k8s-up.ps1`, `scripts/k8s-down.ps1`, `scripts/verify_p20.ps1`;
-  - `docs/adr/0007-gitops-kind-in-cluster-scope.md`.
-- **Changed:** `scripts/verify.ps1`, `docs/plan/ROADMAP.md`, `.agent/STATE.md`, `.agent/HANDOFF.md`,
-  `.agent/QUESTIONS.md`.
+  - `scripts/istio-up.ps1`, `scripts/verify_p21.ps1`;
+  - `deploy/helm/rota/templates/istio-test.yaml`;
+  - `docs/adr/0008-istio-ambient-l4-authorization.md`.
+- **Changed:**
+  - `scripts/k8s-up.ps1`, `scripts/verify.ps1`;
+  - `deploy/helm/rota/values.yaml`, `deploy/helm/rota/templates/postgres-networkpolicy.yaml`,
+    `deploy/argocd/appproject.yaml`;
+  - `docs/plan/ROADMAP.md`;
+  - `.agent/STATE.md`, `.agent/HANDOFF.md`, `.agent/QUESTIONS.md`.
 
 ## If something is red
 
-- **The kind node does not start:** K1. Take the node image kind 0.33.0 lists, resolve it into
-  VERSIONS.md, and update the kind config.
-- **`helm lint` fails:** fix the template; it is mechanical if a typo, Opus if semantic.
-- **trivy CRITICAL:** fix the chart. HIGH (WARN) findings go to Opus for a chart change or an ADR'd
-  exception.
-- **`up` times out:**
-  - `kubectl --context kind-rota -n argocd get application rota -o yaml`, and check
-    `status.conditions`;
-  - was the revision pushed?
-  - is the image pull allowed (public GHCR)?
-- **postgres CrashLoop on permissions:** K7. Set `readOnlyRootFilesystem: false` for postgres only,
-  and record it in QUESTIONS.
-- **api CrashLoop:** check `kubectl logs deploy/rota-api`. A read-only filesystem write is K8; a DB
-  connection error means checking the Secret keys and the postgres Service name.
-- **`policy.default` is not `role:readonly`:** K3, a values key mismatch for chart 10.20.4.
-- **The psql or patch quoting fails on Windows:** K10.
-- **selfheal times out:** check the Application's `syncPolicy.automated` (K5; v3.x may need
-  `enabled: true`).
+- **`helm upgrade` of an Istio chart fails:** M1 (values key) or M2 (order). Read the error, then
+  fix `istio-up.ps1`; this is a mechanical fix.
+- **`istio-cni-node` or `ztunnel` is not ready:** M4. Check
+  `kubectl --context kind-rota -n istio-system logs ds/istio-cni-node`.
+- **mesh: the redirection annotation is missing:** M8. Confirm the real key with
+  `kubectl get pod -o yaml`; fix the check, do not drop it.
+- **argocd: OutOfSync with "resource not permitted":** the AppProject was not re-applied, or M10.
+- **rota-api is unready after the policy:** M5 (probes). Stop and hand back to Opus; do not widen
+  the policy.
+- **allowed: HTTP 500 or a DB error:** M6 (HBONE behind the NetworkPolicy). Check
+  `kubectl logs deploy/rota-api`.
+- **allowed: the curl pod fails to start:** M7 (uid or entrypoint).
+- **denied passes with 2xx:** the policy is not enforced. This is a real failure; hand back to Opus.
 
 ## Risks
 
-- **None of the manifests or scripts have been run.** K1–K11 list every unconfirmed field.
-- **The web demo is not deployed in the cluster** (L1): there is no image yet (ROADMAP P22).
-- **The Argo CD application controller keeps the chart's cluster-wide ClusterRole** (K4,
-  ROADMAP P24).
-- **The verify depends on GitHub, GHCR and Docker Hub being reachable,** and on the P20 files being
-  pushed.
+- **None of this has been run.** M1–M12 list every unconfirmed field and value.
+- **While `-Istio` is on, the API NodePort is refused** (only `rota-test-allowed` may call the API),
+  by design (N4).
+- **Istio itself is not GitOps-managed** (N1, ROADMAP P24), and its charts carry their own
+  cluster-wide RBAC.
+- **The verify depends on GitHub, the Istio chart repo, Docker Hub and GHCR,** and on the P21 files
+  being pushed to the revision Argo CD syncs.

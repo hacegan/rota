@@ -4,7 +4,7 @@
   Rota phase verify dispatcher.
 
 .DESCRIPTION
-  Dispatches a phase id (p01..p19) to its phase-specific verifier. Unknown or
+  Dispatches a phase id (p01..p21) to its phase-specific verifier. Unknown or
   unimplemented phases fail clearly with a non-zero exit code.
 
 .EXAMPLE
@@ -40,6 +40,7 @@ $verifiers = @{
     p18 = 'scripts/verify_p18.ps1'
     p19 = 'scripts/verify_p19.ps1'
     p20 = 'scripts/verify_p20.ps1'
+    p21 = 'scripts/verify_p21.ps1'
 }
 
 $key = $Phase.ToLowerInvariant()

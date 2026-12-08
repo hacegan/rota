@@ -17,6 +17,12 @@
   6. AppProject + Application (deploy/argocd/). -Revision patches the Application's targetRevision.
   7. Waits until the Application is Synced and Healthy.
 
+  -Istio (P21, ADR 0008): order kind -> Istio -> Argo CD -> app. After step 3 it runs scripts/istio-up.ps1
+  (Istio ambient from the VERSIONS.md charts, namespace rota labelled istio.io/dataplane-mode=ambient),
+  and step 6 sets the Application's Helm parameter istioTest.enabled=true (test ServiceAccounts and the
+  principal-scoped AuthorizationPolicy on rota-api). With it, the API NodePort on 127.0.0.1:30080 is
+  refused by the policy (plaintext from the host has no mesh identity); use an in-cluster client.
+
   Argo CD pulls the chart from GitHub (https://github.com/hacegan/rota.git, path deploy/helm/rota), so the
   revision must be pushed first. Idempotent: running it again reuses the cluster and converges.
 
@@ -26,14 +32,19 @@
 .PARAMETER TimeoutSeconds
   How long to wait for Synced + Healthy. Default 900.
 
+.PARAMETER Istio
+  Install Istio ambient before Argo CD and enable the chart's istioTest resources (P21).
+
 .EXAMPLE
   pwsh -NoProfile -File scripts/k8s-up.ps1
   pwsh -NoProfile -File scripts/k8s-up.ps1 -Revision my-branch
+  pwsh -NoProfile -File scripts/k8s-up.ps1 -Istio
 #>
 [CmdletBinding()]
 param(
     [string]$Revision = 'main',
-    [int]$TimeoutSeconds = 900
+    [int]$TimeoutSeconds = 900,
+    [switch]$Istio
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,6 +111,12 @@ else {
 & kubectl --context $ctx cluster-info | Out-Host
 if ($LASTEXITCODE -ne 0) { Stop-WithError "context $ctx is not reachable." }
 
+# --- 3b. Istio ambient (P21; before Argo CD so the AuthorizationPolicy kind exists when the app syncs) ---
+if ($Istio) {
+    & (Join-Path $PSScriptRoot 'istio-up.ps1')
+    if ($LASTEXITCODE -ne 0) { Stop-WithError "scripts/istio-up.ps1 failed (exit $LASTEXITCODE)." }
+}
+
 # --- 4. Argo CD (pinned chart, read-only default RBAC) ---
 # Hermetic Helm repo state: Helm 4 fails to resolve --repo when the user's repositories.yaml lists a
 # repo whose cached index is missing. A repo-local config + cache keeps this install independent of
@@ -135,10 +152,14 @@ foreach ($file in @('deploy/argocd/appproject.yaml', 'deploy/argocd/application.
     & kubectl --context $ctx apply -f (Join-Path $repoRoot $file) | Out-Host
     if ($LASTEXITCODE -ne 0) { Stop-WithError "kubectl apply $file failed." }
 }
-if ($Revision -ne 'main') {
-    $patch = @{ spec = @{ source = @{ targetRevision = $Revision } } } | ConvertTo-Json -Depth 5 -Compress
+$source = @{}
+if ($Revision -ne 'main') { $source.targetRevision = $Revision }
+# JSON merge patch: helm.releaseName and helm.valueFiles from application.yaml are kept.
+if ($Istio) { $source.helm = @{ parameters = @(@{ name = 'istioTest.enabled'; value = 'true' }) } }
+if ($source.Count -gt 0) {
+    $patch = @{ spec = @{ source = $source } } | ConvertTo-Json -Depth 8 -Compress
     & kubectl --context $ctx -n argocd patch application rota --type merge -p $patch | Out-Host
-    if ($LASTEXITCODE -ne 0) { Stop-WithError "could not set targetRevision $Revision." }
+    if ($LASTEXITCODE -ne 0) { Stop-WithError "could not patch the Application (revision $Revision, istio $Istio)." }
 }
 
 # --- 7. wait for Synced + Healthy ---
@@ -156,5 +177,10 @@ if ($state -ne 'Synced Healthy') {
     Stop-WithError "Application rota not Synced + Healthy after $TimeoutSeconds s (last '$state'). Was revision '$Revision' pushed?"
 }
 Write-Host "Argo CD application rota is Synced and Healthy (revision $Revision, context $ctx)." -ForegroundColor Green
-Write-Host 'API: http://127.0.0.1:30080/api/health (NodePort on loopback) or kubectl port-forward svc/rota-api.' -ForegroundColor Cyan
+if ($Istio) {
+    Write-Host 'Istio ambient: rota-api admits only principal cluster.local/ns/rota/sa/rota-test-allowed (ADR 0008); the NodePort is refused.' -ForegroundColor Cyan
+}
+else {
+    Write-Host 'API: http://127.0.0.1:30080/api/health (NodePort on loopback) or kubectl port-forward svc/rota-api.' -ForegroundColor Cyan
+}
 exit 0
