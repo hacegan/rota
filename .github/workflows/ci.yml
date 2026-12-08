@@ -47,6 +47,10 @@ jobs:
         run: pwsh -NoProfile -File scripts/build.ps1
       - name: Tests incl. Testcontainers and ArchUnit (scripts/test.ps1)
         run: pwsh -NoProfile -File scripts/test.ps1
+        env:
+          # P23 (ADR 0010, QUESTIONS.md P23 A1): LocalStack 2026.x starts only with an account token.
+          # Repository secret, never in a file; empty for fork PRs (AwsArtifactApiTest then fails with a hint).
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -53,12 +53,27 @@ class AwsArtifactApiTest {
                     .withStartupTimeout(Duration.ofMinutes(3)));
 
     static {
-        // UNVERIFIED (QUESTIONS.md P23 A1): only if this LocalStack release needs an account token.
+        // LocalStack 2026.x needs an account token (QUESTIONS.md P23 A1). It comes from the environment only:
+        // locally $env:LOCALSTACK_AUTH_TOKEN, in CI the repository secret LOCALSTACK_AUTH_TOKEN. Never in a file.
         String token = System.getenv("LOCALSTACK_AUTH_TOKEN");
-        if (token != null && !token.isBlank()) {
+        boolean hasToken = token != null && !token.isBlank();
+        if (hasToken) {
             LOCALSTACK.withEnv("LOCALSTACK_AUTH_TOKEN", token);
         }
-        LOCALSTACK.start();
+        try {
+            LOCALSTACK.start();
+        } catch (RuntimeException e) {
+            String logs;
+            try {
+                logs = LOCALSTACK.getLogs();
+            } catch (RuntimeException ignored) {
+                logs = "(no container logs)";
+            }
+            String tail = logs.length() > 2000 ? logs.substring(logs.length() - 2000) : logs;
+            throw new IllegalStateException("LocalStack " + LOCALSTACK_IMAGE + " did not start"
+                    + (hasToken ? "" : " and LOCALSTACK_AUTH_TOKEN is not set (QUESTIONS.md P23 A1)")
+                    + ". Last container log lines:\n" + tail, e);
+        }
     }
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();

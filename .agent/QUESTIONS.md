@@ -1569,6 +1569,13 @@ Company Claude sandbox, files only. Nothing was compiled, started, tested or run
   AwsArtifactApiTest passes the environment variable if set. If the container exits asking for a token,
   Samet decides: provide a token locally (and as a CI secret) or pin an image that runs without one -
   then record it in VERSIONS.md. Never commit a token.
+  **Update 2026-12-08 (CI run 48047087466):** AwsArtifactApiTest failed in its static initializer (the
+  LocalStack container did not start); AwsArtifactStoreDownTest passed (its "Connection refused" lines are
+  expected). Samet has a LocalStack account and chose the token path: CI passes the repository secret
+  `LOCALSTACK_AUTH_TOKEN` to the test step (.github/workflows/ci.yml); locally it is
+  `$env:LOCALSTACK_AUTH_TOKEN` / `.env` (placeholder in .env.example). The test now fails with the last
+  container log lines and a token hint if the container does not start. Still UNVERIFIED that the token was
+  the only cause - the next CI run shows it.
 - **A2 health endpoint.** `/_localstack/health` is assumed to answer 200 with JSON containing
   `"s3": "available"` (or `"running"`). The compose healthcheck also assumes `curl` inside the image;
   dev-up.ps1 probes from the host instead, so only `docker compose ps` health depends on it.
