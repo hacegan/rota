@@ -5,31 +5,23 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P22 - internal gRPC + GraphQL BFF
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
-  compiled, generated, tested, committed or run). Not DONE: only local Windows runs `verify p22` and
-  marks DONE.
-- **Before this:** P22 versions resolved (2026-12-08, commit `44e2c73`: grpc-bom 1.86.0, protobuf-java
-  4.36.2, protobuf-maven-plugin 5.1.13, os-maven-plugin 1.7.1). P21 DONE (2026-12-08, `35b0e3d`).
+- **Status:** **DONE** (2026-12-08, local Windows `role: local`). Both verifiers green on the first
+  attempt, no fixes needed: `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`) and `verify p22`
+  **exit 0** (`15 OK / 0 WARN / 0 FAIL`). See "P22 DONE (2026-12-08)" below for the real output.
+- **Before this:** P22 code merged (`c043e9f`, PR #3, `c9729a3 feat: grpc solver service and graphql
+  bff [P22]`). P22 versions resolved 2026-12-08 (`44e2c73`: grpc-bom 1.86.0, protobuf-java 4.36.2,
+  protobuf-maven-plugin 5.1.13, os-maven-plugin 1.7.1). P21 DONE 2026-12-08 (`35b0e3d`).
 - **Updated:** 2026-12-08
-- **Files changed (P22):**
-  - new: `docs/contracts/proto/rota.proto`, `docs/contracts/graphql/rota.graphqls`;
-    `grpc/pom.xml`, `grpc/src/main/java/dev/rota/grpc/{GrpcConfiguration,SolverGrpcService,GrpcRosterMapper}.java`,
-    `grpc/src/test/java/dev/rota/grpc/GrpcArchitectureTest.java`;
-    `bff/pom.xml`, `bff/src/main/java/dev/rota/bff/{BffConfiguration,RosterGraphQlController,GraphQlRoster}.java`,
-    `bff/src/test/java/dev/rota/bff/BffArchitectureTest.java`;
-    `bootstrap/src/main/resources/application-{grpc,bff}.properties`,
-    `bootstrap/src/test/java/dev/rota/bootstrap/{GrpcProfileTest,BffProfileTest}.java`;
-    `scripts/verify_p22.ps1`, `docs/adr/0009-grpc-internal-graphql-bff-rest-stays.md`;
-  - changed: `pom.xml` (modules grpc, bff; grpc-bom import, protobuf-java pin, protobuf plugin),
-    `bootstrap/pom.xml`, `RotaConfiguration.java` (@Import), `DefaultProfileWiringTest.java` (no gRPC /
-    GraphQL in default), domain `ArchitectureTest.java` + `ApplicationArchitectureTest.java` (gRPC /
-    GraphQL rules), `scripts/verify.ps1` (p22), `docs/plan/ROADMAP.md` (P22; old P22 -> P26),
-    `.agent/QUESTIONS.md` (P22 G1-G9, H1-H5), `.agent/HANDOFF.md`, this file.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p22` (local Windows, Docker running).
-  Regression: `verify.ps1 p08` (browser E2E, default profile), `verify.ps1 p19` (xplat scan covers the
-  new script). No output yet.
-- **Next action:** local Windows: run `verify p22` (+ p08), record the real output here, fix G1/G2/G4/G5
-  items mechanically if red, then commit through a PR (main is protected) and mark DONE.
+- **Files changed (P22, local):** none - no mechanical fix was required; only this file.
+- **Verify command:**
+  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt` +
+    `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p22` -> **exit 0** (`.agent/verify_p22.out.txt` +
+    `.exit.txt` = 0).
+- **Next action:** commit and push this checkpoint (`chore: local verify P22 [P22]`). Then the next
+  roadmap phase (P23, pending Samet's confirmation of the proposed scope).
+
+  Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P23–P26 scope.
 
 ## P22 version resolution (2026-12-08, previous "Current")
 
@@ -48,6 +40,91 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
   Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
   Note: `spring-boot-starter-graphql` and Spring GraphQL come from the Spring Boot BOM (4.1.2).
+
+## P22 DONE (2026-12-08, local Windows `role: local`)
+
+Both verifiers passed on the **first attempt** - no mechanical fix was needed, so no API contract,
+solver semantics, fixture meaning or test intent was touched.
+
+`git pull --rebase origin main` -> fast-forward `44e2c73..c043e9f` (PR #3 `p22-grpc-bff`).
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0**
+
+```text
+Rota P08 verify
+Repository: C:\dev\rota
+Note: the first run downloads npm packages and Chromium for Playwright (network, several minutes).
+
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+
+Running 3 tests using 1 worker
+
+  ok 1 [chromium] › tests\demo.spec.ts:20:1 › solve mini: grid renders with 14 assigned cells and a feasible score (6.7s)
+  ok 2 [chromium] › tests\demo.spec.ts:33:1 › solve tight: unassigned seats panel shows reasons (3.8s)
+  ok 3 [chromium] › tests\demo.spec.ts:52:1 › sick repair: changed cells highlighted, change list visible, screenshot (3.8s)
+
+  3 passed (30.4s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+P08_EXIT=0
+```
+
+The default profile (browser E2E) is unchanged by P22.
+
+### p22 - `pwsh -NoProfile -File scripts/verify.ps1 p22` -> **exit 0**
+
+```text
+Rota P22 verify
+Repository: C:\dev\rota
+Note: needs Docker running (the full test run includes the earlier Testcontainers tests).
+
+OK    layout     grpc + bff modules before bootstrap; contracts, adapters, profile properties, tests, ADR 0009
+OK    contracts  proto SolverService.Solve/Repair; GraphQL Query.roster, Mutation.solve/repair
+OK    stubs      no generated sources under grpc/src; target/ is ignored
+OK    pins       grpc-bom 1.86.0, protobuf-java 4.36.2 (protoc), protobuf-maven-plugin 5.1.13
+OK    profiles   gRPC: profile grpc, 127.0.0.1:9090; GraphQL + GraphiQL: profile bff only
+OK    docker     daemon reachable
+OK    build      mvnw -q -DskipTests package (protoc ran from the contract)
+OK    test       mvnw -q test (all modules)
+OK    generated  SolverServiceGrpc.java in grpc\target\generated-sources\protobuf\dev\rota\grpc\v1
+OK    resolved   bootstrap: io.grpc:* = 1.86.0, protobuf-java = 4.36.2
+OK    grpctests  tests 1-2: Solve mini feasible, Repair sick 1 change; INVALID_ARGUMENT; loopback only
+OK    bfftests   tests 3-4: mutation solve score, query roster (in-memory); repair; errors; GraphiQL
+OK    wiring     default profile unchanged (no gRPC server, no /graphql, no GraphiQL); REST API green
+OK    archunit   test 5: domain/application pure; grpc + bff adapters isolated
+OK    archrules  gRPC, protobuf, GraphQL, grpc and bff module rules present in domain + application
+
+P22 verify: 15 OK, 0 WARN, 0 FAIL
+P22 verify passed.
+P22_EXIT=0
+```
+
+Environment at the run: Docker `29.10.1`, no containers running beforehand, no kind clusters, port
+8080 free. The run's own Testcontainers cleanup left `docker ps -a` empty afterwards. The
+`IllegalStateException: db password=secret` line in the log is the intentional negative test in
+`SecurityHardeningTest` (the response must not leak internals) - the test passed.
+
+### Captures and state
+
+```text
+.agent/verify_p08.out.txt  2031 bytes     .agent/verify_p08.exit.txt  = 0
+.agent/verify_p22.out.txt  403934 bytes   .agent/verify_p22.exit.txt  = 0
+git status --porcelain                    -> (clean before this checkpoint edit)
+```
+
+**P22 is DONE.** Nothing was weakened: the domain/application ArchUnit rules for gRPC, protobuf and
+GraphQL are present and green, gRPC and GraphQL stay behind their profiles with the default profile
+unchanged (`DefaultProfileWiringTest`), and the pins in the poms match the `VERSIONS.md` P22 rows.
 
 ## P22 version resolution (2026-12-08)
 
