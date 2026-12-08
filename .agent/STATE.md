@@ -28,6 +28,10 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
     (P23 A1-A9, B1-B7), `.agent/HANDOFF.md`, this file.
 - **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p23` (local Windows; Docker, node/npm).
   Regression: `verify.ps1 p08` (REST E2E), `verify.ps1 p22`, `verify.ps1 p19` (xplat). No output yet.
+- **CI fix 2026-12-08 (PR p23-localstack-graphql-web, run 48047087466 red):** AwsArtifactApiTest could not
+  start LocalStack (A1). Changed: `.github/workflows/ci.yml` (test step env LOCALSTACK_AUTH_TOKEN from the
+  repository secret), `AwsArtifactApiTest.java` (clear failure with container logs), `.env.example`
+  (empty placeholder), QUESTIONS P23 A1. Samet adds the secret in GitHub.
 - **Next action:** local Windows: run `verify p23` (+ p08, p22), record the real output here, resolve A1
   if LocalStack asks for a token, then ship through a PR (main is protected) and mark DONE.
 
