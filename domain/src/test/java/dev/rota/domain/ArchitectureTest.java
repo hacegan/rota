@@ -104,4 +104,13 @@ class ArchitectureTest {
                 .resideInAnyPackage("graphql..", "org.springframework.graphql..", "dev.rota.bff..");
         rule.check(domainClasses);
     }
+
+    /** P23: the AWS SDK (S3 on LocalStack) lives in the aws module. */
+    @Test
+    void domainMustNotDependOnAwsSdk() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("software.amazon.awssdk..", "dev.rota.aws..");
+        rule.check(domainClasses);
+    }
 }

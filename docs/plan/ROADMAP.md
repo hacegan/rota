@@ -1028,16 +1028,42 @@ pure.
 
 The P08 browser E2E is checked separately with `verify p08`.
 
-## P23 — Event-driven profiles in Kubernetes (proposed)
+## P23 — LocalStack S3 artifact export + web GraphQL mode
 
-**Goal:** decide and implement how the events, projection, search, jobs and saga profiles run in a
-cluster (ADR 0007 kept them in compose).
+**Status:** CODE_WRITTEN_UNVERIFIED (2026-12-08, company Claude sandbox). ADR 0010.
 
-- **Decide (ADR):** operators (Strimzi for Kafka, ECK for Elasticsearch, a MongoDB operator) versus
-  managed services versus staying in compose, under the laptop memory budget.
-- **Implement:** at least one end-to-end event path in the cluster (outbox → Kafka → projection),
-  behind a values flag, off by default.
-- **Verify:** the event round trip in the cluster, and the profile switches stay isolated.
+**Goal:**
+- a downloadable roster dossier in S3, on LocalStack only (never real AWS);
+- the web demo can run against the P22 GraphQL BFF as well as REST.
+
+- **LocalStack:** `platform/compose/localstack.yml`:
+  - `localstack/localstack:2026.11.2`, `SERVICES=s3`, 127.0.0.1:4566;
+  - volume `rota-localstackdata`, with a healthcheck;
+  - started with `scripts/dev-up.ps1 -Stack localstack`.
+- **Port + use cases** (application): `ArtifactStore`, `ExportRoster`, `DownloadArtifact`. Domain and
+  application stay free of the AWS SDK.
+- **Module `aws`:** `S3ArtifactStore` (AWS SDK v2, BOM 2.60.1), under profile `aws` only:
+  - endpoint override, path-style addressing, LocalStack's test credentials;
+  - an AWS endpoint is refused at startup.
+- **REST** (profile `aws`):
+  - `POST /api/rosters/{id}/export` → 201 `{artifactId, key, rosterId, sizeBytes}`;
+  - `GET /api/artifacts/{id}/download` → presigned URL;
+  - missing roster → 404; LocalStack down → 503 `artifact_store_unavailable`, with the roster kept.
+- **Web:** `NEXT_PUBLIC_API_MODE=rest|graphql` (default rest). In GraphQL mode, `web/lib/graphql.ts`
+  (native fetch) calls the BFF `solve` / `repair` mutations and the `roster` query. REST mode is
+  unchanged.
+- **E2E:** the REST Playwright tests are unchanged. A new GraphQL config
+  (`e2e/playwright.graphql.config.ts`) runs the API with profile bff on 8091 and the web in GraphQL
+  mode on 3010.
+
+**Verify:** `pwsh -NoProfile -File scripts/verify.ps1 p23`
+- **static:** layout, pins, LocalStack only, compose (+ `docker compose config`), contract, web.
+- **build + test.**
+- **tests 1–3:** export writes the object and the presigned URL returns the same bytes; a missing
+  roster gives 404; with LocalStack down the export fails cleanly (503).
+- **test 4:** the GraphQL E2E (solve mini + sick repair).
+- **test 5:** ArchUnit (no AWS SDK in domain or application).
+- **wiring:** the default profile is unchanged. REST E2E: `verify p08`.
 
 ## P24 — Supply-chain admission and platform hardening (proposed)
 
@@ -1075,3 +1101,14 @@ cluster (ADR 0007 kept them in compose).
 - **Entry point:** an Istio Gateway (P21) or a kind ingress, on 127.0.0.1, routing `/` to web and
   `/api` to the API. This also removes the CORS split.
 - **Verify:** the P08 Playwright E2E runs against the in-cluster web and API.
+
+## P27 — Event-driven profiles in Kubernetes (proposed; was P23 until 2026-12-08)
+
+**Goal:** decide and implement how the events, projection, search, jobs and saga profiles run in a
+cluster (ADR 0007 kept them in compose).
+
+- **Decide (ADR):** operators (Strimzi for Kafka, ECK for Elasticsearch, a MongoDB operator) versus
+  managed services versus staying in compose, under the laptop memory budget.
+- **Implement:** at least one end-to-end event path in the cluster (outbox → Kafka → projection),
+  behind a values flag, off by default.
+- **Verify:** the event round trip in the cluster, and the profile switches stay isolated.

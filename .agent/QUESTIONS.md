@@ -1555,3 +1555,59 @@ Company Claude sandbox, files only. Nothing was compiled, generated or run. Pins
   instead of a shared DTO module: each transport owns its contract shape.
 - **H5 test 4 uses the default in-memory store.** The BFF calls the same GetRoster as REST, whose
   PostgreSQL path is already covered by PostgresProfileApiTest; no extra Testcontainers run for P22.
+
+## P23 — LocalStack S3 artifact export + web GraphQL mode (2026-12-08)
+
+Company Claude sandbox, files only. Nothing was compiled, started, tested or run. Pins from VERSIONS.md
+(P23): `localstack/localstack` 2026.11.2, `software.amazon.awssdk:bom` 2.60.1; Testcontainers 2.0.5
+(GenericContainer, no LocalStack module). ADR 0010.
+
+### A. UNVERIFIED (confirm on the first local `verify p23`)
+
+- **A1 LocalStack account token.** Recent LocalStack releases may require `LOCALSTACK_AUTH_TOKEN` even for
+  S3. localstack.yml passes `${LOCALSTACK_AUTH_TOKEN:-}` (repo-root .env, never committed) and
+  AwsArtifactApiTest passes the environment variable if set. If the container exits asking for a token,
+  Samet decides: provide a token locally (and as a CI secret) or pin an image that runs without one -
+  then record it in VERSIONS.md. Never commit a token.
+- **A2 health endpoint.** `/_localstack/health` is assumed to answer 200 with JSON containing
+  `"s3": "available"` (or `"running"`). The compose healthcheck also assumes `curl` inside the image;
+  dev-up.ps1 probes from the host instead, so only `docker compose ps` health depends on it.
+- **A3 AWS SDK v2 API.** `S3Client.builder().forcePathStyle(true)`, `overrideConfiguration(c ->
+  c.apiCallTimeout(..).apiCallAttemptTimeout(..))`, `S3Presigner.builder().serviceConfiguration(
+  S3Configuration.builder().pathStyleAccessEnabled(true))`, `presignGetObject(p -> p.signatureDuration(..)
+  .getObjectRequest(..))`, `headObject` → `S3Exception.statusCode() == 404` for a missing key.
+- **A4 HTTP client choice.** The `s3` artifact brings its default sync HTTP client (Apache) and the
+  async Netty client; the store uses the sync client only. If the SDK reports several sync
+  implementations, set `.httpClient(...)` explicitly (mechanical) and record it.
+- **A5 JSON mapper.** RotaConfiguration injects `tools.jackson.databind.json.JsonMapper` (Spring Boot 4 =
+  Jackson 3) to render the dossier exactly like the REST body. If Boot 4.1 exposes another type, inject
+  that (mechanical); the dossier must stay the REST `Roster` JSON.
+- **A6 Testcontainers 2.0.5 API.** `Wait.forHttp(..).forPort(..).forResponsePredicate(..)` and
+  `org.testcontainers.containers.GenericContainer` as in the earlier tests (JobsApiTest).
+- **A7 CORS for /graphql.** WebCorsConfiguration adds a `/graphql` mapping (POST, rota.web.origin) only
+  under profile `bff`. Assumed: Spring MVC's global CORS applies to Spring GraphQL's router-function
+  route. If the GraphQL E2E fails with a CORS error, Boot's `spring.graphql.cors.*` properties are the
+  fallback (record which one works).
+- **A8 one web/.next.** The REST and the GraphQL Playwright configs both run `next build` in `web/`,
+  so they must not run at the same time (verify p08 and verify p23 run one after another). Each run
+  rebuilds before it starts, so the mode of the previous build never leaks.
+- **A9 ports.** GraphQL E2E: API 8091, web 3010 (3000 = REST E2E, 3001 = Grafana, 8080 = REST API).
+  verify_p23 refuses to start the E2E if either port is taken.
+
+### B. P23 decisions
+
+- **B1 download returns JSON** `{artifactId, key, url, expiresInSeconds}` instead of a 302: clients and
+  tests can read the URL and its lifetime; a browser can follow `url`.
+- **B2 a separate Playwright config** (`playwright.graphql.config.ts`, project `graphql`, tests in
+  `tests-graphql/`) instead of a second project in playwright.config.ts: Playwright's webServer list is
+  global, so a second project there would start the bff API and the GraphQL web build for every REST
+  run too. The REST config and tests stay byte-for-byte unchanged.
+- **B3 ROADMAP renumbering:** the proposed "P23 — Event-driven profiles in Kubernetes" becomes **P27**.
+- **B4 dev-up / dev-down** gain `-Stack localstack` (additive: one more compose file, no volume removal).
+- **B5 the bucket is created on the first write** (not at startup), so the API starts while LocalStack is
+  down and test 3 can show the clean 503.
+- **B6 CI unchanged.** The `e2e-playwright` CI job still runs `verify p08` (REST). The GraphQL E2E runs
+  in `verify p23` locally. AwsArtifactApiTest does run in CI (build-test-archunit) and needs the
+  LocalStack image there (and A1). Samet: decide whether CI should also run the GraphQL E2E.
+- **B7 extra tests beyond the five:** ArtifactUseCasesTest (pure use cases) and AwsEndpointGuardTest
+  (the "no real AWS" guard).

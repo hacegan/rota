@@ -65,7 +65,7 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..",
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..", "dev.rota.aws..",
                         "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
@@ -106,6 +106,14 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnGraphQl() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("graphql..", "org.springframework.graphql..", "dev.rota.bff..");
+        rule.check(APPLICATION);
+    }
+
+    /** P23: the AWS SDK lives in the aws module; ArtifactStore is a pure port. */
+    @Test
+    void applicationMustNotDependOnAwsSdk() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("software.amazon.awssdk..", "dev.rota.aws..");
         rule.check(APPLICATION);
     }
 }

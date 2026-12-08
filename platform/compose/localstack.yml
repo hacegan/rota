@@ -1,0 +1,32 @@
+# Local LocalStack for Rota (P23, ADR 0010): S3 only, for the roster artifact export (profile "aws").
+# Compose v2 file: no "version:" key.
+# Part of compose project "rota"; start/stop only through scripts/dev-up.ps1 -Stack localstack and
+# scripts/dev-down.ps1 -Stack localstack|all. dev-down.ps1 never removes the named volume.
+# No real AWS: the API talks to http://127.0.0.1:4566 with the LocalStack test credentials
+# (application-aws.properties). Bound to loopback only.
+name: rota
+
+services:
+  localstack:
+    # Tag from VERSIONS.md ("localstack/localstack (Docker image)"). Keep in step with AwsArtifactApiTest.
+    image: localstack/localstack:2026.11.2
+    container_name: rota-localstack
+    environment:
+      SERVICES: s3
+      # UNVERIFIED (QUESTIONS.md P23 A1): only if this LocalStack release asks for an account token.
+      # The value comes from the repo-root .env (never committed); empty = not set.
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+    ports:
+      - "127.0.0.1:4566:4566"
+    volumes:
+      - rota-localstackdata:/var/lib/localstack
+    healthcheck:
+      # UNVERIFIED (QUESTIONS.md P23 A2): curl inside the image; the health JSON lists s3 once it is up.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4566/_localstack/health | grep -Eq '\"s3\": *\"(available|running)\"'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  rota-localstackdata:
+    name: rota-localstackdata
