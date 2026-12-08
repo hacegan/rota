@@ -8,6 +8,8 @@ import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
 import dev.rota.application.UnitOfWork;
+import dev.rota.bff.BffConfiguration;
+import dev.rota.grpc.GrpcConfiguration;
 import dev.rota.jobs.JobsConfiguration;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
@@ -52,6 +54,10 @@ import java.time.Duration;
  *   <li>{@code postgres,events,saga} (P15): publish-repair saga with compensation and Resilience4j;
  *       POST /api/sagas/publish-repair, GET /api/sagas/{id} ({@link SagaConfiguration},
  *       {@link SagaController}). {@code saga} without {@code postgres} or {@code events}: refused at startup.</li>
+ *   <li>{@code grpc} (P22): internal gRPC SolverService (Solve, Repair) on 127.0.0.1:9090
+ *       ({@link GrpcConfiguration}, docs/contracts/proto/rota.proto). Combines with any storage profile.</li>
+ *   <li>{@code bff} (P22): GraphQL BFF on /graphql plus GraphiQL ({@link BffConfiguration},
+ *       docs/contracts/graphql/rota.graphqls). Combines with any storage profile.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -67,7 +73,7 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
         SearchConfiguration.class, JobsConfiguration.class,
-        SagaConfiguration.class})
+        SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
