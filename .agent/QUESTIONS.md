@@ -1439,3 +1439,63 @@ VERSIONS.md:
   `-Revision <branch>` tests a branch.
 - **L7 ROADMAP P21–P25 are proposals.** They are marked "(proposed)" and need Samet's scope before
   any brief.
+
+## P21 — Istio ambient + mTLS + L4 authorization (2026-12-08)
+
+Company Claude sandbox, files only. Nothing was rendered, installed, applied or run. Pins from
+VERSIONS.md: Istio charts `base`, `istiod`, `cni`, `ztunnel` 1.30.9 (GA; `[0]` is `1.31.0-rc.0`,
+Samet's decision 2026-12-05); `curlimages/curl` 8.23.0. ADR 0008.
+
+### M. UNVERIFIED (confirm on the first local `verify p21`)
+
+- **M1 chart values `profile=ambient`.** Set on `istiod` and `cni` (Istio ambient Helm guide). `base`
+  and `ztunnel` get no values. If 1.30.9 rejects `profile`, take the key from
+  `helm show values istiod --repo https://istio-release.storage.googleapis.com/charts --version 1.30.9`
+  and fix `scripts/istio-up.ps1` (mechanical).
+- **M2 install order.** The brief lists base, cni, istiod, ztunnel; `istio-up.ps1` uses the guide's
+  base → istiod → cni → ztunnel. If `helm --wait` on `cni` hangs before istiod is ready (or the
+  reverse), swap the two entries in `$releases`.
+- **M3 workload names.** `deployment/istiod`, `daemonset/istio-cni-node`, `daemonset/ztunnel` in
+  `istio-system`, as the charts name them by default. Used by istio-up (rollout status) and
+  verify_p21 step 3.
+- **M4 kind + kindnet with istio-cni.** No `global.platform` value is set for kind. If
+  `istio-cni-node` crash-loops, check its logs for a CNI config path and record the fix.
+- **M5 kubelet probes under the ALLOW policy.** In ambient, istio-cni marks kubelet probe traffic
+  (SNAT to 169.254.7.127) and ztunnel lets it through without a principal. If `rota-api` turns
+  unready once `rota-api` AuthorizationPolicy is live, this is the cause; do not widen the policy -
+  stop and hand back to Opus.
+- **M6 HBONE behind the PostgreSQL NetworkPolicy.** Assumed: the API's connection reaches the
+  PostgreSQL pod on 15008 from the API pod IP (in-pod ztunnel), so the P20 podSelector still matches.
+  Symptom if wrong: step 5 gets HTTP 500 / a DB connection error in `kubectl logs deploy/rota-api`.
+- **M7 curl image user and entrypoint.** `curlimages/curl` runs as `curl_user` uid 100 / gid 101 and
+  its entrypoint prefixes `curl` when the first argument starts with `-`. If the pod fails with
+  "permission denied" or "executable not found", fix `Invoke-CurlPod` (uid, or `command: ["curl"]`).
+- **M8 redirection annotation.** verify_p21 step 3 expects `ambient.istio.io/redirection: enabled` on
+  every running pod in `rota`. If 1.30.9 uses another key, record the real one and fix the check
+  (mechanical); do not drop the check.
+- **M9 how the denial looks.** Expected: ztunnel resets the connection (curl exit 56, "Connection reset
+  by peer", HTTP_STATUS=000). Any non-zero curl exit or a 403 passes; HTTP 2xx fails.
+- **M10 Argo CD merge patch.** `spec.source.helm.parameters` is added with a JSON merge patch; it is
+  assumed to keep `releaseName` and `valueFiles`. selfHeal does not touch the Application object
+  itself. Argo CD reports an AuthorizationPolicy as Healthy (no health check for the kind).
+- **M11 API version and port.** `security.istio.io/v1` is served by 1.30.9; `operation.ports` matches
+  the destination container port (8080, which is also the Service port).
+- **M12 HTTP status.** The brief says "-> 200 feasible"; the API answers `POST /api/rosters/solve`
+  with **201** (P20 verify, OpenAPI). verify_p21 asserts 201; the API contract is not changed.
+
+### N. P21 decisions
+
+- **N1 Istio is installed by script, not by Argo CD.** Its CRDs, webhooks and cluster-wide RBAC are
+  cluster-scoped; the `rota` AppProject keeps `clusterResourceWhitelist: []` (ADR 0007). A separate
+  Argo CD project for Istio is a P24 option.
+- **N2 istioTest is enabled by a Helm parameter, not in `values.yaml`.** `k8s-up.ps1 -Istio` patches
+  the Application (`istioTest.enabled=true`); the default stays `false` so `verify p20` (no Istio)
+  keeps syncing.
+- **N3 no PeerAuthentication STRICT in P21.** The principal-scoped ALLOW policy already refuses
+  callers without that identity for the API; namespace STRICT and real-caller policies are P22
+  (ROADMAP).
+- **N4 NodePort refused while istioTest is on.** Plaintext from the host has no principal; intended.
+  `verify_p21` uses in-cluster curl pods only. `k8s-up -Istio` prints this.
+- **N5 NetworkPolicy port 15008 is unconditional.** Nothing listens on it without Istio, and only the
+  API pods are admitted; one template instead of a mesh switch.
+- **N6 no mesh HTTP retry or timeout** (ADR 0008 section 3): no waypoint, no VirtualService.
