@@ -1,6 +1,9 @@
 {{- /*
 Only the API pods may open connections to PostgreSQL. Enforced only if the cluster's CNI implements
 NetworkPolicy (QUESTIONS.md P20 K6); harmless otherwise.
+P21 (ADR 0008): in Istio ambient the API's connection arrives as mTLS HBONE on port 15008 of the
+PostgreSQL pod, still from the API pod's IP, so 15008 is admitted from the same API pods only. Without
+Istio nothing listens on 15008.
 */ -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -22,3 +25,5 @@ spec:
       ports:
         - protocol: TCP
           port: 5432
+        - protocol: TCP
+          port: 15008

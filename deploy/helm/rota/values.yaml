@@ -10,6 +10,14 @@ postgresSecretName: rota-postgres
 # Public GHCR images need no pull secret.
 imagePullSecrets: []
 
+# P21 (ADR 0008): Istio ambient L4 authorization test resources - ServiceAccounts <release>-test-allowed
+# and <release>-test-denied, and an AuthorizationPolicy on the API that admits only the principal
+# cluster.local/ns/<namespace>/sa/<release>-test-allowed. Off by default: the AuthorizationPolicy kind
+# exists only after scripts/istio-up.ps1. scripts/k8s-up.ps1 -Istio turns it on through the Argo CD
+# Application (Helm parameter istioTest.enabled=true).
+istioTest:
+  enabled: false
+
 api:
   image:
     # Released by .github/workflows/release.yml (ghcr.io/<owner>/<repo>:<tag>, signed with cosign).
