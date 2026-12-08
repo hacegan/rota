@@ -936,18 +936,61 @@ revision.
 
 ---
 
-## P21 — Service mesh: Istio (proposed)
+## P21 — Istio ambient + mTLS + L4 authorization
 
-**Goal:** mTLS between workloads and traffic policy without application changes.
+**Status:** CODE_WRITTEN_UNVERIFIED (2026-12-08, company Claude sandbox). ADR 0008.
 
-- **Install:** Istio (`base` + `istiod`, chart 1.30.9 from VERSIONS.md) into the kind cluster,
-  through Argo CD as its own Application and project.
-- **Mesh:** sidecar (or ambient, to be decided in an ADR) injection for namespace `rota`;
-  `PeerAuthentication` STRICT; `AuthorizationPolicy` allowing only api → postgres and web → api.
-- **Policy:** retries and timeouts for the API in a `VirtualService`, with values chosen against the
-  solver's 30-second limit.
-- **Verify:** mTLS is enforced (a plaintext call from a pod outside the mesh is refused), the policy
-  denies an unlisted path, and the P20 checks still pass.
+**Goal:** mTLS between workloads, and proof of it by identity-based authorization, without changing
+the application or its pods.
+
+- **Install:** `scripts/istio-up.ps1` installs Istio in **ambient** mode with Helm:
+  - charts `base`, `istiod`, `cni`, `ztunnel`, all at 1.30.9 from VERSIONS.md, from
+    `https://istio-release.storage.googleapis.com/charts` (repo-local Helm cache, no `helm repo add`);
+  - `istiod` and `cni` with profile `ambient`;
+  - it waits for istiod, `istio-cni-node` and `ztunnel`, then labels namespace `rota`
+    `istio.io/dataplane-mode=ambient`.
+
+  There is no sidecar injection and no `istio-injection` label. Istio is installed by the script,
+  not by Argo CD: the `rota` AppProject stays free of cluster-scoped resources (ADR 0007).
+- **Bring-up:** `scripts/k8s-up.ps1 -Istio` runs kind → Istio → Argo CD → app, and still refuses
+  while heavy compose stacks run. It sets the Application's Helm parameter
+  `istioTest.enabled=true`. Without `-Istio`, behaviour is the same as P20.
+- **Chart (`istioTest.enabled`, default `false`):**
+  - ServiceAccounts `rota-test-allowed` and `rota-test-denied`, with no Role and no token;
+  - an `AuthorizationPolicy` `rota-api` (ALLOW, selector on the API pods), whose only rule is
+    principal `cluster.local/ns/rota/sa/rota-test-allowed` on port 8080. Enforced at L4 by ztunnel,
+    with no waypoint.
+  - The AppProject admits `security.istio.io/AuthorizationPolicy`. The PostgreSQL NetworkPolicy also
+    admits HBONE port 15008 from the API pods.
+- **No mesh HTTP retry or timeout:** no waypoint, no `VirtualService`. The application owns retry
+  (non-idempotent `POST /api/rosters/solve`, 30-second solver limit, P15 Resilience4j saga retry);
+  ADR 0008.
+- **Deferred to P22:** `PeerAuthentication` STRICT for the namespace, and ALLOW policies for the real
+  callers (web → api, ingress → api).
+
+**Verify:** `pwsh -NoProfile -File scripts/verify.ps1 p21`
+
+1. **static:**
+   - the Istio charts are pinned to one GA version, and the curl image is pinned;
+   - the ambient label is set, and nothing enables sidecar injection;
+   - no ALLOW-all, no ClusterRoleBinding or cluster-admin;
+   - the policy has exactly one principal;
+   - the AppProject whitelist admits the policy, and k8s-up runs in the right order;
+   - `helm template` renders no Istio resources by default, and with `istioTest.enabled` it renders
+     the two ServiceAccounts and one policy whose only principal is
+     `cluster.local/ns/rota/sa/rota-test-allowed`.
+2. **up:** `scripts/k8s-up.ps1 -Istio`.
+3. **mesh:**
+   - istiod, istio-cni-node and ztunnel are ready;
+   - namespace `rota` is ambient and not sidecar-injected;
+   - the pods have no `istio-proxy` container and are ambient-redirected.
+4. **argocd:** the Application is Synced + Healthy, and AuthorizationPolicy `rota-api` is live with
+   the single principal.
+5. **allowed:** a curl pod running as `rota-test-allowed` calls
+   `POST http://rota-api:8080/api/rosters/solve?fixture=mini` and gets 201, feasible, hard 0.
+6. **denied:** a curl pod running as `rota-test-denied` sends the same request, and it must fail
+   (reset, timeout or 403). This counts only if step 5 succeeded and the pod ran.
+7. **down:** delete the curl pods, then `scripts/k8s-down.ps1` (cluster `rota` only).
 
 ## P22 — Web image + ingress (proposed)
 

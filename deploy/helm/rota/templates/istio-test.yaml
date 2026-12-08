@@ -1,0 +1,45 @@
+{{- /*
+P21 (ADR 0008): evidence that ambient mTLS carries workload identity. Rendered only with
+istioTest.enabled=true (scripts/k8s-up.ps1 -Istio), because the AuthorizationPolicy kind exists only
+once Istio is installed.
+- Two ServiceAccounts for throw-away verify pods: <release>-test-allowed and <release>-test-denied. They
+  get no Role, no RoleBinding and no token (automountServiceAccountToken: false); the mesh identity
+  comes from the pod's ServiceAccount through ztunnel, not from a mounted token.
+- One ALLOW AuthorizationPolicy on the API pods (selector, so ztunnel enforces it at L4 - no waypoint):
+  exactly one source principal, the allowed ServiceAccount, on the API container port only. Any other
+  caller - the denied ServiceAccount, plaintext from outside the mesh, the NodePort - matches no rule and
+  is refused. Kubelet probes are not mesh traffic (QUESTIONS.md P21 M5).
+verify_p21 fails on an ALLOW-all rule (rules [{}], "*" principals, namespace-wide sources).
+*/ -}}
+{{- if .Values.istioTest.enabled }}
+{{- range list "allowed" "denied" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "rota.fullname" $ }}-test-{{ . }}
+  labels:
+    {{- include "rota.labels" (dict "ctx" $ "component" (printf "test-%s" .)) | nindent 4 }}
+automountServiceAccountToken: false
+{{- end }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "rota.fullname" . }}-api
+  labels:
+    {{- include "rota.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "rota.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/{{ .Release.Namespace }}/sa/{{ include "rota.fullname" . }}-test-allowed
+      to:
+        - operation:
+            ports: ["8080"]
+{{- end }}

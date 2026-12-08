@@ -4,24 +4,28 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P21 - Istio (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-05, local Windows `role: local`). Istio `base`, `istiod`,
-  `ztunnel`, `cni` = **1.30.9** (GA, all four equal); `curlimages/curl` test image = **8.23.0**.
-  Recorded in `VERSIONS.md` ("P21 — Istio and test tooling versions"). No code written yet.
-- **Before this:** P20 DONE (2026-12-05; `verify p20` exit 0, 10 OK / 0 WARN / 0 FAIL; commit
-  `e2b19e2`). Release `v0.1.0` run `47320171291` success; image `ghcr.io/hacegan/rota:v0.1.0` (digest
-  `sha256:3a6b9f4de421fc2d98bccd1ca8806c3557a6f042b22e502f06335cca78313455`), signed keyless, with the
-  CycloneDX attestation; the GHCR package is public (anonymous pull works).
-- **Updated:** 2026-12-05
-- **Previous phase:** P20 - DONE - see "P20 DONE (2026-12-05)" below.
-- **Latest verify:** P20: p20 exit 0 (10 OK / 0 WARN / 0 FAIL). No P21 verify exists yet; this step
-  resolved versions only and ran no build, test or cluster command.
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve istio and test image versions [P21]`). Then P21 implementation (Opus).
-
-  Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
-  Istio: `entries.<chart>[0]` is `1.31.0-rc.0` for all four charts; per the GA-only rule and Samet's
-  decision of 2026-12-05 the recorded version is `1.30.9`.
+- **Phase:** P21 - Istio ambient + mTLS + L4 authorization
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
+  rendered, installed, applied, committed or run). Not DONE: only local Windows runs `verify p21` and
+  marks DONE.
+- **Before this:** P21 versions resolved (2026-12-05: Istio `base`/`istiod`/`cni`/`ztunnel` 1.30.9,
+  `curlimages/curl` 8.23.0; commit `baf2068`). P20 DONE (2026-12-05, commit `e2b19e2`).
+- **Updated:** 2026-12-08
+- **Files changed (P21):**
+  - new: `scripts/istio-up.ps1`, `scripts/verify_p21.ps1`,
+    `deploy/helm/rota/templates/istio-test.yaml`, `docs/adr/0008-istio-ambient-l4-authorization.md`;
+  - changed: `scripts/k8s-up.ps1` (`-Istio`), `scripts/verify.ps1` (p21),
+    `deploy/helm/rota/values.yaml` (`istioTest.enabled: false`),
+    `deploy/helm/rota/templates/postgres-networkpolicy.yaml` (HBONE 15008 from the API),
+    `deploy/argocd/appproject.yaml` (admits `security.istio.io/AuthorizationPolicy`),
+    `docs/plan/ROADMAP.md` (P21), `.agent/QUESTIONS.md` (P21 M1-M12, N1-N6), `.agent/HANDOFF.md`,
+    this file.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p21` (local Windows; needs the P21
+  files pushed - Argo CD reads the chart from GitHub). Regression: `verify.ps1 p20`, `verify.ps1 p19`.
+  No output yet.
+- **Next action:** local Windows: commit + push via PR (branch protection), run `verify p21` (and
+  `-Revision <branch>` before merging if wanted), record the real output here, then mark DONE or hand
+  red items back (QUESTIONS P21 M*).
 
 ## P21 version resolution (2026-12-05)
 
