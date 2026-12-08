@@ -1121,3 +1121,122 @@ digest/`.sig` names — leaving 60 stable numeric tags. Sorted as semver, the hi
 | Artifact | Version | Source URL |
 | --- | --- | --- |
 | `curlimages/curl` (Docker image) | 8.23.0 | https://hub.docker.com/v2/repositories/curlimages/curl/tags |
+
+## P22 — gRPC, protobuf and GraphQL tooling versions (resolved 2026-12-08)
+
+GA rule from the top of this file: exclude `-M*`, `-RC*`, `-beta*`, `-alpha*`, `-rc*`. Each artifact
+below was read from Maven Central `maven-metadata.xml`; the `<release>` element is recorded as
+evidence, and where it is a pre-release the newest GA version is used instead.
+
+### a. `io.grpc:grpc-bom`
+
+Source URL: https://repo1.maven.org/maven2/io/grpc/grpc-bom/maven-metadata.xml
+
+Command:
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/io/grpc/grpc-bom/maven-metadata.xml' -UseBasicParsing
+([xml]$m.Content).metadata.versioning.release
+([xml]$m.Content).metadata.versioning.versions.version | Select-Object -Last 5
+```
+
+Output:
+
+```text
+1.86.0
+1.84.2, 1.84.3, 1.85.0, 1.85.1, 1.86.0
+```
+
+156 versions; `<release>` is already GA, so GA = release. Next: 1.85.1, 1.85.0, 1.84.3, 1.84.2.
+
+**Version: 1.86.0**
+
+### b. `com.google.protobuf:protobuf-java`
+
+Source URL: https://repo1.maven.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml
+
+Command:
+
+```powershell
+$v=@(([xml](Invoke-WebRequest 'https://repo1.maven.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml' -UseBasicParsing).Content).metadata.versioning.versions.version)
+([xml](Invoke-WebRequest 'https://repo1.maven.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml' -UseBasicParsing).Content).metadata.versioning.release
+$v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending | Select-Object -First 5
+$v | Select-Object -Last 4
+```
+
+Output:
+
+```text
+4.37.0-RC3
+4.36.2
+4.36.1
+4.36.0
+4.35.1
+4.35.0
+4.36.0, 4.36.1, 4.36.2, 4.37.0-RC1, 4.37.0-RC3
+```
+
+223 versions, 75 of them lettered (`-RC*`, beta/alpha). `<release>` is **`4.37.0-RC3`, a
+pre-release**, so it is not used; the newest GA is **4.36.2**.
+
+**Version: 4.36.2**
+
+### c. `io.github.ascopes:protobuf-maven-plugin`
+
+Source URL: https://repo1.maven.org/maven2/io/github/ascopes/protobuf-maven-plugin/maven-metadata.xml
+
+Command:
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/io/github/ascopes/protobuf-maven-plugin/maven-metadata.xml' -UseBasicParsing
+$m.StatusCode
+([xml]$m.Content).metadata.versioning.release
+([xml]$m.Content).metadata.versioning.versions.version | Select-Object -Last 5
+```
+
+Output:
+
+```text
+200
+5.1.13
+5.1.9, 5.1.10, 5.1.11, 5.1.12, 5.1.13
+```
+
+HTTP **200** — the coordinate exists, no 404 and no fallback to another plugin. 138 versions;
+`<release>` is GA. Next: 5.1.12, 5.1.11, 5.1.10, 5.1.9.
+
+**Version: 5.1.13**
+
+### d. `kr.motd.maven:os-maven-plugin`
+
+Source URL: https://repo1.maven.org/maven2/kr/motd/maven/os-maven-plugin/maven-metadata.xml
+
+Command:
+
+```powershell
+([xml](Invoke-WebRequest 'https://repo1.maven.org/maven2/kr/motd/maven/os-maven-plugin/maven-metadata.xml' -UseBasicParsing).Content).metadata.versioning.versions.version
+```
+
+Output (all 17 versions, in publication order):
+
+```text
+1.0.0, 1.1.0, 1.1.1, 1.1.2, 1.2.0.Final, 1.2.1.Final, 1.2.2.Final, 1.2.3.Final, 1.3.0.Final,
+1.4.0.Final, 1.4.1.Final, 1.5.0.Final, 1.6.0, 1.6.1, 1.6.2, 1.7.0, 1.7.1
+```
+
+`<release>` = 1.7.1. The `.Final` entries are 1.2.0–1.5.0 (older than 1.7.1), so they do not compete.
+
+**Version: 1.7.1**
+
+### Note: Spring GraphQL
+
+`spring-boot-starter-graphql` and Spring GraphQL come from the Spring Boot BOM
+(`org.springframework.boot:spring-boot-starter-parent` **4.1.2**, see "## Resolved" above) and are
+therefore not resolved as separate artifacts here.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `io.grpc:grpc-bom` | 1.86.0 | https://repo1.maven.org/maven2/io/grpc/grpc-bom/maven-metadata.xml |
+| `com.google.protobuf:protobuf-java` | 4.36.2 | https://repo1.maven.org/maven2/com/google/protobuf/protobuf-java/maven-metadata.xml |
+| `io.github.ascopes:protobuf-maven-plugin` | 5.1.13 | https://repo1.maven.org/maven2/io/github/ascopes/protobuf-maven-plugin/maven-metadata.xml |
+| `kr.motd.maven:os-maven-plugin` | 1.7.1 | https://repo1.maven.org/maven2/kr/motd/maven/os-maven-plugin/maven-metadata.xml |
