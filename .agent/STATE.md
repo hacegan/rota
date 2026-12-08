@@ -5,27 +5,156 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P21 - Istio ambient + mTLS + L4 authorization
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
-  rendered, installed, applied, committed or run). Not DONE: only local Windows runs `verify p21` and
-  marks DONE.
-- **Before this:** P21 versions resolved (2026-12-05: Istio `base`/`istiod`/`cni`/`ztunnel` 1.30.9,
-  `curlimages/curl` 8.23.0; commit `baf2068`). P20 DONE (2026-12-05, commit `e2b19e2`).
+- **Status:** **DONE** (2026-12-08, local Windows `role: local`). `verify p21` exit 0 on attempt 2:
+  **9 OK / 0 WARN / 0 FAIL** (static, tools, render, up, mesh, argocd, allowed, denied, down). The
+  denied-SA test ran and was not skipped. See "P21 DONE (2026-12-08)" below for the real output.
+- **Before this:** P21 code merged (`da747ff`, PR #2, `b29df20 feat: istio ambient, mtls
+  authorization, verify p21 [P21]`). P21 versions resolved 2026-12-05 (Istio 1.30.9 x4,
+  `curlimages/curl` 8.23.0; `baf2068`). P20 DONE 2026-12-05 (`e2b19e2`).
 - **Updated:** 2026-12-08
-- **Files changed (P21):**
-  - new: `scripts/istio-up.ps1`, `scripts/verify_p21.ps1`,
-    `deploy/helm/rota/templates/istio-test.yaml`, `docs/adr/0008-istio-ambient-l4-authorization.md`;
-  - changed: `scripts/k8s-up.ps1` (`-Istio`), `scripts/verify.ps1` (p21),
-    `deploy/helm/rota/values.yaml` (`istioTest.enabled: false`),
-    `deploy/helm/rota/templates/postgres-networkpolicy.yaml` (HBONE 15008 from the API),
-    `deploy/argocd/appproject.yaml` (admits `security.istio.io/AuthorizationPolicy`),
-    `docs/plan/ROADMAP.md` (P21), `.agent/QUESTIONS.md` (P21 M1-M12, N1-N6), `.agent/HANDOFF.md`,
-    this file.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p21` (local Windows; needs the P21
-  files pushed - Argo CD reads the chart from GitHub). Regression: `verify.ps1 p20`, `verify.ps1 p19`.
-  No output yet.
-- **Next action:** local Windows: commit + push via PR (branch protection), run `verify p21` (and
-  `-Revision <branch>` before merging if wanted), record the real output here, then mark DONE or hand
-  red items back (QUESTIONS P21 M*).
+- **Files changed (P21, local):** `scripts/verify_p21.ps1` (line 260, mechanical array fix),
+  this file.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p21` -> exit 0.
+  Captures: `verify_p21_attempt1.out.txt` / `.exit.txt` (=1), `verify_p21.out.txt` / `.exit.txt` (=0).
+- **Next action:** commit and push `scripts/verify_p21.ps1` + this checkpoint
+  (`chore: local verify P21 [P21]`). Then the next roadmap phase (P22, pending Samet's confirmation of
+  the proposed P21–P25 scope).
+
+  Samet: confirm decision L1 (web disabled until a web image exists) and the proposed P21–P25 scope.
+
+## P21 DONE (2026-12-08, local Windows `role: local`)
+
+`pwsh -NoProfile -File scripts/verify.ps1 p21` -> **exit 0**. Captures:
+`.agent/verify_p21.out.txt` + `.agent/verify_p21.exit.txt` (=0); attempt 1 kept as
+`.agent/verify_p21_attempt1.out.txt` + `.agent/verify_p21_attempt1.exit.txt` (=1).
+HEAD at the run: `da747ff` (merge of PR #2 `p21-istio`). Argo CD revision: `main`.
+
+### Before the run
+
+```text
+pwsh -NoProfile -File scripts/dev-down.ps1 -Stack obs2     -> OBS2_EXIT=0   (stopped, volumes kept)
+pwsh -NoProfile -File scripts/dev-down.ps1 -Stack quality  -> QUALITY_EXIT=0 (stopped, volumes kept)
+docker ps -a                                               -> (no containers)
+```
+
+Docker Desktop was not running at first (compose reported `failed to connect to the docker API at
+npipe:////./pipe/dockerDesktopLinuxEngine`, both stacks exit 1). The engine was started (no OS or
+config change; `docker info` -> `29.10.1`) and both stacks were then stopped with volumes kept.
+
+### Run history (2 attempts)
+
+| # | Date | Exit | Result |
+| --- | --- | --- | --- |
+| 1 | 2026-12-08 | 1 | `8 OK / 0 WARN / 1 FAIL` - only `render`: `principals are 'cluster.local/ns/rota/sa/rota-test-allowed', expected only cluster.local/ns/rota/sa/rota-test-allowed` |
+| 2 | 2026-12-08 | **0** | `9 OK / 0 WARN / 0 FAIL`, all nine checks ran |
+
+### The one mechanical fix (`scripts/verify_p21.ps1:260`)
+
+Attempt 1's `render` failure was a PowerShell unrolling bug in the verifier, not a chart defect:
+`Get-Principals` returns a single-element collection, which PowerShell unrolls to a plain string, so
+`$principals[0]` returned the **first character** (`c`) instead of the principal, and the equality
+test failed. The rendered policy was already correct - `target/verify-p21/rendered-istio.yaml` lines
+479-484 have exactly one `action: ALLOW`, one `principals:` block and one principal.
+
+```powershell
+-            $principals = Get-Principals $policies[0]
++            $principals = @(Get-Principals $policies[0])
+```
+
+Same check, same expected value, same "exactly one principal" requirement. Nothing about the
+AuthorizationPolicy, the chart, the AppProject or RBAC was changed; no check was removed, weakened or
+skipped. The denied-SA test and the selfHeal-equivalent clean-up ran in both attempts.
+
+### Attempt 2 - real output
+
+```text
+Rota P21 verify
+Repository: C:\dev\rota; Argo CD revision: main
+Note: Argo CD syncs from GitHub, so the P21 chart changes must be pushed to that revision.
+
+OK    static   Istio 1.30.9 x4 pinned, ambient label, no sidecar injection, no ALLOW-all, no cluster RBAC, one-principal policy
+OK    tools    kind version 0.33.0; v4.3.2+g8346aaa
+OK    render   defaults: no Istio resources; istioTest: rota-test-allowed + rota-test-denied, one ALLOW policy, principal cluster.local/ns/rota/sa/rota-test-allowed
+Creating cluster "rota" ...
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
+ ✓ Ready after 18s 💚
+Set kubectl context to "kind-rota"
+NAME                 STATUS   ROLES           AGE   VERSION
+rota-control-plane   Ready    control-plane   23s   v1.37.0
+Istio 1.30.9 (ambient) into context kind-rota
+Release "istio-base" does not exist. Installing it now.
+NAME: istio-base
+NAMESPACE: istio-system
+STATUS: deployed
+REVISION: 1
+Release "istiod" does not exist. Installing it now.
+NAME: istiod
+NAMESPACE: istio-system
+STATUS: deployed
+REVISION: 1
+Release "istio-cni" does not exist. Installing it now.
+NAME: istio-cni
+NAMESPACE: istio-system
+STATUS: deployed
+REVISION: 1
+Release "ztunnel" does not exist. Installing it now.
+NAME: ztunnel
+NAMESPACE: istio-system
+STATUS: deployed
+REVISION: 1
+deployment "istiod" successfully rolled out
+daemon set "istio-cni-node" successfully rolled out
+daemon set "ztunnel" successfully rolled out
+namespace/rota created
+namespace/rota labeled
+Istio 1.30.9 ambient ready (istiod, istio-cni-node, ztunnel); namespace rota is istio.io/dataplane-mode=ambient.
+Release "argocd" does not exist. Installing it now.
+NAME: argocd
+NAMESPACE: argocd
+STATUS: deployed
+REVISION: 1
+namespace/rota unchanged
+secret/rota-postgres created
+appproject.argoproj.io/rota created
+application.argoproj.io/rota created
+application.argoproj.io/rota patched
+  argocd application rota: 'Synced Progressing'
+Argo CD application rota is Synced and Healthy (revision main, context kind-rota).
+Istio ambient: rota-api admits only principal cluster.local/ns/rota/sa/rota-test-allowed (ADR 0008); the NodePort is refused.
+OK    up       scripts/k8s-up.ps1 -Istio -Revision main
+OK    mesh     istiod, istio-cni-node, ztunnel ready; rota ambient; 2 pod(s) redirected, no sidecars
+OK    argocd   application rota Synced + Healthy; AuthorizationPolicy rota-api ALLOW cluster.local/ns/rota/sa/rota-test-allowed
+pod/p21-curl-allowed created
+OK    allowed  rota-test-allowed -> HTTP 201, roster r1 feasible, hard 0, 14 assignments
+pod/p21-curl-denied created
+OK    denied   rota-test-denied refused: curl exit 56 (curl: (56) Recv failure: Connection reset by peer
+Deleting cluster "rota" ...
+Deleted nodes: ["rota-control-plane"]
+kind cluster 'rota' deleted (other clusters untouched).
+OK    down     curl pods deleted; scripts/k8s-down.ps1: cluster rota deleted
+
+P21 verify: 9 OK, 0 WARN, 0 FAIL
+P21 verify passed.
+EXIT_CODE=0
+```
+
+The run prints ANSI colour codes around the kind/trivy/helm log lines; they are stripped above.
+
+### After the run
+
+```text
+kind get clusters                          -> No kind clusters found.   (KIND_EXIT=0)
+docker ps -a --format '{{.Names}}'         -> (no output: no containers)
+docker volume ls -q | Measure-Object       -> 121 volumes (compose volumes kept)
+```
+
+Only the `rota` cluster ever existed and only it was deleted (`k8s-down.ps1` deletes the fixed name
+`rota`, asserted by the verifier's static check).
+
+**P21 is DONE.** Nothing was weakened: the AuthorizationPolicy stays `action: ALLOW` with exactly one
+principal, no allow-all shape, no `*` source, no ClusterRole/ClusterRoleBinding/cluster-admin, the
+AppProject still keeps `clusterResourceWhitelist: []`, and the denied ServiceAccount test ran for
+real (`curl exit 56`, connection reset) with the allowed call as its control (HTTP 201).
 
 ## P21 version resolution (2026-12-05)
 

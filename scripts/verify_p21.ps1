@@ -257,7 +257,7 @@ if ($toolsOk) {
         $policies = @(($mesh -split '(?m)^---\s*$') | Where-Object { $_ -match '(?m)^kind:\s*AuthorizationPolicy\s*$' })
         if ($policies.Count -ne 1) { $problems += "expected 1 AuthorizationPolicy, rendered $($policies.Count)" }
         else {
-            $principals = Get-Principals $policies[0]
+            $principals = @(Get-Principals $policies[0])
             if ($principals.Count -ne 1 -or $principals[0] -ne $expectedPrincipal) { $problems += "principals are '$($principals -join ', ')', expected only $expectedPrincipal" }
             if ($policies[0] -notmatch '(?m)^\s*action:\s*ALLOW\s*$' -or $policies[0] -notmatch '(?m)^\s*app\.kubernetes\.io/component:\s*api\s*$') { $problems += 'policy is not an ALLOW selecting the API pods' }
             $problems += Get-AllowAllProblems $policies[0] 'rendered policy'
