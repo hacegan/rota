@@ -992,19 +992,41 @@ the application or its pods.
    (reset, timeout or 403). This counts only if step 5 succeeded and the pod ran.
 7. **down:** delete the curl pods, then `scripts/k8s-down.ps1` (cluster `rota` only).
 
-## P22 — Web image + ingress (proposed)
+## P22 — Internal gRPC + GraphQL BFF
 
-**Goal:** the web demo runs in the cluster, behind one loopback entry point.
+**Status:** CODE_WRITTEN_UNVERIFIED (2026-12-08, company Claude sandbox). ADR 0009.
 
-- **Web image:**
-  - a `web/Dockerfile` (multi-stage, Next.js standalone output, non-root) on a Node base image
-    resolved into VERSIONS.md;
-  - `release.yml` builds, signs and attests it like the API image.
-- **Chart:** `web.enabled=true` with the released tag. `NEXT_PUBLIC_API_BASE` is a build-time value,
-  so this needs a decision: build per environment, or route same-origin through the gateway.
-- **Entry point:** an Istio Gateway (P21) or a kind ingress, on 127.0.0.1, routing `/` to web and
-  `/api` to the API. This also removes the CORS split.
-- **Verify:** the P08 Playwright E2E runs against the in-cluster web and API.
+**Goal:** the same use cases over two more transports: typed gRPC for internal callers, a GraphQL
+backend-for-frontend for external clients. REST stays for the current web; domain and application stay
+pure.
+
+- **Contracts first:** `docs/contracts/proto/rota.proto` (`rota.v1.SolverService`: `Solve`, `Repair`)
+  and `docs/contracts/graphql/rota.graphqls` (`Query.roster(id)`, `Mutation.solve(fixture)`,
+  `Mutation.repair(fixture)`). Both carry the same Roster data as the REST schema.
+- **Module `grpc`:**
+  - `SolverGrpcService` over `SolveRoster` / `RepairSickCall`, under profile `grpc` only, on
+    127.0.0.1:9090 (grpc-netty-shaded, wired by hand);
+  - stubs are generated from the contract into `grpc/target/generated-sources` and never committed;
+  - versions from VERSIONS.md: grpc-bom 1.86.0, protobuf-java 4.36.2 (protoc), protobuf-maven-plugin
+    5.1.13.
+- **Module `bff`:**
+  - Spring GraphQL resolvers over `SolveRoster` / `RepairSickCall` / `GetRoster`;
+  - schema, `/graphql` and GraphiQL only under profile `bff`; the schema lives at
+    `classpath:bff/graphql/`, so the default profile finds none.
+- **Default profile unchanged:** no gRPC server and no `/graphql`; the web and the P08 E2E stay on REST.
+
+**Verify:** `pwsh -NoProfile -File scripts/verify.ps1 p22`
+- **static:** layout, contracts, no committed stubs, pins, profiles;
+- **build + test**, then the stubs generated in `target`, and the gRPC/protobuf versions bootstrap
+  resolves;
+- **tests 1–2** (`GrpcProfileTest`): Solve mini is feasible; Repair sick returns its change.
+- **tests 3–4** (`BffProfileTest`): mutation solve returns the score; query roster returns the
+  stored roster.
+- **test 5** (ArchUnit): domain/application do not depend on gRPC or GraphQL; the adapters are
+  isolated.
+- **wiring:** the default profile is unchanged.
+
+The P08 browser E2E is checked separately with `verify p08`.
 
 ## P23 — Event-driven profiles in Kubernetes (proposed)
 
@@ -1039,3 +1061,17 @@ cluster (ADR 0007 kept them in compose).
   release checklist script.
 - **Verify:** the benchmarks meet the recorded thresholds, and the release checklist passes on a
   `v*` tag.
+
+## P26 — Web image + ingress (proposed; was P22 until 2026-12-08)
+
+**Goal:** the web demo runs in the cluster, behind one loopback entry point.
+
+- **Web image:**
+  - a `web/Dockerfile` (multi-stage, Next.js standalone output, non-root) on a Node base image
+    resolved into VERSIONS.md;
+  - `release.yml` builds, signs and attests it like the API image.
+- **Chart:** `web.enabled=true` with the released tag. `NEXT_PUBLIC_API_BASE` is a build-time value,
+  so this needs a decision: build per environment, or route same-origin through the gateway.
+- **Entry point:** an Istio Gateway (P21) or a kind ingress, on 127.0.0.1, routing `/` to web and
+  `/api` to the API. This also removes the CORS split.
+- **Verify:** the P08 Playwright E2E runs against the in-cluster web and API.

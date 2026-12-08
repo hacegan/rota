@@ -4,6 +4,35 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
+- **Phase:** P22 - internal gRPC + GraphQL BFF
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
+  compiled, generated, tested, committed or run). Not DONE: only local Windows runs `verify p22` and
+  marks DONE.
+- **Before this:** P22 versions resolved (2026-12-08, commit `44e2c73`: grpc-bom 1.86.0, protobuf-java
+  4.36.2, protobuf-maven-plugin 5.1.13, os-maven-plugin 1.7.1). P21 DONE (2026-12-08, `35b0e3d`).
+- **Updated:** 2026-12-08
+- **Files changed (P22):**
+  - new: `docs/contracts/proto/rota.proto`, `docs/contracts/graphql/rota.graphqls`;
+    `grpc/pom.xml`, `grpc/src/main/java/dev/rota/grpc/{GrpcConfiguration,SolverGrpcService,GrpcRosterMapper}.java`,
+    `grpc/src/test/java/dev/rota/grpc/GrpcArchitectureTest.java`;
+    `bff/pom.xml`, `bff/src/main/java/dev/rota/bff/{BffConfiguration,RosterGraphQlController,GraphQlRoster}.java`,
+    `bff/src/test/java/dev/rota/bff/BffArchitectureTest.java`;
+    `bootstrap/src/main/resources/application-{grpc,bff}.properties`,
+    `bootstrap/src/test/java/dev/rota/bootstrap/{GrpcProfileTest,BffProfileTest}.java`;
+    `scripts/verify_p22.ps1`, `docs/adr/0009-grpc-internal-graphql-bff-rest-stays.md`;
+  - changed: `pom.xml` (modules grpc, bff; grpc-bom import, protobuf-java pin, protobuf plugin),
+    `bootstrap/pom.xml`, `RotaConfiguration.java` (@Import), `DefaultProfileWiringTest.java` (no gRPC /
+    GraphQL in default), domain `ArchitectureTest.java` + `ApplicationArchitectureTest.java` (gRPC /
+    GraphQL rules), `scripts/verify.ps1` (p22), `docs/plan/ROADMAP.md` (P22; old P22 -> P26),
+    `.agent/QUESTIONS.md` (P22 G1-G9, H1-H5), `.agent/HANDOFF.md`, this file.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p22` (local Windows, Docker running).
+  Regression: `verify.ps1 p08` (browser E2E, default profile), `verify.ps1 p19` (xplat scan covers the
+  new script). No output yet.
+- **Next action:** local Windows: run `verify p22` (+ p08), record the real output here, fix G1/G2/G4/G5
+  items mechanically if red, then commit through a PR (main is protected) and mark DONE.
+
+## P22 version resolution (2026-12-08, previous "Current")
+
 - **Phase:** P22 - gRPC + protobuf + GraphQL (version resolution step)
 - **Status:** **VERSIONS_RESOLVED** (2026-12-08, local Windows `role: local`). `io.grpc:grpc-bom`
   **1.86.0**, `com.google.protobuf:protobuf-java` **4.36.2** (GA; `<release>` is the pre-release

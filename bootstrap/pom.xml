@@ -68,6 +68,19 @@
       <artifactId>rota-saga</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Internal gRPC SolverService (P22); its configuration is active only under Spring profile "grpc"
+         (127.0.0.1:9090). -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-grpc</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- GraphQL BFF (P22); its resolver, schema and /graphql endpoint exist only under Spring profile "bff". -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-bff</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <!-- Spring MVC + embedded server + JSON. Boot 4 starter name; version from the Boot parent.
          UNVERIFIED (QUESTIONS.md P06 J2): fallback is spring-boot-starter-web. -->
     <dependency>

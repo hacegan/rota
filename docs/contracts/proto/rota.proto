@@ -1,0 +1,90 @@
+// P22 internal gRPC contract (ADR 0009). Source of truth for the `grpc` module: the protobuf Maven
+// plugin compiles this file into grpc/target/generated-sources (stubs are never committed).
+// Served only under Spring profile `grpc`, on 127.0.0.1:9090 (loopback, plaintext; internal callers only).
+//
+// Same data as the REST Roster schema (docs/contracts/openapi/rota.yaml): times are ISO-8601 offset
+// date-times in the roster's zone (e.g. 2026-11-23T07:00+03:00); a score is feasible when hard == 0.
+//
+// Errors: unknown fixture -> INVALID_ARGUMENT (description lists the allowed fixtures); anything else ->
+// INTERNAL with a fixed description (no exception text, ASVS V7.4 as in the REST error handler).
+syntax = "proto3";
+
+package rota.v1;
+
+option java_package = "dev.rota.grpc.v1";
+option java_multiple_files = true;
+option java_outer_classname = "RotaProto";
+
+service SolverService {
+  // Solves a fixture from scratch and stores the roster. Allowed fixtures: mini, tight.
+  rpc Solve(SolveRequest) returns (Roster);
+  // Repairs a fixture's published roster after its sick call and stores it. Allowed fixture: sick.
+  rpc Repair(RepairRequest) returns (Roster);
+}
+
+message SolveRequest {
+  string fixture = 1;
+}
+
+message RepairRequest {
+  string fixture = 1;
+}
+
+message Roster {
+  string id = 1;
+  string fixture = 2;
+  Operation operation = 3;
+  // IANA zone id of the fixture, e.g. Europe/Istanbul.
+  string zone = 4;
+  Score score = 5;
+  repeated Assignment assignments = 6;
+  repeated UnassignedSeat unassigned = 7;
+  // Repair only: seats whose employee differs from the published roster.
+  repeated Change changes = 8;
+  // Repair only: seats kept as published.
+  repeated string pinned_seat_ids = 9;
+}
+
+enum Operation {
+  OPERATION_UNSPECIFIED = 0;
+  OPERATION_SOLVE = 1;
+  OPERATION_REPAIR = 2;
+}
+
+message Score {
+  int64 hard = 1;
+  int64 medium = 2;
+  int64 soft = 3;
+  bool feasible = 4;
+}
+
+message Assignment {
+  string seat_id = 1;
+  string start = 2;
+  string end = 3;
+  optional string skill = 4;
+  string employee_id = 5;
+}
+
+message UnassignedSeat {
+  string seat_id = 1;
+  string start = 2;
+  string end = 3;
+  optional string skill = 4;
+  repeated string reasons = 5;
+}
+
+message Change {
+  string seat_id = 1;
+  // Absent = the seat was empty before / is empty after.
+  optional string before = 2;
+  optional string after = 3;
+  ChangeKind kind = 4;
+}
+
+enum ChangeKind {
+  CHANGE_KIND_UNSPECIFIED = 0;
+  CHANGE_KIND_REASSIGNED = 1;
+  CHANGE_KIND_LEFT_EMPTY = 2;
+  CHANGE_KIND_FILLED = 3;
+}

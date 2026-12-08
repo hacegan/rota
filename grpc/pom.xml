@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.rota</groupId>
+    <artifactId>rota</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>rota-grpc</artifactId>
+  <name>rota-grpc</name>
+  <description>Internal gRPC SolverService over the use cases (profile grpc, 127.0.0.1:9090; P22, ADR 0009)</description>
+
+  <properties>
+    <!-- Generated stubs (target/generated-sources) are not our code: keep them out of the Sonar analysis.
+         Hand-written code in src/ is analysed as before (QUESTIONS.md P22 G7). -->
+    <sonar.exclusions>**/generated-sources/**</sonar.exclusions>
+  </properties>
+
+  <dependencies>
+    <!-- Use cases (SolveRoster, RepairSickCall) and their result types. -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-application</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- gRPC versions from io.grpc:grpc-bom (root pom, VERSIONS.md). netty-shaded: the server transport
+         without a separate Netty on the classpath. -->
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-netty-shaded</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-protobuf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.grpc</groupId>
+      <artifactId>grpc-stub</artifactId>
+    </dependency>
+    <!-- Version pinned in the root pom (VERSIONS.md). -->
+    <dependency>
+      <groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId>
+    </dependency>
+    <!-- @Configuration / @Profile / @Value only; versions from the Spring Boot parent. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+
+    <!-- Tests: ArchUnit here; the gRPC round trips run in bootstrap (GrpcProfileTest), where the use
+         cases are wired to the solver and the fixtures. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Contract-first: compiles docs/contracts/proto/*.proto into target/generated-sources (added to
+           the compile sources by the plugin). Nothing generated is committed. protoc and
+           protoc-gen-grpc-java versions: VERSIONS.md (protobuf-java 4.36.2, grpc-bom 1.86.0).
+           UNVERIFIED (QUESTIONS.md P22 G1): parameter names of protobuf-maven-plugin 5.x (protoc,
+           sourceDirectories, plugins/plugin kind="binary-maven", options). -->
+      <plugin>
+        <groupId>io.github.ascopes</groupId>
+        <artifactId>protobuf-maven-plugin</artifactId>
+        <configuration>
+          <protoc>4.36.2</protoc>
+          <sourceDirectories>
+            <sourceDirectory>${project.basedir}/../docs/contracts/proto</sourceDirectory>
+          </sourceDirectories>
+          <plugins>
+            <plugin kind="binary-maven">
+              <groupId>io.grpc</groupId>
+              <artifactId>protoc-gen-grpc-java</artifactId>
+              <version>1.86.0</version>
+              <!-- No javax.annotation.Generated on the stubs (that annotation is not on Java 27). -->
+              <options>@generated=omit</options>
+            </plugin>
+          </plugins>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -86,4 +86,22 @@ class ArchitectureTest {
         ArchRule rule = noClasses().should().dependOnClassesThat().resideInAPackage("io.github.resilience4j..");
         rule.check(domainClasses);
     }
+
+    /** P22: gRPC / protobuf live in the grpc module (incl. its generated stubs). */
+    @Test
+    void domainMustNotDependOnGrpc() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("io.grpc..", "com.google.protobuf..", "dev.rota.grpc..");
+        rule.check(domainClasses);
+    }
+
+    /** P22: GraphQL lives in the bff module. */
+    @Test
+    void domainMustNotDependOnGraphQl() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("graphql..", "org.springframework.graphql..", "dev.rota.bff..");
+        rule.check(domainClasses);
+    }
 }
