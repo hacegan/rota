@@ -65,7 +65,8 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.bootstrap..");
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..",
+                        "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
 
@@ -89,6 +90,22 @@ class ApplicationArchitectureTest {
     @Test
     void applicationMustNotDependOnResilience4j() {
         ArchRule rule = noClasses().should().dependOnClassesThat().resideInAPackage("io.github.resilience4j..");
+        rule.check(APPLICATION);
+    }
+
+    /** P22: gRPC / protobuf live in the grpc module (incl. its generated stubs). */
+    @Test
+    void applicationMustNotDependOnGrpc() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("io.grpc..", "com.google.protobuf..", "dev.rota.grpc..");
+        rule.check(APPLICATION);
+    }
+
+    /** P22: GraphQL lives in the bff module. */
+    @Test
+    void applicationMustNotDependOnGraphQl() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("graphql..", "org.springframework.graphql..", "dev.rota.bff..");
         rule.check(APPLICATION);
     }
 }

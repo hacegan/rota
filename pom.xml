@@ -37,8 +37,32 @@
     <module>search</module>
     <module>jobs</module>
     <module>saga</module>
+    <module>grpc</module>
+    <module>bff</module>
     <module>bootstrap</module>
   </modules>
+
+  <!-- P22: versions from VERSIONS.md. In the root, so grpc, bff and bootstrap resolve the same gRPC and
+       protobuf versions. protobuf-java is pinned explicitly: grpc-protobuf would otherwise bring the
+       version it was built against. UNVERIFIED (QUESTIONS.md P22 G2): if the Spring Boot parent also
+       manages io.grpc / protobuf, its entries win over this import; verify_p22 checks the resolved
+       versions in bootstrap. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>io.grpc</groupId>
+        <artifactId>grpc-bom</artifactId>
+        <version>1.86.0</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.google.protobuf</groupId>
+        <artifactId>protobuf-java</artifactId>
+        <version>4.36.2</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <build>
     <!-- P18: versions from VERSIONS.md. No executions, so the normal build is unchanged; the gates call
@@ -60,6 +84,13 @@
           <groupId>org.sonarsource.scanner.maven</groupId>
           <artifactId>sonar-maven-plugin</artifactId>
           <version>5.9.0.7382</version>
+        </plugin>
+        <!-- P22: protoc + protoc-gen-grpc-java from Maven Central, per OS, resolved by the plugin itself
+             (no os-maven-plugin needed; QUESTIONS.md P22 G3). Used by grpc/pom.xml. -->
+        <plugin>
+          <groupId>io.github.ascopes</groupId>
+          <artifactId>protobuf-maven-plugin</artifactId>
+          <version>5.1.13</version>
         </plugin>
       </plugins>
     </pluginManagement>

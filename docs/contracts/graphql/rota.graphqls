@@ -1,0 +1,78 @@
+# P22 GraphQL BFF contract (ADR 0009). Source of truth for the `bff` module: bff/pom.xml copies this file
+# onto the classpath (bff/graphql/), and only application-bff.properties points Spring GraphQL at it, so
+# /graphql (and GraphiQL) exist only under Spring profile `bff`.
+#
+# Same data as the REST Roster schema (docs/contracts/openapi/rota.yaml): times are ISO-8601 offset
+# date-times in the roster's zone (e.g. 2026-11-23T07:00+03:00); a score is feasible when hard == 0.
+# Errors: an unknown fixture is a GraphQL error with classification BAD_REQUEST; an unknown roster id
+# returns roster: null; anything else is INTERNAL_ERROR without exception text.
+
+type Query {
+  "A stored roster by id; null if there is none."
+  roster(id: ID!): Roster
+}
+
+type Mutation {
+  "Solves a fixture from scratch and stores the roster. Allowed fixtures: mini, tight."
+  solve(fixture: String!): Roster
+  "Repairs a fixture's published roster after its sick call and stores it. Allowed fixture: sick."
+  repair(fixture: String!): Roster
+}
+
+type Roster {
+  id: ID!
+  fixture: String!
+  operation: Operation!
+  "IANA zone id of the fixture, e.g. Europe/Istanbul."
+  zone: String!
+  score: Score!
+  assignments: [Assignment!]!
+  unassigned: [UnassignedSeat!]!
+  "Repair only: seats whose employee differs from the published roster."
+  changes: [Change!]!
+  "Repair only: seats kept as published."
+  pinnedSeatIds: [String!]!
+}
+
+enum Operation {
+  SOLVE
+  REPAIR
+}
+
+type Score {
+  hard: Int!
+  medium: Int!
+  soft: Int!
+  feasible: Boolean!
+}
+
+type Assignment {
+  seatId: String!
+  start: String!
+  end: String!
+  skill: String
+  employeeId: String!
+}
+
+type UnassignedSeat {
+  seatId: String!
+  start: String!
+  end: String!
+  skill: String
+  reasons: [String!]!
+}
+
+type Change {
+  seatId: String!
+  "null = the seat was empty before."
+  before: String
+  "null = the seat is empty after."
+  after: String
+  kind: ChangeKind!
+}
+
+enum ChangeKind {
+  REASSIGNED
+  LEFT_EMPTY
+  FILLED
+}
