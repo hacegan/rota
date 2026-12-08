@@ -1499,3 +1499,59 @@ Samet's decision 2026-12-05); `curlimages/curl` 8.23.0. ADR 0008.
 - **N5 NetworkPolicy port 15008 is unconditional.** Nothing listens on it without Istio, and only the
   API pods are admitted; one template instead of a mesh switch.
 - **N6 no mesh HTTP retry or timeout** (ADR 0008 section 3): no waypoint, no VirtualService.
+
+## P22 — internal gRPC + GraphQL BFF (2026-12-08)
+
+Company Claude sandbox, files only. Nothing was compiled, generated or run. Pins from VERSIONS.md (P22):
+`io.grpc:grpc-bom` 1.86.0, `com.google.protobuf:protobuf-java` 4.36.2,
+`io.github.ascopes:protobuf-maven-plugin` 5.1.13; Spring GraphQL from the Spring Boot 4.1.2 BOM. ADR 0009.
+
+### G. UNVERIFIED (confirm on the first local `verify p22`)
+
+- **G1 protobuf-maven-plugin 5.x parameters** (`grpc/pom.xml`): `<protoc>4.36.2</protoc>`,
+  `<sourceDirectories>`, `<plugins><plugin kind="binary-maven">` for `io.grpc:protoc-gen-grpc-java`, and
+  `<options>`. Older lines used `<protocVersion>` and `<binaryMavenPlugins><binaryMavenPlugin>`. If the
+  build reports an unknown parameter, take the names from
+  `mvnw help:describe -Dplugin=io.github.ascopes:protobuf-maven-plugin:5.1.13 -Ddetail` and fix the pom
+  (mechanical; versions stay).
+- **G2 who manages io.grpc / protobuf.** The root pom imports `grpc-bom` and pins `protobuf-java`. If the
+  Spring Boot 4.1.2 parent also manages these artifacts, the parent's versions win over an import.
+  `verify_p22` step `resolved` lists what bootstrap really resolves; if it is red, pin the artifacts it
+  names explicitly in the root `<dependencyManagement>` (versions from VERSIONS.md only) and record it.
+- **G3 os-maven-plugin 1.7.1** is in VERSIONS.md but not used: the ascopes plugin detects the OS and pulls
+  the matching protoc / protoc-gen-grpc-java itself. Add it only if the build asks for `${os.detected.classifier}`.
+- **G4 Boot 4 GraphQL starter.** `spring-boot-starter-graphql` (bff/pom.xml) is assumed to bring Spring
+  GraphQL plus the Spring MVC transport auto-configuration, served by bootstrap's
+  `spring-boot-starter-webmvc`. If `/graphql` is 404 under profile bff, look for a separate Boot 4 module
+  for the MVC transport.
+- **G5 property keys** (application-bff.properties): `spring.graphql.schema.locations`,
+  `spring.graphql.http.path`, `spring.graphql.graphiql.enabled`, `spring.graphql.graphiql.path`.
+  Unknown keys are ignored silently; BffProfileTest fails if the schema is not found or GraphiQL is off.
+- **G6 GraphQL Int is 32-bit.** Score levels are Java `long` (proto `int64`); in GraphQL they are `Int`.
+  The fixtures' scores are small (mini 0/0, tight medium -1080); a value outside the int range would be a
+  GraphQL error, not a wrong number. A custom Long scalar is the fix if that ever happens.
+- **G7 Sonar and generated code.** `grpc/pom.xml` sets `sonar.exclusions=**/generated-sources/**` so the
+  protobuf/gRPC stubs are not analysed. This excludes generated code only; no rule, threshold or
+  condition of the `rota-ci` gate changes. Samet: confirm, or ask for ADR 0005 to list it.
+- **G8 `@generated=omit`.** Passed to protoc-gen-grpc-java so the stubs carry no
+  `javax.annotation.Generated` (not on Java 27). If the option is not applied, compilation of
+  `SolverServiceGrpc` fails on that annotation; then add the option in the form G1's describe output
+  shows (do not add a javax.annotation dependency without recording it).
+- **G9 HTTP details in the tests:**
+  - DefaultProfileWiringTest expects POST `/graphql` to be a 4xx (404, or 405 from the static-resource
+    fallback) and GET `/graphiql` to be 404;
+  - BffProfileTest expects GET `/graphiql` to be anything but 404 (200 or a redirect);
+  - BffProfileTest expects `errors[0].extensions.classification` to be `BAD_REQUEST`;
+  - with `Accept: application/json`, execution errors come back as HTTP 200.
+
+### H. P22 decisions
+
+- **H1 ROADMAP renumbering.** The proposed "P22 — Web image + ingress" becomes **P26** (same content).
+  ADR 0008 mentions P22 for namespace STRICT and the web/ingress callers; read that as P26.
+- **H2 no gRPC Spring Boot starter.** The server is wired by hand (GrpcConfiguration, grpc-netty-shaded),
+  like P10–P15; VERSIONS.md pins grpc-java, not a starter.
+- **H3 gRPC has Solve and Repair only** (the brief). Reading a roster stays on REST / GraphQL.
+- **H4 three small mapping classes** (RosterResponse, GrpcRosterMapper, GraphQlRoster), one per transport,
+  instead of a shared DTO module: each transport owns its contract shape.
+- **H5 test 4 uses the default in-memory store.** The BFF calls the same GetRoster as REST, whose
+  PostgreSQL path is already covered by PostgresProfileApiTest; no extra Testcontainers run for P22.

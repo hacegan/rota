@@ -3,6 +3,8 @@ package dev.rota.bootstrap;
 import dev.rota.application.DomainEventPort;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.UnitOfWork;
+import dev.rota.bff.RosterGraphQlController;
+import dev.rota.grpc.SolverGrpcService;
 import dev.rota.jobs.JobProcessor;
 import dev.rota.jobs.JobStore;
 import dev.rota.jobs.Jobs;
@@ -17,6 +19,7 @@ import dev.rota.saga.Sagas;
 import dev.rota.search.RosterSearch;
 import dev.rota.search.SearchIndex;
 import com.mongodb.client.MongoClient;
+import io.grpc.Server;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -29,12 +32,14 @@ import org.springframework.kafka.listener.KafkaMessageListenerContainer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.graphql.ExecutionGraphQlService;
 
 import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Without profile "postgres" the API keeps the P06-P08 in-memory store and needs no database. */
@@ -102,6 +107,21 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(PublishRepairSaga.class).length);
         assertEquals(0, context.getBeanNamesForType(SagaResilience.class).length);
         assertEquals(0, context.getBeanNamesForType(SagaController.class).length);
+    }
+
+    /** P22: without profiles "grpc" / "bff" there is no gRPC server, no GraphQL engine, no /graphql or GraphiQL. */
+    @Test
+    void noGrpcOrGraphQlInDefaultProfile() throws Exception {
+        assertEquals(0, context.getBeanNamesForType(Server.class).length);
+        assertEquals(0, context.getBeanNamesForType(SolverGrpcService.class).length);
+        assertEquals(0, context.getBeanNamesForType(RosterGraphQlController.class).length);
+        assertEquals(0, context.getBeanNamesForType(ExecutionGraphQlService.class).length);
+        MockMvc mockMvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).build();
+        // No GraphQL handler: Spring MVC answers 404 (or 405 from the static-resource fallback for POST).
+        mockMvc.perform(post("/graphql").contentType("application/json").content("{\"query\":\"{ __typename }\"}"))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(get("/graphiql"))
+                .andExpect(status().isNotFound());
     }
 
     /** P16: without profile "obs" the solver is not wrapped and no /actuator endpoint is served. */

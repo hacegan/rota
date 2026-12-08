@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.rota</groupId>
+    <artifactId>rota</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>rota-bff</artifactId>
+  <name>rota-bff</name>
+  <description>GraphQL backend-for-frontend over the use cases (profile bff, /graphql; P22, ADR 0009)</description>
+
+  <dependencies>
+    <!-- Use cases (SolveRoster, RepairSickCall, GetRoster) and their result types. -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-application</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Spring GraphQL + graphql-java; versions from the Spring Boot BOM (VERSIONS.md P22 note). The HTTP
+         transport is Spring MVC, which bootstrap already has (spring-boot-starter-webmvc).
+         UNVERIFIED (QUESTIONS.md P22 G4): Boot 4 starter name and its MVC transport auto-configuration. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-graphql</artifactId>
+    </dependency>
+
+    <!-- Tests: ArchUnit here; the GraphQL round trips run in bootstrap (BffProfileTest). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!-- Contract-first: the schema is docs/contracts/graphql/rota.graphqls, copied to classpath:bff/graphql/.
+         Not under classpath:graphql/ (Spring Boot's default location), so without profile bff no schema is
+         found and the GraphQL auto-configuration stays off; application-bff.properties points
+         spring.graphql.schema.locations here. -->
+    <resources>
+      <resource>
+        <directory>${project.basedir}/../docs/contracts/graphql</directory>
+        <targetPath>bff/graphql</targetPath>
+        <includes>
+          <include>*.graphqls</include>
+        </includes>
+      </resource>
+    </resources>
+  </build>
+</project>
