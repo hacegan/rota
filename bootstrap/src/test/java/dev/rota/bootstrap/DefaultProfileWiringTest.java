@@ -1,6 +1,9 @@
 package dev.rota.bootstrap;
 
+import dev.rota.application.ArtifactStore;
 import dev.rota.application.DomainEventPort;
+import dev.rota.application.DownloadArtifact;
+import dev.rota.application.ExportRoster;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.UnitOfWork;
 import dev.rota.bff.RosterGraphQlController;
@@ -20,6 +23,8 @@ import dev.rota.search.RosterSearch;
 import dev.rota.search.SearchIndex;
 import com.mongodb.client.MongoClient;
 import io.grpc.Server;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -122,6 +127,17 @@ class DefaultProfileWiringTest {
                 .andExpect(status().is4xxClientError());
         mockMvc.perform(get("/graphiql"))
                 .andExpect(status().isNotFound());
+    }
+
+    /** P23: without profile "aws" there is no S3 client, no artifact store, no export use cases, no endpoints. */
+    @Test
+    void noAwsBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(S3Client.class).length);
+        assertEquals(0, context.getBeanNamesForType(S3Presigner.class).length);
+        assertEquals(0, context.getBeanNamesForType(ArtifactStore.class).length);
+        assertEquals(0, context.getBeanNamesForType(ExportRoster.class).length);
+        assertEquals(0, context.getBeanNamesForType(DownloadArtifact.class).length);
+        assertEquals(0, context.getBeanNamesForType(ArtifactController.class).length);
     }
 
     /** P16: without profile "obs" the solver is not wrapped and no /actuator endpoint is served. */

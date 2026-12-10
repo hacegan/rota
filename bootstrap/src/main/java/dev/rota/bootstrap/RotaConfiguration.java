@@ -1,6 +1,9 @@
 package dev.rota.bootstrap;
 
+import dev.rota.application.ArtifactStore;
 import dev.rota.application.DomainEventPort;
+import dev.rota.application.DownloadArtifact;
+import dev.rota.application.ExportRoster;
 import dev.rota.application.FixturePort;
 import dev.rota.application.GetRoster;
 import dev.rota.application.RepairSickCall;
@@ -8,6 +11,7 @@ import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
 import dev.rota.application.UnitOfWork;
+import dev.rota.aws.AwsConfiguration;
 import dev.rota.bff.BffConfiguration;
 import dev.rota.grpc.GrpcConfiguration;
 import dev.rota.jobs.JobsConfiguration;
@@ -23,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -58,6 +63,9 @@ import java.time.Duration;
  *       ({@link GrpcConfiguration}, docs/contracts/proto/rota.proto). Combines with any storage profile.</li>
  *   <li>{@code bff} (P22): GraphQL BFF on /graphql plus GraphiQL ({@link BffConfiguration},
  *       docs/contracts/graphql/rota.graphqls). Combines with any storage profile.</li>
+ *   <li>{@code aws} (P23): roster dossier export to S3 on LocalStack (no real AWS, ADR 0010):
+ *       POST /api/rosters/{id}/export, GET /api/artifacts/{id}/download ({@link AwsConfiguration},
+ *       {@link ArtifactController}). Combines with any storage profile.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -73,7 +81,7 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
         SearchConfiguration.class, JobsConfiguration.class,
-        SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class})
+        SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class, AwsConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
@@ -180,5 +188,22 @@ public class RotaConfiguration {
     @Bean
     GetRoster getRoster(RosterRepository rosters) {
         return new GetRoster(rosters);
+    }
+
+    /**
+     * P23: the dossier is the roster's REST JSON ({@link RosterResponse}), written with the same JSON mapper
+     * as the API responses. UNVERIFIED (QUESTIONS.md P23 A5): Boot 4 auto-configures a Jackson 3 JsonMapper.
+     */
+    @Bean
+    @Profile("aws")
+    ExportRoster exportRoster(RosterRepository rosters, ArtifactStore artifactStore, JsonMapper jsonMapper) {
+        return new ExportRoster(rosters, artifactStore, roster -> jsonMapper.writeValueAsBytes(RosterResponse.from(roster)));
+    }
+
+    @Bean
+    @Profile("aws")
+    DownloadArtifact downloadArtifact(ArtifactStore artifactStore,
+                                      @Value("${rota.aws.download-validity:PT15M}") String validity) {
+        return new DownloadArtifact(artifactStore, Duration.parse(validity));
     }
 }

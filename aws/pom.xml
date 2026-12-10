@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.rota</groupId>
+    <artifactId>rota</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>rota-aws</artifactId>
+  <name>rota-aws</name>
+  <description>S3 artifact store on LocalStack (profile aws; P23, ADR 0010). No real AWS.</description>
+
+  <dependencies>
+    <!-- ArtifactStore port and its exception. -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-application</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- S3 client + presigner; version from software.amazon.awssdk:bom (root pom, VERSIONS.md 2.60.1). -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
+    <!-- @Configuration / @Profile / @Value only; versions from the Spring Boot parent. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+    </dependency>
+
+    <!-- Tests: endpoint guard + ArchUnit here; the S3 round trips run in bootstrap (AwsArtifactApiTest,
+         LocalStack in Testcontainers), where the endpoints live. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

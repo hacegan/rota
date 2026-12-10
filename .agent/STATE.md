@@ -4,6 +4,39 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
+- **Phase:** P23 - LocalStack S3 artifact export + web GraphQL mode
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
+  compiled, started, tested, committed or run). Not DONE: only local Windows runs `verify p23` and
+  marks DONE.
+- **Before this:** P23 versions resolved (2026-12-08, commit `fa31ea1`: localstack/localstack 2026.11.2,
+  software.amazon.awssdk:bom 2.60.1). P22 DONE (`fc2f3d0`).
+- **Updated:** 2026-12-08
+- **Files changed (P23):**
+  - new: `platform/compose/localstack.yml`; application `ArtifactStore`, `ArtifactStoreException`,
+    `ArtifactNotFoundException`, `RosterArtifact`, `ExportRoster`, `DownloadArtifact` + `ArtifactUseCasesTest`;
+    `aws/` (pom, `AwsConfiguration`, `S3ArtifactStore`, `AwsEndpointGuardTest`, `AwsArchitectureTest`);
+    bootstrap `ArtifactController`, `application-aws.properties`, `AwsArtifactApiTest`,
+    `AwsArtifactStoreDownTest`; `web/lib/graphql.ts`; `e2e/playwright.graphql.config.ts`,
+    `e2e/tests-graphql/graphql.spec.ts`; `scripts/verify_p23.ps1`;
+    `docs/adr/0010-localstack-only-and-web-dual-api-mode.md`;
+  - changed: `pom.xml` (module aws, AWS SDK BOM), `bootstrap/pom.xml`, `RotaConfiguration.java`,
+    `ApiExceptionHandler.java`, `ErrorResponse.java`, `WebCorsConfiguration.java` (/graphql under bff),
+    `DefaultProfileWiringTest.java`, domain `ArchitectureTest.java`, `ApplicationArchitectureTest.java`,
+    `docs/contracts/openapi/rota.yaml`, `web/lib/api.ts`, `web/app/roster-demo.tsx`, `e2e/package.json`
+    (script test:graphql), `scripts/dev-up.ps1`, `scripts/dev-down.ps1` (-Stack localstack),
+    `scripts/verify.ps1` (p23), `docs/plan/ROADMAP.md` (P23; old P23 -> P27), `.agent/QUESTIONS.md`
+    (P23 A1-A9, B1-B7), `.agent/HANDOFF.md`, this file.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p23` (local Windows; Docker, node/npm).
+  Regression: `verify.ps1 p08` (REST E2E), `verify.ps1 p22`, `verify.ps1 p19` (xplat). No output yet.
+- **CI fix 2026-12-08 (PR p23-localstack-graphql-web, run 48047087466 red):** AwsArtifactApiTest could not
+  start LocalStack (A1). Changed: `.github/workflows/ci.yml` (test step env LOCALSTACK_AUTH_TOKEN from the
+  repository secret), `AwsArtifactApiTest.java` (clear failure with container logs), `.env.example`
+  (empty placeholder), QUESTIONS P23 A1. Samet adds the secret in GitHub.
+- **Next action:** local Windows: run `verify p23` (+ p08, p22), record the real output here, resolve A1
+  if LocalStack asks for a token, then ship through a PR (main is protected) and mark DONE.
+
+## P23 version resolution (2026-12-08, previous "Current")
+
 - **Phase:** P23 - LocalStack + AWS SDK v2 (version resolution step)
 - **Status:** **VERSIONS_RESOLVED** (2026-12-08, local Windows `role: local`). LocalStack image
   **2026.11.2** (highest stable numeric tag) and `software.amazon.awssdk:bom` **2.60.1** (HTTP 200,

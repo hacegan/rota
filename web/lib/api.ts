@@ -25,6 +25,19 @@ export function apiBase(): string {
   return resolveApiBase(process.env.NEXT_PUBLIC_API_BASE);
 }
 
+/** P23: which API the demo calls. REST (default) or the GraphQL BFF (lib/graphql.ts, profile bff). */
+export type ApiMode = "rest" | "graphql";
+
+/** "graphql" (any case, surrounding blanks ignored) selects GraphQL; anything else, or nothing, is REST. */
+export function resolveApiMode(configured: string | undefined): ApiMode {
+  return configured?.trim().toLowerCase() === "graphql" ? "graphql" : "rest";
+}
+
+/** NEXT_PUBLIC_API_MODE is inlined by Next.js at build time (must be referenced literally). */
+export function apiMode(): ApiMode {
+  return resolveApiMode(process.env.NEXT_PUBLIC_API_MODE);
+}
+
 export function actionPath(action: DemoAction): string {
   switch (action) {
     case "solve-mini":

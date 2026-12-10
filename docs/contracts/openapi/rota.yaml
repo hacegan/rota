@@ -13,6 +13,8 @@ info:
     P14 adds async jobs under `/api/jobs` (profile `jobs` only): submit returns 202 with a job id,
     RabbitMQ carries the job, the consumer writes the job dossier to MongoDB.
     P15 adds the publish-repair saga under `/api/sagas` (profiles `postgres,events,saga` only).
+    P23 adds the roster dossier export to S3 (profile `aws` only, LocalStack, no real AWS; ADR 0010):
+    `POST /api/rosters/{id}/export` and `GET /api/artifacts/{id}/download`.
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -346,12 +348,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/rosters/{id}/export:
+    post:
+      operationId: exportRoster
+      summary: Export a stored roster's dossier to S3 (P23, profile aws)
+      description: |
+        Writes the roster's JSON (the `Roster` schema) to the S3 bucket on LocalStack under a new
+        artifact id (key `roster-dossiers/{artifactId}.json`). Read-only towards the roster store: when
+        the artifact store fails, the roster is unchanged and the call can be repeated.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Dossier written.
+          headers:
+            Location:
+              description: URL of the download endpoint, `/api/artifacts/{artifactId}/download`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RosterArtifact'
+        '404':
+          description: '`roster_not_found`: no roster with this id.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ArtifactStoreUnavailable'
+  /api/artifacts/{id}/download:
+    get:
+      operationId: downloadArtifact
+      summary: Presigned download URL of an exported artifact (P23, profile aws)
+      description: |
+        Returns a presigned S3 GET URL (LocalStack), valid for `expiresInSeconds`
+        (`rota.aws.download-validity`, default 15 minutes). Only artifact ids created by
+        `exportRoster` (lower-case UUIDs) are looked up.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The presigned URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtifactDownload'
+        '404':
+          description: '`artifact_not_found`: no artifact with this id (or not an artifact id).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ArtifactStoreUnavailable'
 components:
   responses:
     BadRequest:
       description: |
         `unknown_fixture`: the fixture name is not accepted by this endpoint.
         `missing_parameter`: the `fixture` query parameter is missing.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ArtifactStoreUnavailable:
+      description: |
+        `artifact_store_unavailable`: S3 (LocalStack) is unreachable or failed. Fixed message; nothing
+        was changed, the call can be repeated.
       content:
         application/json:
           schema:
@@ -370,7 +444,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large, artifact_not_found, artifact_store_unavailable]
         message:
           type: string
     Roster:
@@ -731,3 +805,34 @@ components:
         compensatedAt:
           type: [string, 'null']
           format: date-time
+    RosterArtifact:
+      type: object
+      required: [artifactId, key, rosterId, sizeBytes]
+      properties:
+        artifactId:
+          type: string
+          format: uuid
+        key:
+          type: string
+          description: S3 object key, `roster-dossiers/{artifactId}.json`.
+        rosterId:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+    ArtifactDownload:
+      type: object
+      required: [artifactId, key, url, expiresInSeconds]
+      properties:
+        artifactId:
+          type: string
+          format: uuid
+        key:
+          type: string
+        url:
+          type: string
+          format: uri
+          description: Presigned GET URL on the LocalStack endpoint.
+        expiresInSeconds:
+          type: integer
+          format: int64
