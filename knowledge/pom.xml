@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.rota</groupId>
+    <artifactId>rota</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>rota-knowledge</artifactId>
+  <name>rota-knowledge</name>
+  <description>RAG knowledge base: pgvector + local ONNX embeddings via Spring AI (profile rag; P24, ADR 0012)</description>
+
+  <dependencies>
+    <!-- Ports and use cases (KnowledgeStore, PolicySource, IngestKnowledge, SearchKnowledge). -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-application</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Spring AI from org.springframework.ai:spring-ai-bom (root pom, VERSIONS.md 2.1.0). Library modules only,
+         NO Spring AI starters: nothing is auto-configured, so the default profile is unchanged; everything is
+         wired by hand under profile rag (KnowledgeConfiguration). UNVERIFIED (QUESTIONS.md P24 R1): artifact
+         names in the 2.x line. -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-pgvector-store</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-transformers</artifactId>
+    </dependency>
+    <!-- Own connection pool to the separate pgvector instance; versions from the Spring Boot parent. -->
+    <dependency>
+      <groupId>com.zaxxer</groupId>
+      <artifactId>HikariCP</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+    </dependency>
+
+    <!-- Tests: file locators + ArchUnit here; pgvector round trips and the recall gate run in bootstrap
+         (KnowledgeRagApiTest, Testcontainers pgvector). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

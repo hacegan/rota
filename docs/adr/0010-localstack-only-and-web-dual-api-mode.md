@@ -1,6 +1,7 @@
 # ADR 0010: LocalStack only, never real AWS, for the S3 artifact export; the web demo speaks REST or GraphQL
 
-- Status: Proposed (P23; code written, not yet verified)
+- Status: Accepted (P23 verified 2026-12-10); section 1 (LocalStack as the S3) **superseded by ADR 0011** (P24):
+  MinIO is the default local S3, LocalStack is optional (profile `localstack`). Sections 2-3 stand.
 - Date: 2026-12-08
 - Context phase: P23 (LocalStack S3 artifact export + web GraphQL mode)
 - Related:

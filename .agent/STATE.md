@@ -4,26 +4,19 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P24 - MinIO (pgsty/silo fork) + pgvector + Spring AI (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-10, local Windows `role: local`).
-  `pgsty/silo` **RELEASE.2026-12-07T07-00-00Z** (MinIO fork - see decision below),
-  `pgvector/pgvector` **1.0.0-pg19**, `org.springframework.ai:spring-ai-bom` **2.1.0** (GA).
-  Recorded in `VERSIONS.md` ("P24"). No feature code.
-- **MinIO decision (2026-12-10, Samet):** the specified source
-  `hub.docker.com/v2/repositories/minio/minio/tags` returns **404 object not found** (repo deleted
-  from Docker Hub Sept 2026; `quay.io/minio/minio` answers 401 anonymously). Nothing was substituted
-  silently: Samet chose the publicly pullable `pgsty/silo` fork (RELEASE naming kept). Provenance
-  change is documented in VERSIONS.md P24(a); Chainguard (`latest` only) was rejected.
-- **Before this:** P23 DONE (2026-12-10; `verify p08` exit 0 and `verify p23` exit 0 on attempt 2;
-  commit `88d08db`). P22 DONE (`fc2f3d0`).
+- **Phase:** P24 - MinIO default S3 (no account) + RAG foundation (pgvector, local ONNX embeddings)
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-10, company Claude sandbox). Not compiled, not run,
+  not committed. ADR 0011, ADR 0012. Details: `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` "P24".
+- **Before this:** P24 versions resolved (`10925aa`); P23 DONE (`88d08db`).
 - **Updated:** 2026-12-10
-- **Files changed (P24, local):** `VERSIONS.md`, this file.
-- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve minio, pgvector, spring ai versions [P24]`). Then P24 implementation (Opus).
-
-  Notes recorded: ONNX Runtime and DJL tokenizers arrive transitively via `spring-ai-transformers`.
-  `.env` incident from P23 stands: the agent never writes `.env` and never commits it.
+- **Files changed (P24 code):** see `git status --short`; new module `knowledge/`, new
+  `fixtures/policies/`, `platform/compose/minio.yml`, `platform/compose/vector.yml`,
+  `scripts/fetch-model.ps1`, `scripts/verify_p24.ps1`, ADR 0011/0012; S3 tests split into
+  `AbstractS3ArtifactApiTest` + `AwsArtifactApiTest` (MinIO) + `LocalStackArtifactApiTest` (opt-in).
+- **Verify command:** first `pwsh -NoProfile -File scripts/fetch-model.ps1 -Record` (writes SHA-256 to
+  VERSIONS.md), then `pwsh -NoProfile -File scripts/verify.ps1 p24`, then `verify p08` and `verify p23`.
+- **Next action:** local machine runs the verify commands above; on green, mark P24 DONE and commit via
+  a PR branch (main is protected).
 
 ## P24 version resolution (2026-12-10)
 
