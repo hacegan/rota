@@ -17,5 +17,18 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'env.ps1')
 
+# P23 A1: AwsArtifactApiTest reads the LocalStack token from the environment only. The documented local
+# place for it is the repo-root .env (never committed): compose reads .env itself, so export it here for
+# the Maven test JVM when it is not already set (CI injects the secret instead).
+if (-not $env:LOCALSTACK_AUTH_TOKEN) {
+    $envFile = Join-Path $repoRoot '.env'
+    if (Test-Path $envFile -PathType Leaf) {
+        $tokenLine = Get-Content $envFile | Where-Object { $_ -match '^\s*LOCALSTACK_AUTH_TOKEN\s*=\s*\S' } | Select-Object -First 1
+        if ($tokenLine -match '^\s*LOCALSTACK_AUTH_TOKEN\s*=\s*(.+?)\s*$') {
+            $env:LOCALSTACK_AUTH_TOKEN = $Matches[1].Trim('"').Trim("'")
+        }
+    }
+}
+
 Invoke-Mvnw -q test
 exit $LASTEXITCODE
