@@ -1,0 +1,36 @@
+# Local MinIO-compatible S3 for Rota (P24, ADR 0011): the default S3 for the roster artifact export
+# (profile "aws"). No account, no token, no paid service. Compose v2 file: no "version:" key.
+# Image: pgsty/silo, the community MinIO fork recorded in VERSIONS.md (the official minio/minio repository
+# was removed from Docker Hub; see VERSIONS.md P24 a.). Part of compose project "rota"; start/stop only
+# through scripts/dev-up.ps1 -Stack minio and scripts/dev-down.ps1 -Stack minio|all (volume kept).
+# Root credentials come from the repo-root .env (MINIO_ROOT_USER / MINIO_ROOT_PASSWORD, never committed);
+# the defaults below are the .env.example placeholders, so a .env from before P24 still parses.
+# S3 API on 127.0.0.1:9000, web console on 127.0.0.1:9001 (loopback only).
+# Note: SonarQube (-Stack quality) also uses 127.0.0.1:9000; run one of the two at a time.
+name: rota
+
+services:
+  minio:
+    # Tag from VERSIONS.md ("pgsty/silo (Docker image, MinIO fork ...)"). Keep in step with AwsArtifactApiTest.
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    container_name: rota-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-rota}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-please}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - rota-miniodata:/data
+    healthcheck:
+      # UNVERIFIED (QUESTIONS.md P24 M2): the fork keeps MinIO's `mc ready local`. dev-up.ps1 probes
+      # /minio/health/live from the host instead, so only `docker compose ps` depends on this.
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+volumes:
+  rota-miniodata:
+    name: rota-miniodata

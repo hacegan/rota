@@ -15,6 +15,9 @@ info:
     P15 adds the publish-repair saga under `/api/sagas` (profiles `postgres,events,saga` only).
     P23 adds the roster dossier export to S3 (profile `aws` only, LocalStack, no real AWS; ADR 0010):
     `POST /api/rosters/{id}/export` and `GET /api/artifacts/{id}/download`.
+    P24: the default S3 is a local MinIO-compatible server (ADR 0011; LocalStack optional). P24 also adds the
+    policy knowledge base (profile `rag` only; pgvector + local ONNX embeddings, ADR 0012):
+    `POST /api/knowledge/ingest` and `GET /api/knowledge/search`.
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -412,6 +415,54 @@ paths:
                 $ref: '#/components/schemas/Error'
         '503':
           $ref: '#/components/responses/ArtifactStoreUnavailable'
+  /api/knowledge/ingest:
+    post:
+      operationId: ingestKnowledge
+      summary: Ingest the policy documents into the knowledge base (P24, profile rag)
+      description: |
+        Reads `fixtures/policies/*.md`, splits each document into paragraph chunks, embeds them with the local
+        ONNX model and stores them in pgvector. Idempotent: chunk ids derive from (document, chunk index), so a
+        second ingest replaces the same rows instead of adding vectors.
+      responses:
+        '200':
+          description: Ingest done.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeIngestResult'
+  /api/knowledge/search:
+    get:
+      operationId: searchKnowledge
+      summary: Semantic search over the policy knowledge base (P24, profile rag)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: k
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 5
+      responses:
+        '200':
+          description: The k closest chunks, best first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeSearchResults'
+        '400':
+          description: '`invalid_parameter`: q blank or longer than 200 characters, or k outside 1..20.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   responses:
     BadRequest:
@@ -836,3 +887,40 @@ components:
         expiresInSeconds:
           type: integer
           format: int64
+    KnowledgeIngestResult:
+      type: object
+      required: [documents, chunks]
+      properties:
+        documents:
+          type: integer
+        chunks:
+          type: integer
+    KnowledgeSearchResults:
+      type: object
+      required: [query, k, results]
+      properties:
+        query:
+          type: string
+        k:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeHit'
+    KnowledgeHit:
+      type: object
+      required: [documentId, title, chunkId, text, score]
+      properties:
+        documentId:
+          type: string
+          description: Policy document id (file name without .md), e.g. `overtime`.
+        title:
+          type: string
+        chunkId:
+          type: string
+          format: uuid
+        text:
+          type: string
+        score:
+          type: number
+          description: Similarity, higher is closer (1 - cosine distance).

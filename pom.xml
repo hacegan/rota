@@ -40,6 +40,7 @@
     <module>grpc</module>
     <module>bff</module>
     <module>aws</module>
+    <module>knowledge</module>
     <module>bootstrap</module>
   </modules>
 
@@ -68,6 +69,15 @@
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>bom</artifactId>
         <version>2.60.1</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <!-- P24: Spring AI from VERSIONS.md (knowledge module only: PgVectorStore + local ONNX embeddings;
+           ADR 0012, no external AI API). -->
+      <dependency>
+        <groupId>org.springframework.ai</groupId>
+        <artifactId>spring-ai-bom</artifactId>
+        <version>2.1.0</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>

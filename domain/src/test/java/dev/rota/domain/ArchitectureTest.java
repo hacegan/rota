@@ -113,4 +113,14 @@ class ArchitectureTest {
                 .resideInAnyPackage("software.amazon.awssdk..", "dev.rota.aws..");
         rule.check(domainClasses);
     }
+
+    /** P24: Spring AI (vector store, embeddings) lives in the knowledge module. */
+    @Test
+    void domainMustNotDependOnSpringAi() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.ai..", "ai.onnxruntime..", "ai.djl..", "com.pgvector..",
+                        "dev.rota.knowledge..");
+        rule.check(domainClasses);
+    }
 }

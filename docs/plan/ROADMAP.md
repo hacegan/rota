@@ -1065,7 +1065,24 @@ The P08 browser E2E is checked separately with `verify p08`.
 - **test 5:** ArchUnit (no AWS SDK in domain or application).
 - **wiring:** the default profile is unchanged. REST E2E: `verify p08`.
 
-## P24 — Supply-chain admission and platform hardening (proposed)
+## P24 — MinIO default S3 + RAG foundation (pgvector, local ONNX embeddings)
+
+**Goal:** remove the account dependency from the S3 path, and lay a RAG foundation that needs no
+external AI service. ADR 0011, ADR 0012.
+
+- **Part A:** `platform/compose/minio.yml` (`pgsty/silo` MinIO fork, 127.0.0.1:9000/9001); profile `aws`
+  targets MinIO by default (path-style, presigned GET); LocalStack only with profile `localstack` /
+  `ROTA_LOCALSTACK_TESTS=true`; no token in tests or CI; `verify_p23.ps1` passes on MinIO.
+- **Part B:** `platform/compose/vector.yml` (pgvector, 127.0.0.1:5433); Spring AI BOM;
+  `TransformersEmbeddingModel` (all-MiniLM-L6-v2 ONNX via `scripts/fetch-model.ps1`, SHA-256 in
+  VERSIONS.md) + `PgVectorStore`; module `knowledge`, profile `rag`: `POST /api/knowledge/ingest`,
+  `GET /api/knowledge/search?q=&k=`; corpus `fixtures/policies/` + `eval.json`.
+- **Verify (`verify p24`):** static checks, compose config, model fetch, build + test;
+  tests 1-3 (`KnowledgeRagApiTest`: ingest + search finds the policy, duplicate ingest adds no vectors,
+  recall@5 >= 0.8 written to `docs/eval/rag-recall.json`); test 4 ArchUnit (no Spring AI in
+  domain/application). Default profile unchanged; `verify p08` and `verify p23` stay green.
+
+## P28 — Supply-chain admission and platform hardening (proposed; was P24 until 2026-12-10)
 
 **Goal:** the cluster only runs what CI signed, and the GitOps controller holds minimal rights.
 
