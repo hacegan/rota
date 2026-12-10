@@ -4,40 +4,43 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P24 - MinIO default S3 (no account) + RAG foundation (pgvector, local ONNX embeddings)
-- **Status:** **DONE** (2026-12-10, local Windows `role: local`). **Attempt 3 of 3, all zero:**
-  `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`), `verify p23` **exit 0**
-  (`17 OK / 0 WARN / 0 FAIL`, token-free: default S3 on MinIO) and `verify p24` **exit 0**
-  (`17 OK / 0 WARN / 0 FAIL`, `recall@5 = 1` over 15 queries, gate 0.8 untouched). Attempt 1 aborted
-  by a shell spawn failure (orphan killed, see below); attempt 2 failed only `p24/noaccount` on a
-  javadoc-comment false positive, fixed mechanically. See "P24 DONE (2026-12-10)" below.
-- **Before this:** P24 code merged (`d8212b2`, PR #5 `feat/p24-minio-rag`: `1914cec` feat,
-  `b97383c` test fix). P24 versions resolved (`10925aa`). P23 DONE (`88d08db`).
+- **Phase:** P25 - JSON schema validator + Spring AI MCP/chat (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-10, local Windows `role: local`).
+  `com.networknt:json-schema-validator` **3.0.9**, `spring-ai-starter-mcp-server-webmvc` **2.1.0**
+  and `spring-ai-client-chat` **2.1.0** (both HTTP 200, both containing the BOM-pinned 2.1.0; no
+  404, no substitution). Recorded in `VERSIONS.md` ("P25"). No feature code.
+- **Before this:** P24 DONE (2026-12-10, attempt 3 all-zero; commit `5605d2e`). P23 DONE (`88d08db`).
 - **Updated:** 2026-12-10
-- **Files changed (P24, local):** `bootstrap/src/test/java/dev/rota/bootstrap/AbstractS3ArtifactApiTest.java`
-  (one javadoc line, mechanical), `docs/eval/rag-recall.json` (written by the p24 run, committed per
-  HANDOFF), this file. No contract, solver semantics, fixture meaning or test intent changed; the
-  recall gate (0.8) and every verifier check are unchanged.
-- **Verify commands (exact, this session):**
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> attempt 3 **exit 0**
-    (`.agent/verify_p08.out.txt` 1817 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p23` -> attempt 3 **exit 0** (`.agent/verify_p23.out.txt`
-    460781 bytes + `.exit.txt` = 0). Token-free proof: `ROTA_LOCALSTACK_TESTS` unset ->
-    `LocalStackArtifactApiTest` **Skipped: 2**; `AwsArtifactApiTest` on MinIO **Tests run: 2,
-    Skipped: 0** (23.54 s);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p24` -> attempt 2 **exit 1** (`16 OK / 1 FAIL`,
-    `.agent/verify_p24_attempt2.out.txt` 460712 bytes), attempt 3 **exit 0**
-    (`.agent/verify_p24.out.txt` 460191 bytes + `.exit.txt` = 0). First run downloaded/verified the
-    embedding model (`model.onnx` + `tokenizer.json`, SHA-256 matches; model files live in ignored
-    `target/models/`).
-- **Mechanical fix (only code change):** `AbstractS3ArtifactApiTest.java:33` javadoc
-  `(optional, ROTA_LOCALSTACK_TESTS=true + token)` -> `(optional, opt-in only + token)`. The p24
-  `noaccount` scan (`verify_p24.ps1:151`) matches that literal anywhere in the default-path files;
-  the equivalent p23 scan (`verify_p23.ps1:188`) does not include it. The verifier itself was **not**
-  edited and no check was weakened; after the reword the scan pattern matches 0 times in the file.
-  Note for Opus: the two verifiers' patterns differ on this point.
-- **Next action:** commit + push this checkpoint + the comment fix + `docs/eval/rag-recall.json`
-  (`chore: local verify P24 [P24]`), no force push. Then the next roadmap phase (P25).
+- **Files changed (P25, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve spring ai mcp and schema validator [P25]`). Then P25 implementation (Opus).
+
+  Notes recorded: MCP server and chat client come from the Spring AI BOM (2.1.0, not separately
+  pinned); no external LLM API, no API key, no account anywhere in this phase.
+
+## P25 version resolution (2026-12-10)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `5605d2e`.
+
+```text
+[json-schema-validator]          STATUS=200 count=155 release=3.0.9 GA_count=155 newestGA=3.0.9 lettered_count=0
+[spring-ai-starter-mcp-server]   STATUS=200 count=45 release=2.1.0 has2.1.0=True newestGA=2.1.0
+[spring-ai-client-chat]          STATUS=200 count=45 release=2.1.0 has2.1.0=True newestGA=2.1.0
+```
+
+- **`com.networknt:json-schema-validator` = 3.0.9** - all 155 versions numeric (0 lettered), so
+  `<release>` 3.0.9 is GA outright (next: 3.0.8, 3.0.7, 3.0.6, 3.0.5, 3.0.4).
+- **Both Spring AI artifacts exist at the exact URLs given** (HTTP 200 each, no 404 stop, nothing
+  substituted from memory): 45 versions each, version list contains 2.1.0, and
+  `<release>`/`<latest>`/newest GA are all **2.1.0** - matching the pinned
+  `org.springframework.ai:spring-ai-bom` 2.1.0. Their `2.1.0-M1/RC1/RC2` pre-releases excluded.
+
+Note recorded: MCP server and chat client come from the Spring AI BOM (managed versions, not
+pinned separately); no external LLM API, no API key, no account anywhere in this phase.
+
+Full commands and outputs: `VERSIONS.md` section "P25 - JSON schema validator and Spring AI
+MCP/chat versions (resolved 2026-12-10)". No feature code; no build, test or cluster command.
 
 ## P24 DONE (2026-12-10, local Windows `role: local`)
 
