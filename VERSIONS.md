@@ -1457,3 +1457,27 @@ not resolved as separate artifacts here.
 | `pgsty/silo` (Docker image, MinIO fork; official `minio/minio` deleted from Docker Hub) | RELEASE.2026-12-07T07-00-00Z | https://hub.docker.com/v2/repositories/pgsty/silo/tags |
 | `pgvector/pgvector` (Docker image) | 1.0.0-pg19 | https://hub.docker.com/v2/repositories/pgvector/pgvector/tags |
 | `org.springframework.ai:spring-ai-bom` | 2.1.0 | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-bom/maven-metadata.xml |
+
+## P24 — Local embedding model files (all-MiniLM-L6-v2, ONNX) for TransformersEmbeddingModel
+
+Used by the `knowledge` module (profile `rag`, ADR 0012) through Spring AI `TransformersEmbeddingModel`:
+a local ONNX sentence-embedding model (384 dimensions), no external AI API, no API key. Downloaded by
+`scripts/fetch-model.ps1` into `target/models/all-MiniLM-L6-v2/` (gitignored, never committed).
+
+The URLs point at the public Hugging Face repository `sentence-transformers/all-MiniLM-L6-v2`. The
+SHA-256 column is the pin: the script refuses any file whose hash differs. **`pending`** means the hash
+has not been recorded yet - the company sandbox cannot download, so no hash was invented. The first local
+run records it, once:
+
+```powershell
+pwsh -NoProfile -File scripts/fetch-model.ps1 -Record
+```
+
+That run downloads both files, writes their SHA-256 into the two rows below (replacing `pending`) and
+prints them; commit VERSIONS.md afterwards. Every later run (verify_p24, CI) verifies against the recorded
+hash and fails on a mismatch or while a row still says `pending`.
+
+| File | SHA-256 | Source URL |
+| --- | --- | --- |
+| `all-MiniLM-L6-v2/model.onnx` | 6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452 | https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx |
+| `all-MiniLM-L6-v2/tokenizer.json` | be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037 | https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json |

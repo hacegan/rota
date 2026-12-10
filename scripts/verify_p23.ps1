@@ -1,29 +1,32 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  Rota P23 verifier: LocalStack S3 artifact export (profile aws) + web GraphQL mode (BFF), ADR 0010.
+  Rota P23 verifier: local S3 artifact export (profile aws) + web GraphQL mode (BFF), ADR 0010 / ADR 0011.
 
 .DESCRIPTION
-  Needs Docker running (AwsArtifactApiTest starts a throwaway LocalStack; the full test run includes the
-  earlier Testcontainers tests), node/npm/npx, and network for the first npm ci / Chromium download.
+  Needs Docker running (AwsArtifactApiTest starts a throwaway MinIO-compatible server - since P24 the default
+  local S3, no account and no token; the full test run includes the earlier Testcontainers tests),
+  node/npm/npx, and network for the first npm ci / Chromium download. LocalStack is optional
+  (LocalStackArtifactApiTest runs only with ROTA_LOCALSTACK_TESTS=true) and not needed here.
   Never starts, stops or deletes the compose stack and never touches any rota-* volume. No real AWS.
 
   Dot-sources scripts/env.ps1, then checks:
     layout     aws module before bootstrap; port, use cases, adapter, controller, properties, tests,
                compose file, web/lib/graphql.ts, GraphQL Playwright config + spec, ADR 0010
-    pins       VERSIONS.md: localstack image tag in localstack.yml and AwsArtifactApiTest; AWS SDK BOM version
-               imported in the root pom; no AWS SDK version anywhere else
-    noaws      LocalStack only: endpoint override + path style + test credentials; AWS domains refused;
-               no amazonaws.com endpoint in config; no AWS SDK in domain/application poms
-    compose    localstack.yml: no "version:" key, SERVICES=s3, 127.0.0.1:4566, named volume, healthcheck;
-               docker compose config parses it (and the whole project as dev-up passes it)
+    pins       VERSIONS.md: MinIO fork tag in minio.yml and AwsArtifactApiTest; localstack tag in
+               localstack.yml and LocalStackArtifactApiTest; AWS SDK BOM imported in the root pom only
+    noaws      local S3 only: endpoint override + path style; default endpoint MinIO 127.0.0.1:9000; AWS
+               domains refused; LocalStack only behind profile localstack / ROTA_LOCALSTACK_TESTS; no token
+               anywhere on the default path (tests, CI); no AWS SDK in domain/application poms
+    compose    minio.yml (9000/9001, volume, healthcheck) and localstack.yml: no "version:" key; docker
+               compose config parses them (and the whole project as dev-up passes it)
     contract   rota.yaml: exportRoster, downloadArtifact, artifact_not_found, artifact_store_unavailable
     web        NEXT_PUBLIC_API_MODE (default rest), lib/graphql.ts on native fetch, no new npm dependency;
                REST Playwright files unchanged in shape (tests/demo.spec.ts still the only REST spec)
     docker     docker info
     build      scripts/build.ps1
     test       scripts/test.ps1 (all modules)
-    s3tests    tests 1-3: AwsArtifactApiTest (export + presigned bytes, 404s), AwsArtifactStoreDownTest (503,
+    s3tests    tests 1-3: AwsArtifactApiTest on MinIO (export + presigned bytes, 404s), AwsArtifactStoreDownTest (503,
                roster kept), ArtifactUseCasesTest, AwsEndpointGuardTest
     wiring     default profile unchanged (DefaultProfileWiringTest incl. no AWS beans; RosterApiTest)
     archunit   test 5: domain/application without AWS SDK; aws adapter isolated
@@ -121,7 +124,7 @@ function Test-PortInUse {
 
 Write-Host 'Rota P23 verify' -ForegroundColor Cyan
 Write-Host ('Repository: {0}' -f (Get-Location).Path)
-Write-Host 'Note: needs Docker (LocalStack in Testcontainers) and, on the first run, network for npm ci and Chromium.' -ForegroundColor Yellow
+Write-Host 'Note: needs Docker (MinIO in Testcontainers; no LocalStack, no token) and, on the first run, network for npm ci and Chromium.' -ForegroundColor Yellow
 Write-Host ''
 
 $app = 'application/src/main/java/dev/rota/application'
@@ -141,7 +144,9 @@ foreach ($file in @("$app/ArtifactStore.java", "$app/ArtifactStoreException.java
         'aws/src/test/java/dev/rota/aws/AwsEndpointGuardTest.java', 'aws/src/test/java/dev/rota/aws/AwsArchitectureTest.java',
         "$boot/ArtifactController.java", 'bootstrap/src/main/resources/application-aws.properties',
         "$bootTest/AwsArtifactApiTest.java", "$bootTest/AwsArtifactStoreDownTest.java",
-        'platform/compose/localstack.yml', 'web/lib/graphql.ts', 'e2e/playwright.graphql.config.ts',
+        "$bootTest/AbstractS3ArtifactApiTest.java", "$bootTest/LocalStackArtifactApiTest.java",
+        'bootstrap/src/main/resources/application-localstack.properties', 'platform/compose/minio.yml',
+        'docs/adr/0011-minio-default-s3-no-account.md', 'platform/compose/localstack.yml', 'web/lib/graphql.ts', 'e2e/playwright.graphql.config.ts',
         'e2e/tests-graphql/graphql.spec.ts', 'docs/adr/0010-localstack-only-and-web-dual-api-mode.md')) {
     if (-not (Test-Path (Join-Path $repoRoot $file) -PathType Leaf)) { $problems += "$file missing" }
     elseif ((Get-FileText $file) -match '(?i:\b[A-Z]:\\Users\\)|(?-i:/home/[a-z])|(?-i:/Users/[A-Za-z])') { $problems += "$file has an absolute machine path" }
@@ -153,19 +158,22 @@ Add-Check 'layout' $problems 'aws module before bootstrap; ArtifactStore port + 
 # --- pins ---
 $problems = @()
 $lsTag = Get-VersionsValue 'localstack/localstack'
+$minioTag = Get-VersionsValue 'pgsty/silo'
 $awsBom = Get-VersionsValue 'software.amazon.awssdk:bom'
-if (-not $lsTag -or -not $awsBom) { $problems += "VERSIONS.md lacks a P23 row (localstack '$lsTag', awssdk bom '$awsBom')" }
+if (-not $lsTag -or -not $awsBom -or -not $minioTag) { $problems += "VERSIONS.md lacks a row (localstack '$lsTag', pgsty/silo '$minioTag', awssdk bom '$awsBom')" }
 else {
+    if ((Get-FileText 'platform/compose/minio.yml') -notmatch "(?m)^\s*image:\s*pgsty/silo:$([regex]::Escape($minioTag))\s*$") { $problems += "minio.yml image is not pgsty/silo:$minioTag" }
+    if ((Get-FileText "$bootTest/AwsArtifactApiTest.java") -notmatch [regex]::Escape("`"pgsty/silo:$minioTag`"")) { $problems += "AwsArtifactApiTest image is not pgsty/silo:$minioTag" }
     if ((Get-FileText 'platform/compose/localstack.yml') -notmatch "(?m)^\s*image:\s*localstack/localstack:$([regex]::Escape($lsTag))\s*$") { $problems += "localstack.yml image is not localstack/localstack:$lsTag" }
-    if ((Get-FileText "$bootTest/AwsArtifactApiTest.java") -notmatch [regex]::Escape("`"localstack/localstack:$lsTag`"")) { $problems += "AwsArtifactApiTest image is not localstack/localstack:$lsTag" }
+    if ((Get-FileText "$bootTest/LocalStackArtifactApiTest.java") -notmatch [regex]::Escape("`"localstack/localstack:$lsTag`"")) { $problems += "LocalStackArtifactApiTest image is not localstack/localstack:$lsTag" }
     if ($rootPom -notmatch "(?s)<groupId>software\.amazon\.awssdk</groupId>\s*<artifactId>bom</artifactId>\s*<version>$([regex]::Escape($awsBom))</version>\s*<type>pom</type>\s*<scope>import</scope>") { $problems += "root pom does not import software.amazon.awssdk:bom $awsBom" }
     foreach ($pom in @('aws/pom.xml', 'bootstrap/pom.xml')) {
         if ((Get-FileText $pom) -match '(?s)<groupId>software\.amazon\.awssdk</groupId>\s*<artifactId>[\w-]+</artifactId>\s*<version>') { $problems += "$pom sets an AWS SDK version (BOM only)" }
     }
 }
-Add-Check 'pins' $problems "localstack/localstack:$lsTag; software.amazon.awssdk:bom $awsBom"
+Add-Check 'pins' $problems "pgsty/silo:$minioTag (default); localstack/localstack:$lsTag (optional); software.amazon.awssdk:bom $awsBom"
 
-# --- LocalStack only ---
+# --- local S3 only (MinIO default, LocalStack optional, no token on the default path) ---
 $problems = @()
 $awsConfig = Get-FileText "$aws/AwsConfiguration.java"
 foreach ($needle in @('@Profile("aws")', '.endpointOverride(localEndpoint(endpoint))', '.forcePathStyle(true)', 'pathStyleAccessEnabled(true)',
@@ -173,8 +181,16 @@ foreach ($needle in @('@Profile("aws")', '.endpointOverride(localEndpoint(endpoi
     if (-not $awsConfig.Contains($needle)) { $problems += "AwsConfiguration lacks $needle" }
 }
 $awsProps = Get-FileText 'bootstrap/src/main/resources/application-aws.properties'
-if ($awsProps -notmatch '(?m)^rota\.aws\.endpoint=http://127\.0\.0\.1:4566\s*$') { $problems += 'application-aws.properties endpoint is not http://127.0.0.1:4566' }
-foreach ($file in @('bootstrap/src/main/resources/application-aws.properties', 'bootstrap/src/main/resources/application.properties', 'platform/compose/localstack.yml')) {
+if ($awsProps -notmatch '(?m)^rota\.aws\.endpoint=http://127\.0\.0\.1:9000\s*$') { $problems += 'application-aws.properties endpoint is not MinIO http://127.0.0.1:9000' }
+if ((Get-FileText 'bootstrap/src/main/resources/application-localstack.properties') -notmatch '(?m)^rota\.aws\.endpoint=http://127\.0\.0\.1:4566\s*$') { $problems += 'application-localstack.properties does not point at LocalStack 4566' }
+if (-not $awsConfig.Contains('@Value("${rota.aws.endpoint:http://127.0.0.1:9000}")')) { $problems += 'AwsConfiguration default endpoint is not MinIO 9000' }
+foreach ($file in @("$bootTest/AwsArtifactApiTest.java", "$bootTest/AbstractS3ArtifactApiTest.java", "$bootTest/AwsArtifactStoreDownTest.java")) {
+    if ((Get-FileText $file) -match 'LOCALSTACK_AUTH_TOKEN|localstack/localstack') { $problems += "$file needs LocalStack (the default path must need no token)" }
+}
+if ((Get-FileText "$bootTest/LocalStackArtifactApiTest.java") -notmatch '@EnabledIfEnvironmentVariable\(named = "ROTA_LOCALSTACK_TESTS", matches = "true"\)') { $problems += 'LocalStackArtifactApiTest is not behind ROTA_LOCALSTACK_TESTS=true' }
+if ((Get-FileText '.github/workflows/ci.yml') -match 'LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS') { $problems += 'ci.yml uses the LocalStack token or tests (CI must need no account)' }
+if ((Get-FileText '.env.example') -notmatch '(?m)^LOCALSTACK_AUTH_TOKEN=\s*$') { $problems += '.env.example: LOCALSTACK_AUTH_TOKEN must stay an empty, optional key' }
+foreach ($file in @('bootstrap/src/main/resources/application-aws.properties', 'bootstrap/src/main/resources/application-localstack.properties', 'bootstrap/src/main/resources/application.properties', 'platform/compose/localstack.yml', 'platform/compose/minio.yml')) {
     if ((Get-FileText $file) -match '(?im)^[^#\r\n]*amazonaws\.com') { $problems += "$file names an amazonaws.com endpoint" }
 }
 if ((Get-FileText 'bootstrap/src/main/resources/application.properties') -match '(?m)^\s*rota\.aws\.') { $problems += 'application.properties configures rota.aws.* (default profile must stay unchanged)' }
@@ -182,10 +198,16 @@ foreach ($pure in @('domain', 'application')) {
     if ((Get-FileText "$pure/pom.xml") -match '(?i)awssdk|amazonaws') { $problems += "$pure/pom.xml references the AWS SDK" }
 }
 if ((Get-FileText "$boot/ArtifactController.java") -notmatch '@Profile\("aws"\)') { $problems += 'ArtifactController is not @Profile("aws")' }
-Add-Check 'noaws' $problems 'endpoint override + path style + test credentials; AWS domains refused; profile aws only'
+Add-Check 'noaws' $problems 'MinIO default (no token), LocalStack optional; endpoint override + path style; AWS domains refused; profile aws only'
 
 # --- compose ---
 $problems = @()
+$minioText = Get-FileText 'platform/compose/minio.yml'
+if ($minioText -match '(?m)^version\s*:') { $problems += 'minio.yml has a "version:" key' }
+foreach ($pattern in @('(?m)^\s*-\s*"127\.0\.0\.1:9000:9000"\s*$', '(?m)^\s*-\s*"127\.0\.0\.1:9001:9001"\s*$', '(?m)^\s*-\s*rota-miniodata:/data\s*$',
+        '(?m)^\s*healthcheck:', '(?m)^\s*name:\s*rota-miniodata\s*$', '(?m)^\s*MINIO_ROOT_USER:\s*\$\{MINIO_ROOT_USER', '(?m)^\s*MINIO_ROOT_PASSWORD:\s*\$\{MINIO_ROOT_PASSWORD')) {
+    if ($minioText -notmatch $pattern) { $problems += "minio.yml does not match $pattern" }
+}
 $composeText = Get-FileText 'platform/compose/localstack.yml'
 if ($composeText -match '(?m)^version\s*:') { $problems += 'localstack.yml has a "version:" key' }
 foreach ($pattern in @('(?m)^\s*SERVICES:\s*s3\s*$', '(?m)^\s*-\s*"127\.0\.0\.1:4566:4566"\s*$', '(?m)^\s*-\s*rota-localstackdata:/var/lib/localstack\s*$',
@@ -195,15 +217,19 @@ foreach ($pattern in @('(?m)^\s*SERVICES:\s*s3\s*$', '(?m)^\s*-\s*"127\.0\.0\.1:
 $up = Get-FileText 'scripts/dev-up.ps1'
 $down = Get-FileText 'scripts/dev-down.ps1'
 if ($up -notmatch 'localstack\.yml' -or $up -notmatch "'localstack'") { $problems += 'dev-up.ps1 does not handle -Stack localstack' }
+if ($up -notmatch 'minio\.yml' -or $up -notmatch "'minio'") { $problems += 'dev-up.ps1 does not handle -Stack minio' }
+if ($down -notmatch 'minio\.yml' -or $down -notmatch "'minio'") { $problems += 'dev-down.ps1 does not handle -Stack minio' }
 if ($down -notmatch 'localstack\.yml' -or $down -notmatch "'localstack'") { $problems += 'dev-down.ps1 does not handle -Stack localstack' }
 if ($down -match 'compose[^\n]*\b(down|rm)\b[^\n]*\s(-v\b|--volumes)') { $problems += 'dev-down.ps1 removes volumes' }
 if (Get-Command docker -ErrorAction SilentlyContinue) {
     $composeDir = Join-Path $repoRoot 'platform/compose'
     $envFile = Join-Path $repoRoot '.env'
     if (-not (Test-Path $envFile -PathType Leaf)) { $envFile = Join-Path $repoRoot '.env.example' }
-    & docker compose -f (Join-Path $composeDir 'localstack.yml') config --quiet
-    if ($LASTEXITCODE -ne 0) { $problems += "docker compose config (localstack.yml) exit $LASTEXITCODE" }
-    $all = @('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'obs', 'obs2', 'quality', 'localstack') |
+    foreach ($single in @('minio', 'localstack')) {
+        & docker compose --env-file $envFile -f (Join-Path $composeDir "$single.yml") config --quiet
+        if ($LASTEXITCODE -ne 0) { $problems += "docker compose config ($single.yml) exit $LASTEXITCODE" }
+    }
+    $all = @('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector') |
         ForEach-Object { @('-f', (Join-Path $composeDir "$_.yml")) }
     $previousTag = $env:ELASTICSEARCH_TAG
     $env:ELASTICSEARCH_TAG = Get-VersionsValue 'elasticsearch'
@@ -212,7 +238,7 @@ if (Get-Command docker -ErrorAction SilentlyContinue) {
     if ($LASTEXITCODE -ne 0) { $problems += "docker compose config (project as dev-up passes it) exit $LASTEXITCODE" }
 }
 else { $problems += 'docker not on PATH (compose config skipped)' }
-Add-Check 'compose' $problems 'localstack.yml: s3 only, 127.0.0.1:4566, rota-localstackdata, healthcheck; compose config OK; dev-up/dev-down -Stack localstack'
+Add-Check 'compose' $problems 'minio.yml (default S3) + localstack.yml (optional): loopback ports, volumes, healthchecks; compose config OK; dev-up/dev-down -Stack minio|localstack'
 
 # --- contract ---
 $problems = @()
@@ -277,7 +303,7 @@ else { Add-Result -Name 'test' -Status FAIL -Detail 'skipped (build failed or Do
 
 # --- Reports ---
 $reportGroups = @(
-    @{ Name = 's3tests'; Detail = 'tests 1-3: export + presigned same bytes; 404s; LocalStack down -> 503, roster kept'; Checks = @(
+    @{ Name = 's3tests'; Detail = 'tests 1-3 on MinIO: export + presigned same bytes; 404s; S3 down -> 503, roster kept'; Checks = @(
             @{ M = 'bootstrap'; P = '*AwsArtifactApiTest*.txt' },
             @{ M = 'bootstrap'; P = '*AwsArtifactStoreDownTest*.txt' },
             @{ M = 'application'; P = '*ArtifactUseCasesTest*.txt' },

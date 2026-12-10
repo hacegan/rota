@@ -1,0 +1,21 @@
+{
+  "description": "P24 RAG retrieval eval (ADR 0012): labelled queries over fixtures/policies. A query hits when its expected document is among the first 5 distinct documents returned. recall@5 = mean over queries of (expected found / expected). Gate >= 0.8 (fixed in code, not in this file).",
+  "k": 5,
+  "cases": [
+    { "id": "q01", "query": "how much extra do I get paid for working more than forty hours a week", "expected": ["overtime"] },
+    { "id": "q02", "query": "minimum hours off between finishing a late shift and starting the next morning", "expected": ["rest-between-shifts"] },
+    { "id": "q03", "query": "how many night shifts can I do in a row", "expected": ["night-shifts"] },
+    { "id": "q04", "query": "pay rate for working on New Year's Day", "expected": ["weekend-holiday-pay"] },
+    { "id": "q05", "query": "can I trade my shift with a colleague", "expected": ["shift-swap"] },
+    { "id": "q06", "query": "when do I need a doctor's note if I am ill", "expected": ["sick-leave"] },
+    { "id": "q07", "query": "can a 16 year old work the late closing shift", "expected": ["young-workers"] },
+    { "id": "q08", "query": "how long is the lunch break on a long shift", "expected": ["breaks"] },
+    { "id": "q09", "query": "maximum average working hours per week over the reference period", "expected": ["max-weekly-hours"] },
+    { "id": "q10", "query": "allowance for standby duty when I might be called in", "expected": ["on-call"] },
+    { "id": "q11", "query": "how many days of paid holiday leave per year", "expected": ["vacation"] },
+    { "id": "q12", "query": "who is allowed to work as a barista on a shift", "expected": ["skills-training"] },
+    { "id": "q13", "query": "what happens to the rota when someone calls in sick", "expected": ["sick-leave"] },
+    { "id": "q14", "query": "premium for hours worked between 22:00 and 06:00", "expected": ["night-shifts"] },
+    { "id": "q15", "query": "time off in lieu instead of overtime pay", "expected": ["overtime"] }
+  ]
+}

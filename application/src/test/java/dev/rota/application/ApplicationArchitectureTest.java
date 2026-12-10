@@ -65,7 +65,7 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..", "dev.rota.aws..",
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..", "dev.rota.aws..", "dev.rota.knowledge..",
                         "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
@@ -114,6 +114,15 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnAwsSdk() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("software.amazon.awssdk..", "dev.rota.aws..");
+        rule.check(APPLICATION);
+    }
+
+    /** P24: Spring AI lives in the knowledge module; KnowledgeStore and the use cases are pure. */
+    @Test
+    void applicationMustNotDependOnSpringAi() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.ai..", "ai.onnxruntime..", "ai.djl..", "com.pgvector..",
+                        "dev.rota.knowledge..");
         rule.check(APPLICATION);
     }
 }

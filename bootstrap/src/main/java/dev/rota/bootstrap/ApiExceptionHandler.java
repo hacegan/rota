@@ -2,6 +2,7 @@ package dev.rota.bootstrap;
 
 import dev.rota.application.ArtifactNotFoundException;
 import dev.rota.application.ArtifactStoreException;
+import dev.rota.application.InvalidKnowledgeQueryException;
 import dev.rota.application.RosterNotFoundException;
 import dev.rota.application.UnknownFixtureException;
 import org.slf4j.Logger;
@@ -57,6 +58,13 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ErrorResponse(ErrorResponse.ARTIFACT_STORE_UNAVAILABLE,
                         "artifact store unavailable; the roster is unchanged, try again later"));
+    }
+
+    /** P24 (profile rag): blank / too long query or k out of range. The message names the rule, not the value. */
+    @ExceptionHandler(InvalidKnowledgeQueryException.class)
+    public ResponseEntity<ErrorResponse> invalidKnowledgeQuery(InvalidKnowledgeQueryException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(ErrorResponse.INVALID_PARAMETER, e.getMessage()));
     }
 
     /** Catch-all; the specific handlers above win for their types. Spring's own web errors keep their status. */
