@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
-  rabbitmq.yml, obs.yml, obs2.yml and quality.yml form one compose project ("rota"). This script always passes all ten files and
+  rabbitmq.yml, obs.yml, obs2.yml, quality.yml and localstack.yml form one compose project ("rota"). This script always passes all eleven files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -23,6 +23,8 @@
     quality   (P18)           sonarqube 127.0.0.1:9000 + sonar-db (no host port), compose profile "quality"
                               (volumes rota-sonardata/-sonarextensions/-sonarlogs/-sonardbdata; on demand,
                               used by scripts/sonar-scan.ps1; needs SONAR_DB_USER and SONAR_DB_PASSWORD in .env)
+    localstack (P23)          localstack          127.0.0.1:4566 (S3 only, no real AWS), volume rota-localstackdata
+                              (profile aws, ADR 0010)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -39,7 +41,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -51,7 +53,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -72,7 +74,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'rabbitmq.yml'),
     '-f', (Join-Path $composeDir 'obs.yml'),
     '-f', (Join-Path $composeDir 'obs2.yml'),
-    '-f', (Join-Path $composeDir 'quality.yml'))
+    '-f', (Join-Path $composeDir 'quality.yml'),
+    '-f', (Join-Path $composeDir 'localstack.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -87,6 +90,7 @@ $services = @{
     obs           = @('prometheus', 'loki', 'tempo', 'grafana')
     obs2          = @('mimir', 'jaeger', 'logstash', 'otel-collector', 'kibana', 'kibana-setup')
     quality       = @('sonar-db', 'sonarqube')
+    localstack    = @('localstack')
 }[$Stack]
 # P18: quality.yml services are in compose profile "quality" (on demand only).
 $profileArgs = if ($Stack -eq 'quality') { @('--profile', 'quality') } else { @() }
@@ -111,6 +115,8 @@ $targets = @{
     kibana        = @{ Container = 'rota-kibana'; Address = 'http://127.0.0.1:5601' }
     'sonar-db'    = @{ Container = 'rota-sonar-db'; Address = 'compose network only (sonar-db:5432)' }
     # P18: Match = the probe body must also contain this (Sonar answers 200 while still STARTING).
+    # P23: host-side probe, independent of the tools inside the image (QUESTIONS.md P23 A2).
+    localstack    = @{ Container = 'rota-localstack'; Address = 'http://127.0.0.1:4566 (S3)'; Url = 'http://127.0.0.1:4566/_localstack/health'; Match = '"s3"' }
     sonarqube     = @{ Container = 'rota-sonarqube'; Address = 'http://127.0.0.1:9000'; Url = 'http://127.0.0.1:9000/api/system/status'; Match = '"status":"UP"' }
 }
 
