@@ -1325,3 +1325,135 @@ and is not versioned separately here.
 | --- | --- | --- |
 | `localstack/localstack` (Docker image) | 2026.11.2 | https://hub.docker.com/v2/repositories/localstack/localstack/tags |
 | `software.amazon.awssdk:bom` | 2.60.1 | https://repo1.maven.org/maven2/software/amazon/awssdk/bom/maven-metadata.xml |
+
+## P24 — MinIO (pgsty/silo fork), pgvector and Spring AI versions (resolved 2026-12-10)
+
+### a. MinIO image — official Docker Hub repo deleted; `pgsty/silo` fork chosen by Samet
+
+The specified source no longer exists:
+
+```text
+(Invoke-RestMethod "https://hub.docker.com/v2/repositories/minio/minio/tags?page_size=100&ordering=last_updated") -> 404 { "message": "object not found" }
+```
+
+Verified 2026-12-10 three ways (`Invoke-RestMethod`, `Invoke-WebRequest`, webfetch all 404;
+`docker manifest inspect minio/minio:RELEASE.2025-09-07T16-13-09Z` -> denied). The whole
+`minio/minio` repository was deleted from Docker Hub in September 2026, and `quay.io/minio/minio`
+answers 401 to anonymous pulls. No version was invented and no registry was substituted silently:
+Samet chose the publicly pullable community fork `pgsty/silo` (Pigsty) on 2026-12-10, which keeps
+the `RELEASE.*` naming. This is a fork, **not** the official `minio/minio` image — that provenance
+change is the decision recorded here. (`cgr.dev/chainguard/minio` was rejected: `latest` only.)
+
+Source URL (fork): https://hub.docker.com/v2/repositories/pgsty/silo/tags?page_size=100&ordering=last_updated
+
+Command (exactly as run):
+
+```powershell
+$t=(Invoke-RestMethod "https://hub.docker.com/v2/repositories/pgsty/silo/tags?page_size=100&ordering=last_updated").results.name
+Write-Output "count=$($t.Count)"
+Write-Output "first20=$(($t[0..19]) -join ', ')"
+$stable=@($t | Where-Object { $_ -match '^RELEASE\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$' } | Sort-Object -Descending)
+Write-Output "stable_count=$($stable.Count)"
+Write-Output "newest_stable=$($stable[0])"
+Write-Output "stable_top10=$(($stable[0..9]) -join ', ')"
+Write-Output "excluded_sample=$(($t | Where-Object { $_ -notmatch '^RELEASE\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$' } | Select-Object -First 12) -join ', ')"
+```
+
+Output:
+
+```text
+count=60
+first20=distroless, RELEASE.2026-12-07T07-00-00Z-distroless, latest, RELEASE.2026-12-07T07-00-00Z, distroless-arm64, RELEASE.2026-12-07T07-00-00Z-distroless-arm64, distroless-amd64, RELEASE.2026-12-07T07-00-00Z-distroless-amd64, latest-arm64, RELEASE.2026-12-07T07-00-00Z-arm64, latest-amd64, RELEASE.2026-12-07T07-00-00Z-amd64, RELEASE.2026-11-12T00-00-00Z-distroless, RELEASE.2026-11-12T00-00-00Z, RELEASE.2026-11-12T00-00-00Z-distroless-arm64, RELEASE.2026-11-12T00-00-00Z-distroless-amd64, RELEASE.2026-11-12T00-00-00Z-arm64, RELEASE.2026-11-12T00-00-00Z-amd64, RELEASE.2026-11-09T00-00-00Z-distroless, RELEASE.2026-11-09T00-00-00Z
+stable_count=9
+newest_stable=RELEASE.2026-12-07T07-00-00Z
+stable_top10=RELEASE.2026-12-07T07-00-00Z, RELEASE.2026-11-12T00-00-00Z, RELEASE.2026-11-09T00-00-00Z, RELEASE.2026-10-26T00-00-00Z, RELEASE.2026-10-18T00-00-00Z, RELEASE.2026-10-15T00-00-00Z, RELEASE.2026-09-16T00-00-00Z, RELEASE.2026-09-03T13-18-01Z, RELEASE.2026-08-06T00-00-00Z
+excluded_sample=distroless, RELEASE.2026-12-07T07-00-00Z-distroless, latest, distroless-arm64, RELEASE.2026-12-07T07-00-00Z-distroless-arm64, distroless-amd64, RELEASE.2026-12-07T07-00-00Z-distroless-amd64, latest-arm64, RELEASE.2026-12-07T07-00-00Z-arm64, latest-amd64, RELEASE.2026-12-07T07-00-00Z-amd64, RELEASE.2026-11-12T00-00-00Z-distroless
+```
+
+Filter: keep only `^RELEASE\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$` - this drops `latest`,
+`distroless` and every `-arm64` / `-amd64` / `-distroless` variant - leaving 9 stable RELEASE tags.
+Sorted descending, the newest is **RELEASE.2026-12-07T07-00-00Z**
+(next: RELEASE.2026-11-12T00-00-00Z).
+
+**Version: RELEASE.2026-12-07T07-00-00Z** (image `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`)
+
+### b. pgvector image for PostgreSQL 19 (`pgvector/pgvector`)
+
+Source URL: https://hub.docker.com/v2/repositories/pgvector/pgvector/tags?page_size=100&ordering=last_updated
+
+Command (exactly as run):
+
+```powershell
+$t=(Invoke-RestMethod "https://hub.docker.com/v2/repositories/pgvector/pgvector/tags?page_size=100&ordering=last_updated").results.name
+Write-Output "count=$($t.Count)"
+Write-Output "first15=$(($t[0..14]) -join ', ')"
+$stable=@($t | Where-Object { $_ -match '^\d+\.\d+\.\d+-pg19$' })
+Write-Output "stable_pg19_exact=$($stable -join ', ')"
+$sorted=@($stable | Sort-Object { [version]($_ -replace '-pg19$','') } -Descending)
+Write-Output "highest_stable_pg19=$($sorted[0])"
+Write-Output "stable_pg19_sorted=$(($sorted) -join ', ')"
+Write-Output "pg19_all=$(($t | Where-Object { $_ -match 'pg19' }) -join ', ')"
+```
+
+Output:
+
+```text
+count=100
+first15=1.0.0-pg19, pg19, 1.0.0-pg19-trixie, pg19-trixie, 1.0.0-pg18, pg18, 1.0.0-pg18-trixie, pg18-trixie, 1.0.0-pg17, pg17, 1.0.0-pg17-trixie, pg17-trixie, 1.0.0-pg16, pg16, 1.0.0-pg16-trixie
+stable_pg19_exact=1.0.0-pg19, 0.8.7-pg19
+highest_stable_pg19=1.0.0-pg19
+stable_pg19_sorted=1.0.0-pg19, 0.8.7-pg19
+pg19_all=1.0.0-pg19, pg19, 1.0.0-pg19-trixie, pg19-trixie, 1.0.0-pg19-bookworm, pg19-bookworm, 0.8.7-pg19-trixie, 0.8.7-pg19-bookworm, 0.8.7-pg19
+```
+
+A pg19 tag exists, so the stop condition did not trigger and PostgreSQL is **not** downgraded.
+Filter: keep only `^\d+\.\d+\.\d+-pg19$` - this drops the floating `pg19` tag, the
+`-trixie` / `-bookworm` OS variants and every pg15–pg18 build - leaving 2 stable tags.
+Highest: **1.0.0-pg19** (next: 0.8.7-pg19).
+
+**Version: 1.0.0-pg19**
+
+### c. Spring AI BOM (`org.springframework.ai:spring-ai-bom`)
+
+Source URL: https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-bom/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-bom/maven-metadata.xml' -UseBasicParsing
+$x=[xml]$m.Content
+$v=@($x.metadata.versioning.versions.version)
+Write-Output "STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) latest=$($x.metadata.versioning.latest)"
+Write-Output "last10raw=$(($v | Select-Object -Last 10) -join ', ')"
+$ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending)
+Write-Output "GA_count=$($ga.Count) newestGA=$($ga[0])"
+Write-Output "GA_top6=$(($ga[0..5]) -join ', ')"
+Write-Output "nonGA_tail=$(($v | Where-Object { $_ -notmatch '^\d+(\.\d+)+$' } | Select-Object -Last 8) -join ', ')"
+```
+
+Output:
+
+```text
+STATUS=200 count=47 release=2.1.0 latest=2.1.0
+last10raw=2.0.0-RC1, 2.0.0-RC2, 2.0.0, 2.0.1, 2.0.2, 2.0.3, 2.1.0-M1, 2.1.0-RC1, 2.1.0-RC2, 2.1.0
+GA_count=24 newestGA=2.1.0
+GA_top6=2.1.0, 2.0.3, 2.0.2, 2.0.1, 2.0.0, 1.1.8
+nonGA_tail=2.0.0-M6, 2.0.0-M7, 2.0.0-M8, 2.0.0-RC1, 2.0.0-RC2, 2.1.0-M1, 2.1.0-RC1, 2.1.0-RC2
+```
+
+47 versions, 24 of them GA. A GA exists, so the stop condition did not trigger; `<release>` is
+already GA. The `-M*` / `-RC*` entries (e.g. `2.1.0-RC2`) are excluded. Next GA: 2.0.3, 2.0.2,
+2.0.1, 2.0.0.
+
+**Version: 2.1.0**
+
+### Note: ONNX Runtime and DJL tokenizers
+
+ONNX Runtime and DJL tokenizers arrive transitively via `spring-ai-transformers` and are therefore
+not resolved as separate artifacts here.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `pgsty/silo` (Docker image, MinIO fork; official `minio/minio` deleted from Docker Hub) | RELEASE.2026-12-07T07-00-00Z | https://hub.docker.com/v2/repositories/pgsty/silo/tags |
+| `pgvector/pgvector` (Docker image) | 1.0.0-pg19 | https://hub.docker.com/v2/repositories/pgvector/pgvector/tags |
+| `org.springframework.ai:spring-ai-bom` | 2.1.0 | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-bom/maven-metadata.xml |
