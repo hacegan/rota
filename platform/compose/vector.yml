@@ -1,0 +1,32 @@
+# Local pgvector for Rota (P24, ADR 0012): the vector store of the RAG knowledge base (profile "rag").
+# A SEPARATE PostgreSQL instance on 127.0.0.1:5433 (the roster database stays on 5432), own volume.
+# Compose v2 file: no "version:" key. Part of compose project "rota"; start/stop only through
+# scripts/dev-up.ps1 -Stack vector and scripts/dev-down.ps1 -Stack vector|all (volume kept).
+# Credentials come from the repo-root .env (VECTOR_DB_*, never committed); the defaults below are the
+# .env.example placeholders, so a .env from before P24 still parses.
+name: rota
+
+services:
+  vector-db:
+    # Tag from VERSIONS.md ("pgvector/pgvector (Docker image)"). Keep in step with KnowledgeRagApiTest.
+    image: pgvector/pgvector:1.0.0-pg19
+    container_name: rota-vector-db
+    environment:
+      POSTGRES_DB: ${VECTOR_DB_NAME:-rota_vector}
+      POSTGRES_USER: ${VECTOR_DB_USER:-rota}
+      POSTGRES_PASSWORD: ${VECTOR_DB_PASSWORD:-change-me}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # postgres 18+ images keep data under a versioned folder below /var/lib/postgresql (as postgres.yml).
+      - rota-vectordata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+volumes:
+  rota-vectordata:
+    name: rota-vectordata

@@ -17,9 +17,9 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'env.ps1')
 
-# P23 A1: AwsArtifactApiTest reads the LocalStack token from the environment only. The documented local
-# place for it is the repo-root .env (never committed): compose reads .env itself, so export it here for
-# the Maven test JVM when it is not already set (CI injects the secret instead).
+# OPTIONAL since P24 (ADR 0011): only LocalStackArtifactApiTest (ROTA_LOCALSTACK_TESTS=true) needs the
+# LocalStack token; the default S3 tests use MinIO without any token. If .env has a token, export it for the
+# Maven test JVM when it is not already set; without one nothing changes.
 if (-not $env:LOCALSTACK_AUTH_TOKEN) {
     $envFile = Join-Path $repoRoot '.env'
     if (Test-Path $envFile -PathType Leaf) {

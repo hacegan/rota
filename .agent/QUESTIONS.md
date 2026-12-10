@@ -1618,3 +1618,49 @@ Company Claude sandbox, files only. Nothing was compiled, started, tested or run
   LocalStack image there (and A1). Samet: decide whether CI should also run the GraphQL E2E.
 - **B7 extra tests beyond the five:** ArtifactUseCasesTest (pure use cases) and AwsEndpointGuardTest
   (the "no real AWS" guard).
+
+## P24 — MinIO default S3 + RAG foundation (2026-12-10)
+
+Written by the company Claude sandbox without compiling or running anything. UNVERIFIED items first;
+the local verify (`verify p24`, then `verify p08`, `verify p23`) settles them.
+
+### R. UNVERIFIED (check on the first local run)
+
+- **R1 Spring AI 2.1.0 artifacts and API.** Assumed: artifacts `spring-ai-pgvector-store` and
+  `spring-ai-transformers` (no starters); `PgVectorStore.builder(JdbcTemplate, EmbeddingModel)` with
+  `.dimensions/.distanceType(PgDistanceType.COSINE_DISTANCE)/.indexType(PgIndexType.HNSW)/.schemaName/
+  .vectorTableName/.initializeSchema(true)` and `afterPropertiesSet()`; `TransformersEmbeddingModel(MetadataMode)`
+  with `setTokenizerResource/setModelResource/setResourceCacheDirectory` (file: URIs);
+  `Document(id, text, metadata)`, `getText()`, `getScore()`, `SearchRequest.builder().query().topK()`.
+  If a name moved, fix it in `knowledge/` only (the ports do not change).
+- **R2 ONNX model output.** The HF `onnx/model.onnx` of all-MiniLM-L6-v2 outputs `last_hidden_state`,
+  which TransformersEmbeddingModel mean-pools by default. If it complains about the output name, set
+  `setModelOutputName(...)` in KnowledgeConfiguration.
+- **R3 DJL tokenizer native library** is downloaded on first use (into the DJL cache, network once).
+  If the company/CI network blocks it, CI fails in KnowledgeRagApiTest; record the host.
+- **R4 pgsty/silo** healthcheck `mc ready local` (minio.yml) and `/minio/health/live` (test wait):
+  assumed unchanged from MinIO. If the fork has no `mc` in the image, switch the compose healthcheck to
+  `curl -f http://localhost:9000/minio/health/live`.
+- **R5 pgvector 1.0.0-pg19** data dir: volume mounted at `/var/lib/postgresql` (PG 18+ layout, same as
+  P19's postgres.yml). Readiness waits for the second "ready to accept connections" log line.
+- **R6 trivy gate** on the new jars (onnxruntime, djl, spring-ai): if a CRITICAL appears, record it;
+  do not weaken the gate.
+- **R7 Jackson 3** `SerializationFeature.INDENT_OUTPUT` in `tools.jackson.databind` (KnowledgeRagApiTest
+  writes docs/eval/rag-recall.json with it).
+
+### S. P24 decisions
+
+- **S1** LocalStack opt-in: runtime `aws,localstack`; test flag `ROTA_LOCALSTACK_TESTS=true`.
+  `LOCALSTACK_AUTH_TOKEN` empty and optional in `.env.example`. CI no longer reads the secret; Samet may
+  delete the GitHub secret.
+- **S2** Port 9000 (MinIO) collides with SonarQube (`-Stack quality`): do not run both at once.
+- **S3** Model hash pinning: VERSIONS.md rows start as `pending`; Samet runs
+  `scripts/fetch-model.ps1 -Record` once on the local machine and commits VERSIONS.md. Without hashes
+  fetch-model fails (and so CI) on purpose.
+- **S4** Ingest is upsert-only (chunk id = UUID of document + index). Shortcut: shrinking a document
+  leaves stale trailing chunks; add delete-by-documentId when documents start to change.
+- **S5** Search over-fetches chunks (k*4, max 50) and returns distinct documents for recall; the REST
+  search returns raw chunks with scores.
+- **S6** The recall gate 0.8 is a constant in `RecallAtK.GATE`, not in eval.json, so data edits cannot
+  move it.
+- **S7** ROADMAP: proposed "P24 — Supply-chain admission and platform hardening" renumbered to **P28**.

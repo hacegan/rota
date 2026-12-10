@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
-  rabbitmq.yml, obs.yml, obs2.yml, quality.yml and localstack.yml form one compose project ("rota"). This script always passes all eleven files and
+  rabbitmq.yml, obs.yml, obs2.yml, quality.yml, localstack.yml, minio.yml and vector.yml form one compose project ("rota"). This script always passes all thirteen files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -24,7 +24,10 @@
                               (volumes rota-sonardata/-sonarextensions/-sonarlogs/-sonardbdata; on demand,
                               used by scripts/sonar-scan.ps1; needs SONAR_DB_USER and SONAR_DB_PASSWORD in .env)
     localstack (P23)          localstack          127.0.0.1:4566 (S3 only, no real AWS), volume rota-localstackdata
-                              (profile aws, ADR 0010)
+                              (OPTIONAL since P24: profile aws,localstack only; needs LOCALSTACK_AUTH_TOKEN)
+    minio     (P24)           minio               S3 127.0.0.1:9000 + console :9001, volume rota-miniodata
+                              (DEFAULT S3 for profile aws, no account/token; ADR 0011)
+    vector    (P24)           vector-db           pgvector 127.0.0.1:5433, volume rota-vectordata (profile rag)
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -41,7 +44,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | minio | vector. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -53,7 +56,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -75,7 +78,9 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'obs.yml'),
     '-f', (Join-Path $composeDir 'obs2.yml'),
     '-f', (Join-Path $composeDir 'quality.yml'),
-    '-f', (Join-Path $composeDir 'localstack.yml'))
+    '-f', (Join-Path $composeDir 'localstack.yml'),
+    '-f', (Join-Path $composeDir 'minio.yml'),
+    '-f', (Join-Path $composeDir 'vector.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -91,6 +96,8 @@ $services = @{
     obs2          = @('mimir', 'jaeger', 'logstash', 'otel-collector', 'kibana', 'kibana-setup')
     quality       = @('sonar-db', 'sonarqube')
     localstack    = @('localstack')
+    minio         = @('minio')
+    vector        = @('vector-db')
 }[$Stack]
 # P18: quality.yml services are in compose profile "quality" (on demand only).
 $profileArgs = if ($Stack -eq 'quality') { @('--profile', 'quality') } else { @() }
@@ -117,6 +124,8 @@ $targets = @{
     # P18: Match = the probe body must also contain this (Sonar answers 200 while still STARTING).
     # P23: host-side probe, independent of the tools inside the image (QUESTIONS.md P23 A2).
     localstack    = @{ Container = 'rota-localstack'; Address = 'http://127.0.0.1:4566 (S3)'; Url = 'http://127.0.0.1:4566/_localstack/health'; Match = '"s3"' }
+    minio         = @{ Container = 'rota-minio'; Address = 'http://127.0.0.1:9000 (S3), console http://127.0.0.1:9001'; Url = 'http://127.0.0.1:9000/minio/health/live' }
+    'vector-db'   = @{ Container = 'rota-vector-db'; Address = '127.0.0.1:5433 (pgvector)' }
     sonarqube     = @{ Container = 'rota-sonarqube'; Address = 'http://127.0.0.1:9000'; Url = 'http://127.0.0.1:9000/api/system/status'; Match = '"status":"UP"' }
 }
 

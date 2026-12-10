@@ -14,6 +14,7 @@ import dev.rota.application.UnitOfWork;
 import dev.rota.aws.AwsConfiguration;
 import dev.rota.bff.BffConfiguration;
 import dev.rota.grpc.GrpcConfiguration;
+import dev.rota.knowledge.KnowledgeConfiguration;
 import dev.rota.jobs.JobsConfiguration;
 import dev.rota.messaging.MessagingConfiguration;
 import dev.rota.persistence.PersistenceConfiguration;
@@ -65,7 +66,11 @@ import java.time.Duration;
  *       docs/contracts/graphql/rota.graphqls). Combines with any storage profile.</li>
  *   <li>{@code aws} (P23): roster dossier export to S3 on LocalStack (no real AWS, ADR 0010):
  *       POST /api/rosters/{id}/export, GET /api/artifacts/{id}/download ({@link AwsConfiguration},
- *       {@link ArtifactController}). Combines with any storage profile.</li>
+ *       {@link ArtifactController}). Combines with any storage profile. Default S3 since P24: MinIO
+ *       (ADR 0011); LocalStack only with the extra profile {@code localstack}.</li>
+ *   <li>{@code rag} (P24): policy knowledge base, pgvector on 127.0.0.1:5433 + local ONNX embeddings
+ *       (ADR 0012): POST /api/knowledge/ingest, GET /api/knowledge/search ({@link KnowledgeConfiguration},
+ *       {@link KnowledgeController}). Combines with any storage profile.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -81,7 +86,8 @@ import java.time.Duration;
 @Configuration(proxyBeanMethods = false)
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
         SearchConfiguration.class, JobsConfiguration.class,
-        SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class, AwsConfiguration.class})
+        SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class, AwsConfiguration.class,
+        KnowledgeConfiguration.class})
 public class RotaConfiguration {
 
     @Bean

@@ -87,6 +87,12 @@
       <artifactId>rota-aws</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- RAG knowledge base (P24); its configuration is active only under Spring profile "rag". -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-knowledge</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <!-- Spring MVC + embedded server + JSON. Boot 4 starter name; version from the Boot parent.
          UNVERIFIED (QUESTIONS.md P06 J2): fallback is spring-boot-starter-web. -->
     <dependency>

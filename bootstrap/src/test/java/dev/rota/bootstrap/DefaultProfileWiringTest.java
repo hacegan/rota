@@ -4,6 +4,10 @@ import dev.rota.application.ArtifactStore;
 import dev.rota.application.DomainEventPort;
 import dev.rota.application.DownloadArtifact;
 import dev.rota.application.ExportRoster;
+import dev.rota.application.IngestKnowledge;
+import dev.rota.application.KnowledgeStore;
+import dev.rota.application.SearchKnowledge;
+import dev.rota.knowledge.KnowledgeConfiguration;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.UnitOfWork;
 import dev.rota.bff.RosterGraphQlController;
@@ -138,6 +142,18 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(ExportRoster.class).length);
         assertEquals(0, context.getBeanNamesForType(DownloadArtifact.class).length);
         assertEquals(0, context.getBeanNamesForType(ArtifactController.class).length);
+    }
+
+    /** P24: without profile "rag" there is no vector store, no embedding model, no pool, no knowledge endpoints. */
+    @Test
+    void noKnowledgeBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(KnowledgeStore.class).length);
+        assertEquals(0, context.getBeanNamesForType(IngestKnowledge.class).length);
+        assertEquals(0, context.getBeanNamesForType(SearchKnowledge.class).length);
+        assertEquals(0, context.getBeanNamesForType(KnowledgeConfiguration.KnowledgeDatabase.class).length);
+        assertEquals(0, context.getBeanNamesForType(org.springframework.ai.embedding.EmbeddingModel.class).length);
+        assertEquals(0, context.getBeanNamesForType(org.springframework.ai.vectorstore.VectorStore.class).length);
+        assertEquals(0, context.getBeanNamesForType(KnowledgeController.class).length);
     }
 
     /** P16: without profile "obs" the solver is not wrapped and no /actuator endpoint is served. */
