@@ -100,9 +100,10 @@ class KnowledgeRagApiTest {
                 .andExpect(jsonPath("$.results[0].title").value("Overtime policy"))
                 .andExpect(jsonPath("$.results[0].score", greaterThan(0.0)))
                 .andReturn().getResponse().getContentAsString();
-        List<Double> scores = JsonPath.read(body, "$.results[*].score");
+        // JsonPath may hand back BigDecimal or Double depending on the JSON provider: compare as Number.
+        List<Number> scores = JsonPath.read(body, "$.results[*].score");
         for (int i = 1; i < scores.size(); i++) {
-            assertTrue(scores.get(i - 1) >= scores.get(i), "scores not ranked: " + scores);
+            assertTrue(scores.get(i - 1).doubleValue() >= scores.get(i).doubleValue(), "scores not ranked: " + scores);
         }
 
         mockMvc.perform(get("/api/knowledge/search").param("q", " ").param("k", "5"))
