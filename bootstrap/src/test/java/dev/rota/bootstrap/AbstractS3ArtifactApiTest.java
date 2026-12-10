@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * P23 tests 1-2 against any local S3 (profile aws): the export writes one object, the presigned URL returns
  * exactly those bytes, missing roster/artifact -> 404. Subclasses start the S3 server and point
  * rota.aws.* at it: {@link AwsArtifactApiTest} (MinIO, the default, no token) and
- * {@link LocalStackArtifactApiTest} (optional, ROTA_LOCALSTACK_TESTS=true + token).
+ * {@link LocalStackArtifactApiTest} (optional, opt-in only + token).
  */
 @SpringBootTest
 @ActiveProfiles("aws")

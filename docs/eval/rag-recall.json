@@ -1,0 +1,113 @@
+{
+  "k" : 5,
+  "gate" : 0.8,
+  "recall" : 1.0,
+  "passed" : true,
+  "queries" : 15,
+  "cases" : [ {
+    "id" : "q01",
+    "query" : "how much extra do I get paid for working more than forty hours a week",
+    "expected" : [ "overtime" ],
+    "top" : [ "weekend-holiday-pay", "overtime", "max-weekly-hours", "night-shifts", "young-workers" ],
+    "found" : [ "overtime" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q02",
+    "query" : "minimum hours off between finishing a late shift and starting the next morning",
+    "expected" : [ "rest-between-shifts" ],
+    "top" : [ "rest-between-shifts", "night-shifts", "breaks", "young-workers", "max-weekly-hours" ],
+    "found" : [ "rest-between-shifts" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q03",
+    "query" : "how many night shifts can I do in a row",
+    "expected" : [ "night-shifts" ],
+    "top" : [ "night-shifts", "rest-between-shifts", "breaks", "skills-training", "weekend-holiday-pay" ],
+    "found" : [ "night-shifts" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q04",
+    "query" : "pay rate for working on New Year's Day",
+    "expected" : [ "weekend-holiday-pay" ],
+    "top" : [ "weekend-holiday-pay", "night-shifts", "vacation", "overtime", "max-weekly-hours" ],
+    "found" : [ "weekend-holiday-pay" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q05",
+    "query" : "can I trade my shift with a colleague",
+    "expected" : [ "shift-swap" ],
+    "top" : [ "shift-swap", "skills-training", "breaks", "sick-leave", "night-shifts" ],
+    "found" : [ "shift-swap" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q06",
+    "query" : "when do I need a doctor's note if I am ill",
+    "expected" : [ "sick-leave" ],
+    "top" : [ "sick-leave", "rest-between-shifts", "breaks", "on-call", "vacation" ],
+    "found" : [ "sick-leave" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q07",
+    "query" : "can a 16 year old work the late closing shift",
+    "expected" : [ "young-workers" ],
+    "top" : [ "young-workers", "rest-between-shifts", "night-shifts", "breaks", "skills-training" ],
+    "found" : [ "young-workers" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q08",
+    "query" : "how long is the lunch break on a long shift",
+    "expected" : [ "breaks" ],
+    "top" : [ "breaks", "rest-between-shifts", "night-shifts", "overtime", "young-workers" ],
+    "found" : [ "breaks" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q09",
+    "query" : "maximum average working hours per week over the reference period",
+    "expected" : [ "max-weekly-hours" ],
+    "top" : [ "max-weekly-hours", "overtime", "weekend-holiday-pay", "rest-between-shifts", "night-shifts" ],
+    "found" : [ "max-weekly-hours" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q10",
+    "query" : "allowance for standby duty when I might be called in",
+    "expected" : [ "on-call" ],
+    "top" : [ "on-call", "sick-leave", "rest-between-shifts", "breaks", "weekend-holiday-pay" ],
+    "found" : [ "on-call" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q11",
+    "query" : "how many days of paid holiday leave per year",
+    "expected" : [ "vacation" ],
+    "top" : [ "vacation", "weekend-holiday-pay", "sick-leave", "night-shifts", "breaks" ],
+    "found" : [ "vacation" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q12",
+    "query" : "who is allowed to work as a barista on a shift",
+    "expected" : [ "skills-training" ],
+    "top" : [ "skills-training", "breaks", "young-workers", "night-shifts", "rest-between-shifts" ],
+    "found" : [ "skills-training" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q13",
+    "query" : "what happens to the rota when someone calls in sick",
+    "expected" : [ "sick-leave" ],
+    "top" : [ "sick-leave", "vacation", "on-call", "shift-swap", "rest-between-shifts" ],
+    "found" : [ "sick-leave" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q14",
+    "query" : "premium for hours worked between 22:00 and 06:00",
+    "expected" : [ "night-shifts" ],
+    "top" : [ "night-shifts", "overtime", "weekend-holiday-pay", "max-weekly-hours", "on-call" ],
+    "found" : [ "night-shifts" ],
+    "recall" : 1.0
+  }, {
+    "id" : "q15",
+    "query" : "time off in lieu instead of overtime pay",
+    "expected" : [ "overtime" ],
+    "top" : [ "overtime", "weekend-holiday-pay", "night-shifts", "rest-between-shifts", "on-call" ],
+    "found" : [ "overtime" ],
+    "recall" : 1.0
+  } ]
+}
