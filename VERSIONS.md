@@ -1481,3 +1481,84 @@ hash and fails on a mismatch or while a row still says `pending`.
 | --- | --- | --- |
 | `all-MiniLM-L6-v2/model.onnx` | 6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452 | https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx |
 | `all-MiniLM-L6-v2/tokenizer.json` | be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037 | https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/tokenizer.json |
+
+## P25 — JSON schema validator and Spring AI MCP/chat versions (resolved 2026-12-10)
+
+### a. `com.networknt:json-schema-validator`
+
+Source URL: https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml' -UseBasicParsing
+$x=[xml]$m.Content
+$v=@($x.metadata.versioning.versions.version)
+Write-Output "STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) latest=$($x.metadata.versioning.latest)"
+$ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending)
+Write-Output "GA_count=$($ga.Count) newestGA=$($ga[0]) top6=$(($ga[0..5]) -join ', ')"
+Write-Output "last8raw=$(($v | Select-Object -Last 8) -join ', ')"
+Write-Output "lettered_count=$(@($v | Where-Object { $_ -match '[A-Za-z]' }).Count)"
+```
+
+Output:
+
+```text
+STATUS=200 count=155 release=3.0.9 latest=3.0.9
+GA_count=155 newestGA=3.0.9 top6=3.0.9, 3.0.8, 3.0.7, 3.0.6, 3.0.5, 3.0.4
+last8raw=3.0.2, 3.0.3, 3.0.4, 3.0.5, 3.0.6, 3.0.7, 3.0.8, 3.0.9
+lettered_count=0
+```
+
+155 versions, every one of them numeric (0 lettered `-M*` / `-RC*` / beta / alpha entries), so there
+is nothing to exclude: `<release>` **3.0.9** is already GA and equals the newest GA.
+Next: 3.0.8, 3.0.7, 3.0.6, 3.0.5, 3.0.4.
+
+**Version: 3.0.9**
+
+### b. Spring AI artifacts under the pinned BOM 2.1.0
+
+Both coordinates were checked at the exact URLs given - HTTP **200** for each (no 404, stop
+condition not triggered, no artifact name substituted from memory). Each metadata version list
+contains **2.1.0**, i.e. the version managed by the pinned `org.springframework.ai:spring-ai-bom`
+**2.1.0** (P24 above), and `<release>` / `<latest>` / newest GA are all 2.1.0 for both.
+
+Source URLs:
+
+- https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-starter-mcp-server-webmvc/maven-metadata.xml
+- https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-client-chat/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$urls=[ordered]@{'spring-ai-starter-mcp-server-webmvc'='https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-starter-mcp-server-webmvc/maven-metadata.xml';'spring-ai-client-chat'='https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-client-chat/maven-metadata.xml'}
+foreach($k in $urls.Keys){ try{ $m=Invoke-WebRequest $urls[$k] -UseBasicParsing; $x=[xml]$m.Content; $v=@($x.metadata.versioning.versions.version); $ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending); Write-Output "[$k] STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) latest=$($x.metadata.versioning.latest) has2.1.0=$($v -contains '2.1.0') newestGA=$($ga[0]) GA_top6=$(($ga[0..5]) -join ', ')"; Write-Output "[$k] last6raw=$(($v | Select-Object -Last 6) -join ', ')" } catch { Write-Output "[$k] ERROR=$($_.Exception.Message) status=$($_.Exception.Response.StatusCode.value__)" } }
+```
+
+Output:
+
+```text
+[spring-ai-starter-mcp-server-webmvc] STATUS=200 count=45 release=2.1.0 latest=2.1.0 has2.1.0=True newestGA=2.1.0 GA_top6=2.1.0, 2.0.3, 2.0.2, 2.0.1, 2.0.0, 1.1.8
+[spring-ai-starter-mcp-server-webmvc] last6raw=2.0.2, 2.0.3, 2.1.0-M1, 2.1.0-RC1, 2.1.0-RC2, 2.1.0
+[spring-ai-client-chat] STATUS=200 count=45 release=2.1.0 latest=2.1.0 has2.1.0=True newestGA=2.1.0 GA_top6=2.1.0, 2.0.3, 2.0.2, 2.0.1, 2.0.0, 1.1.8
+[spring-ai-client-chat] last6raw=2.0.2, 2.0.3, 2.1.0-M1, 2.1.0-RC1, 2.1.0-RC2, 2.1.0
+```
+
+- **`org.springframework.ai:spring-ai-starter-mcp-server-webmvc` = 2.1.0** (45 versions; the
+  `2.1.0-M1` / `2.1.0-RC1` / `2.1.0-RC2` pre-releases are excluded by the GA filter).
+- **`org.springframework.ai:spring-ai-client-chat` = 2.1.0** (45 versions; same GA picture).
+
+**Versions: 2.1.0 / 2.1.0** (both as managed by the pinned Spring AI BOM, see the note below)
+
+### Note: Spring AI BOM
+
+MCP server and chat client come from the Spring AI BOM (`org.springframework.ai:spring-ai-bom`
+2.1.0, P24 above): their versions are managed by that BOM import and are not pinned separately in
+the poms. `com.networknt:json-schema-validator` is not part of that BOM and is pinned on its own
+above. **No external LLM API, no API key, no account anywhere in this phase.**
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `com.networknt:json-schema-validator` | 3.0.9 | https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml |
+| `org.springframework.ai:spring-ai-starter-mcp-server-webmvc` | 2.1.0 (via Spring AI BOM) | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-starter-mcp-server-webmvc/maven-metadata.xml |
+| `org.springframework.ai:spring-ai-client-chat` | 2.1.0 (via Spring AI BOM) | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-client-chat/maven-metadata.xml |
