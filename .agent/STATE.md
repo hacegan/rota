@@ -4,37 +4,53 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P23 - LocalStack S3 artifact export + web GraphQL mode
-- **Status:** **DONE** (2026-12-10, local Windows `role: local`). Both verifiers green on **attempt 2
-  of 3**: `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`) and `verify p23` **exit 0**
-  (`17 OK / 0 WARN / 0 FAIL`). Attempt 1 of p23 failed only for the missing local LocalStack token
-  (container exit 55); fixed mechanically (`.env` -> test JVM in `scripts/test.ps1`) after Samet put
-  the token in `.env`. See "P23 DONE (2026-12-10)" below for the real output.
-- **Before this:** P23 code merged (2026-12-10, `5ead700`, PR #4
-  `p23-localstack-graphql-web`: e3feb4d feat, 8bf3f57 ci token fix, 4d6d0ce localstack ready-log
-  wait). P23 versions resolved 2026-12-08 (`fa31ea1`). P22 DONE (`fc2f3d0`).
+- **Phase:** P24 - MinIO (pgsty/silo fork) + pgvector + Spring AI (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-10, local Windows `role: local`).
+  `pgsty/silo` **RELEASE.2026-12-07T07-00-00Z** (MinIO fork - see decision below),
+  `pgvector/pgvector` **1.0.0-pg19**, `org.springframework.ai:spring-ai-bom` **2.1.0** (GA).
+  Recorded in `VERSIONS.md` ("P24"). No feature code.
+- **MinIO decision (2026-12-10, Samet):** the specified source
+  `hub.docker.com/v2/repositories/minio/minio/tags` returns **404 object not found** (repo deleted
+  from Docker Hub Sept 2026; `quay.io/minio/minio` answers 401 anonymously). Nothing was substituted
+  silently: Samet chose the publicly pullable `pgsty/silo` fork (RELEASE naming kept). Provenance
+  change is documented in VERSIONS.md P24(a); Chainguard (`latest` only) was rejected.
+- **Before this:** P23 DONE (2026-12-10; `verify p08` exit 0 and `verify p23` exit 0 on attempt 2;
+  commit `88d08db`). P22 DONE (`fc2f3d0`).
 - **Updated:** 2026-12-10
-- **Files changed (P23, local):** `scripts/test.ps1` (mechanical `.env` -> test-JVM token plumbing,
-  see below), this file. Nothing else: no API contract, solver semantics, fixture meaning or test
-  intent changed; REST mode and the REST E2E untouched (`p08` green twice).
-- **Verify command (both recorded with real output):**
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** on attempt 1 and again on attempt 2
-    (`.agent/verify_p08.out.txt` + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p23` -> attempt 1 **exit 1**
-    (`.agent/verify_p23_attempt1.out.txt` + `.exit.txt` = 1: `15 OK / 0 WARN / 2 FAIL`), attempt 2
-    **exit 0** (`.agent/verify_p23.out.txt` + `.exit.txt` = 0: `17 OK / 0 WARN / 0 FAIL`).
-- **Mechanical fix (only code change):** `scripts/test.ps1` exports `LOCALSTACK_AUTH_TOKEN` from the
-  repo-root `.env` into the test JVM when it is not already set - without it the documented A1 `.env`
-  path reached compose but not `AwsArtifactApiTest` (reads `System.getenv` only). Verified read-only
-  against the real `.env`: exported value equals the file value (`matches_file_value=True`), then
-  cleared; CI is unaffected (it injects the secret, and `.env` is absent there = no-op).
-- **Next action:** commit + push `.agent/STATE.md` + `scripts/test.ps1`
-  (`chore: local verify P23 [P23]`), no force push. Then the next roadmap phase (P24).
+- **Files changed (P24, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve minio, pgvector, spring ai versions [P24]`). Then P24 implementation (Opus).
 
-  Note: during attempt 1's diagnosis a temporary dummy line was appended to `.env` and then removed;
-  because Samet's token line had no trailing newline the two lines were glued, so the removal also
-  dropped his token. He re-added it (2026-12-10, 22 keys). `.env` is never written by the agent again
-  and never committed (`git check-ignore .env` confirms).
+  Notes recorded: ONNX Runtime and DJL tokenizers arrive transitively via `spring-ai-transformers`.
+  `.env` incident from P23 stands: the agent never writes `.env` and never commits it.
+
+## P24 version resolution (2026-12-10)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `88d08db`.
+
+```text
+[minio/minio]     404 object not found (Invoke-RestMethod / Invoke-WebRequest / webfetch)
+[quay minio]      401 Unauthorized (anonymous)   docker manifest inspect -> denied
+[pgsty/silo]      count=60 stable_count=9 newest_stable=RELEASE.2026-12-07T07-00-00Z
+[pgvector pg19]   count=100 stable_pg19_exact=1.0.0-pg19, 0.8.7-pg19 highest=1.0.0-pg19
+[spring-ai-bom]   STATUS=200 count=47 release=2.1.0 GA_count=24 newestGA=2.1.0
+```
+
+- **MinIO:** specified Docker Hub source is gone (404; whole repo deleted Sept 2026, quay
+  auth-walled). STOP-and-ask was triggered; Samet chose `pgsty/silo` fork
+  `RELEASE.2026-12-07T07-00-00Z` (9 stable RELEASE tags; `latest`/`distroless`/arch variants
+  excluded). Fork provenance documented - not official `minio/minio`.
+- **pgvector:** pg19 exists, no stop, no PostgreSQL downgrade. Exact filter
+  `^\d+\.\d+\.\d+-pg19$` -> `1.0.0-pg19` (next `0.8.7-pg19`); floating `pg19` and
+  `-trixie`/`-bookworm` variants excluded.
+- **Spring AI:** HTTP 200, `<release>` 2.1.0 already GA (24 GA; `2.1.0-M1/RC1/RC2` excluded).
+  GA exists, no stop. Next GA: 2.0.3.
+
+Note recorded: ONNX Runtime and DJL tokenizers arrive transitively via `spring-ai-transformers`.
+
+Full commands and outputs: `VERSIONS.md` section "P24 - MinIO (pgsty/silo fork), pgvector and
+Spring AI versions (resolved 2026-12-10)". No feature code; no build, test or cluster command.
 
 ## P23 DONE (2026-12-10, local Windows `role: local`)
 
