@@ -11,7 +11,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.output.Slf4jLogConsumer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -22,7 +24,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -48,9 +49,13 @@ class AwsArtifactApiTest {
     static final GenericContainer<?> LOCALSTACK = new GenericContainer<>(DockerImageName.parse(LOCALSTACK_IMAGE))
             .withExposedPorts(4566)
             .withEnv("SERVICES", "s3")
-            .waitingFor(Wait.forHttp("/_localstack/health").forPort(4566)
-                    .forResponsePredicate(body -> Pattern.compile("\"s3\"\\s*:\\s*\"(available|running)\"").matcher(body).find())
-                    .withStartupTimeout(Duration.ofMinutes(3)));
+            // Stream LocalStack's own output into the test log: a failed start removes the container, so
+            // getLogs() afterwards is empty (CI run 48051889968).
+            .withLogConsumer(new Slf4jLogConsumer(LoggerFactory.getLogger("localstack")).withPrefix("localstack"))
+            // Ready = LocalStack's own "Ready." line (as `docker run` prints it on the local PC). The HTTP health
+            // probe got only "Connection reset" in CI run 48051889968; the log line does not depend on the
+            // port proxy. 5 minutes: the first start activates the license and loads the 2026.x plugins.
+            .waitingFor(Wait.forLogMessage("(?s).*\\bReady\\.\\s*", 1).withStartupTimeout(Duration.ofMinutes(5)));
 
     static {
         // LocalStack 2026.x needs an account token (QUESTIONS.md P23 A1). It comes from the environment only:
