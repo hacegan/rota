@@ -5,35 +5,229 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P23 - LocalStack S3 artifact export + web GraphQL mode
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-08, company Claude sandbox; files only - nothing
-  compiled, started, tested, committed or run). Not DONE: only local Windows runs `verify p23` and
-  marks DONE.
-- **Before this:** P23 versions resolved (2026-12-08, commit `fa31ea1`: localstack/localstack 2026.11.2,
-  software.amazon.awssdk:bom 2.60.1). P22 DONE (`fc2f3d0`).
-- **Updated:** 2026-12-08
-- **Files changed (P23):**
-  - new: `platform/compose/localstack.yml`; application `ArtifactStore`, `ArtifactStoreException`,
-    `ArtifactNotFoundException`, `RosterArtifact`, `ExportRoster`, `DownloadArtifact` + `ArtifactUseCasesTest`;
-    `aws/` (pom, `AwsConfiguration`, `S3ArtifactStore`, `AwsEndpointGuardTest`, `AwsArchitectureTest`);
-    bootstrap `ArtifactController`, `application-aws.properties`, `AwsArtifactApiTest`,
-    `AwsArtifactStoreDownTest`; `web/lib/graphql.ts`; `e2e/playwright.graphql.config.ts`,
-    `e2e/tests-graphql/graphql.spec.ts`; `scripts/verify_p23.ps1`;
-    `docs/adr/0010-localstack-only-and-web-dual-api-mode.md`;
-  - changed: `pom.xml` (module aws, AWS SDK BOM), `bootstrap/pom.xml`, `RotaConfiguration.java`,
-    `ApiExceptionHandler.java`, `ErrorResponse.java`, `WebCorsConfiguration.java` (/graphql under bff),
-    `DefaultProfileWiringTest.java`, domain `ArchitectureTest.java`, `ApplicationArchitectureTest.java`,
-    `docs/contracts/openapi/rota.yaml`, `web/lib/api.ts`, `web/app/roster-demo.tsx`, `e2e/package.json`
-    (script test:graphql), `scripts/dev-up.ps1`, `scripts/dev-down.ps1` (-Stack localstack),
-    `scripts/verify.ps1` (p23), `docs/plan/ROADMAP.md` (P23; old P23 -> P27), `.agent/QUESTIONS.md`
-    (P23 A1-A9, B1-B7), `.agent/HANDOFF.md`, this file.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p23` (local Windows; Docker, node/npm).
-  Regression: `verify.ps1 p08` (REST E2E), `verify.ps1 p22`, `verify.ps1 p19` (xplat). No output yet.
-- **CI fix 2026-12-08 (PR p23-localstack-graphql-web, run 48047087466 red):** AwsArtifactApiTest could not
-  start LocalStack (A1). Changed: `.github/workflows/ci.yml` (test step env LOCALSTACK_AUTH_TOKEN from the
-  repository secret), `AwsArtifactApiTest.java` (clear failure with container logs), `.env.example`
-  (empty placeholder), QUESTIONS P23 A1. Samet adds the secret in GitHub.
-- **Next action:** local Windows: run `verify p23` (+ p08, p22), record the real output here, resolve A1
-  if LocalStack asks for a token, then ship through a PR (main is protected) and mark DONE.
+- **Status:** **DONE** (2026-12-10, local Windows `role: local`). Both verifiers green on **attempt 2
+  of 3**: `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`) and `verify p23` **exit 0**
+  (`17 OK / 0 WARN / 0 FAIL`). Attempt 1 of p23 failed only for the missing local LocalStack token
+  (container exit 55); fixed mechanically (`.env` -> test JVM in `scripts/test.ps1`) after Samet put
+  the token in `.env`. See "P23 DONE (2026-12-10)" below for the real output.
+- **Before this:** P23 code merged (2026-12-10, `5ead700`, PR #4
+  `p23-localstack-graphql-web`: e3feb4d feat, 8bf3f57 ci token fix, 4d6d0ce localstack ready-log
+  wait). P23 versions resolved 2026-12-08 (`fa31ea1`). P22 DONE (`fc2f3d0`).
+- **Updated:** 2026-12-10
+- **Files changed (P23, local):** `scripts/test.ps1` (mechanical `.env` -> test-JVM token plumbing,
+  see below), this file. Nothing else: no API contract, solver semantics, fixture meaning or test
+  intent changed; REST mode and the REST E2E untouched (`p08` green twice).
+- **Verify command (both recorded with real output):**
+  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** on attempt 1 and again on attempt 2
+    (`.agent/verify_p08.out.txt` + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p23` -> attempt 1 **exit 1**
+    (`.agent/verify_p23_attempt1.out.txt` + `.exit.txt` = 1: `15 OK / 0 WARN / 2 FAIL`), attempt 2
+    **exit 0** (`.agent/verify_p23.out.txt` + `.exit.txt` = 0: `17 OK / 0 WARN / 0 FAIL`).
+- **Mechanical fix (only code change):** `scripts/test.ps1` exports `LOCALSTACK_AUTH_TOKEN` from the
+  repo-root `.env` into the test JVM when it is not already set - without it the documented A1 `.env`
+  path reached compose but not `AwsArtifactApiTest` (reads `System.getenv` only). Verified read-only
+  against the real `.env`: exported value equals the file value (`matches_file_value=True`), then
+  cleared; CI is unaffected (it injects the secret, and `.env` is absent there = no-op).
+- **Next action:** commit + push `.agent/STATE.md` + `scripts/test.ps1`
+  (`chore: local verify P23 [P23]`), no force push. Then the next roadmap phase (P24).
+
+  Note: during attempt 1's diagnosis a temporary dummy line was appended to `.env` and then removed;
+  because Samet's token line had no trailing newline the two lines were glued, so the removal also
+  dropped his token. He re-added it (2026-12-10, 22 keys). `.env` is never written by the agent again
+  and never committed (`git check-ignore .env` confirms).
+
+## P23 DONE (2026-12-10, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `fa31ea1..5ead700` (PR #4
+`p23-localstack-graphql-web`), `PULL_EXIT=0`, working tree clean. Prereqs: Docker `29.10.1`, no
+containers, no kind clusters, ports 8080 and 3000 free.
+
+Attempt 2 of 3 (attempt 1 below): the only failure was the missing local LocalStack token; Samet
+added `LOCALSTACK_AUTH_TOKEN` to the repo-root `.env`, and the mechanical fix in `scripts/test.ps1`
+exports it into the test JVM. Nothing about API contracts, solver semantics, fixtures or test intent
+changed; REST mode and the REST E2E were not touched.
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (attempt 2, same as attempt 1)
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+  ok 1 [chromium] solve mini: grid renders with 14 assigned cells and a feasible score (5.3s)
+  ok 2 [chromium] solve tight: unassigned seats panel shows reasons (3.7s)
+  ok 3 [chromium] sick repair: changed cells highlighted, change list visible, screenshot (3.7s)
+  3 passed (24.7s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+P08_EXIT=0
+```
+
+### p23 - `pwsh -NoProfile -File scripts/verify.ps1 p23` -> **exit 0** (attempt 2 of 3)
+
+```text
+OK    layout     aws module before bootstrap; ArtifactStore port + use cases; S3 adapter; endpoints; compose; web GraphQL mode; GraphQL E2E; ADR 0010
+OK    pins       localstack/localstack:2026.11.2; software.amazon.awssdk:bom 2.60.1
+OK    noaws      endpoint override + path style + test credentials; AWS domains refused; profile aws only
+OK    compose    localstack.yml: s3 only, 127.0.0.1:4566, rota-localstackdata, healthcheck; compose config OK; dev-up/dev-down -Stack localstack
+OK    contract   rota.yaml: exportRoster, downloadArtifact, RosterArtifact, ArtifactDownload, two new error codes
+OK    web        NEXT_PUBLIC_API_MODE rest|graphql (default rest), native fetch, no new npm deps; REST E2E untouched
+OK    docker     daemon reachable
+OK    build      mvnw -q -DskipTests package
+OK    test       mvnw -q test (all modules)
+OK    s3tests    tests 1-3: export + presigned same bytes; 404s; LocalStack down -> 503, roster kept
+OK    wiring     default profile unchanged (no S3 client, store, use cases or endpoints); REST API green
+OK    archunit   test 5: domain/application without AWS SDK; aws adapter isolated
+OK    archrules  AWS SDK and aws module rules present in domain + application
+OK    web-npm    npm ci (web)
+OK    e2e-npm    npm ci (e2e)
+OK    browser    npx playwright install chromium
+  ok 1 [graphql] graphql mode: solve mini renders 14 assigned cells and a feasible score (5.7s)
+  ok 2 [graphql] graphql mode: sick repair highlights the change S06#0 E2 -> E3 (3.7s)
+  2 passed (21.1s)
+OK    e2e-gql    test 4: GraphQL mode solve mini + sick repair (API profile bff, web NEXT_PUBLIC_API_MODE=graphql)
+
+P23 verify: 17 OK, 0 WARN, 0 FAIL
+P23 verify passed.
+P23_EXIT=0
+```
+
+LocalStack started for real this time (the two previously failing checks are green):
+
+```text
+OK    test       mvnw -q test (all modules)
+OK    s3tests    tests 1-3: export + presigned same bytes; 404s; LocalStack down -> 503, roster kept
+```
+
+The `IllegalStateException: db password=secret` line in the log is the intentional negative test in
+`SecurityHardeningTest` (the response must not leak internals) - the test passed, as in P22.
+
+### Captures, cleanup, state
+
+```text
+.agent/verify_p08.out.txt             1820 bytes    .exit.txt = 0   (attempt 2)
+.agent/verify_p23.out.txt           457881 bytes    .exit.txt = 0   (attempt 2, passing run = plain name)
+.agent/verify_p23_attempt1.out.txt  471647 bytes    .exit.txt = 1   (failure record)
+docker ps -a                      -> (no containers)
+kind get clusters                 -> No kind clusters found.
+git check-ignore .env             -> .env            (never staged, never committed)
+git status --porcelain            -> .agent/STATE.md, scripts/test.ps1   (the two files to commit)
+```
+
+**P23 is DONE.** Attempts used: p08 = 2 (both exit 0), p23 = 2 of 3.
+
+## P23 verify attempt 1 (2026-12-10, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `fa31ea1..5ead700` (PR #4
+`p23-localstack-graphql-web`), `PULL_EXIT=0`, working tree clean. Prereqs before the run: Docker
+`29.10.1`, no containers, no kind clusters, ports 8080 and 3000 free.
+
+### p08 - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0**
+
+```text
+OK    layout             e2e/ config, tests, .gitignore; web/
+OK    versions           @playwright/test 1.65.1 (VERSIONS.md)
+OK    tools              node v26.13.1
+OK    ports              8080 and 3000 free
+OK    build              scripts/build.ps1 (API jar)
+OK    web-npm            npm ci (web)
+OK    e2e-npm            npm ci (e2e)
+OK    browser            npx playwright install chromium
+  ok 1 [chromium] solve mini: grid renders with 14 assigned cells and a feasible score (5.4s)
+  ok 2 [chromium] solve tight: unassigned seats panel shows reasons (3.6s)
+  ok 3 [chromium] sick repair: changed cells highlighted, change list visible, screenshot (3.6s)
+  3 passed (21.1s)
+OK    e2e                playwright test: mini, tight, sick repair
+OK    screenshot         docs/demo/rota-demo.png (73.251 bytes)
+
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08 verify passed.
+P08_EXIT=0
+```
+
+REST mode and the REST E2E are intact - nothing about them was touched.
+
+### p23 - `pwsh -NoProfile -File scripts/verify.ps1 p23` -> **exit 1** (attempt 1 of 3)
+
+```text
+OK    layout     aws module before bootstrap; ArtifactStore port + use cases; S3 adapter; endpoints; compose; web GraphQL mode; GraphQL E2E; ADR 0010
+OK    pins       localstack/localstack:2026.11.2; software.amazon.awssdk:bom 2.60.1
+OK    noaws      endpoint override + path style + test credentials; AWS domains refused; profile aws only
+OK    compose    localstack.yml: s3 only, 127.0.0.1:4566, rota-localstackdata, healthcheck; compose config OK; dev-up/dev-down -Stack localstack
+OK    contract   rota.yaml: exportRoster, downloadArtifact, RosterArtifact, ArtifactDownload, two new error codes
+OK    web        NEXT_PUBLIC_API_MODE rest|graphql (default rest), native fetch, no new npm deps; REST E2E untouched
+OK    docker     daemon reachable
+OK    build      mvnw -q -DskipTests package
+FAIL  test       exit 1
+FAIL  s3tests    bootstrap dev.rota.bootstrap.AwsArtifactApiTest.txt: Tests run: 2, Failures: 0, Errors: 2, Skipped: 0, Time elapsed: 303.0 s <<< FAILURE!
+                 exportWritesObjectAndPresignedDownloadReturnsSameBytes -> ExceptionInInitializerError
+                 missingRosterOrArtifactIsNotFound -> NoClassDefFoundError (same class initializer)
+OK    wiring     default profile unchanged (no S3 client, store, use cases or endpoints); REST API green
+OK    archunit   test 5: domain/application without AWS SDK; aws adapter isolated
+OK    archrules  AWS SDK and aws module rules present in domain + application
+OK    web-npm    npm ci (web)
+OK    e2e-npm    npm ci (e2e)
+OK    browser    npx playwright install chromium
+  ok 1 [graphql] graphql mode: solve mini renders 14 assigned cells and a feasible score (5.9s)
+  ok 2 [graphql] graphql mode: sick repair highlights the change S06#0 E2 -> E3 (3.8s)
+  2 passed (23.8s)
+OK    e2e-gql    test 4: GraphQL mode solve mini + sick repair (API profile bff, web NEXT_PUBLIC_API_MODE=graphql)
+
+P23 verify: 15 OK, 0 WARN, 2 FAIL
+P23 verify FAILED.
+P23_EXIT=1
+```
+
+Surefire root cause (verbatim):
+
+```text
+java.lang.IllegalStateException: LocalStack localstack/localstack:2026.11.2 did not start and
+LOCALSTACK_AUTH_TOKEN is not set (QUESTIONS.md P23 A1). Last container log lines:
+Caused by: java.lang.IllegalStateException: Wait strategy failed. Container exited with code 55
+Caused by: ContainerLaunchException: Timed out waiting for log output matching '(?s).*\bReady\.\s*'
+```
+
+### Diagnosis (proved, not assumed)
+
+Direct reproduction outside the test:
+
+```text
+docker run --rm --name ls-probe -e SERVICES=s3 localstack/localstack:2026.11.2
+...
+LocalStack returning with exit code 55. Reason:
+License activation failed!  Reason: No credentials were found in the environment.
+Please set the LOCALSTACK_AUTH_TOKEN variable to a valid auth token.
+LS_EXIT=55
+```
+
+Token availability on this machine - all empty:
+
+```text
+process=False   user=False   machine=False
+.env LOCALSTACK lines = 0        (21 keys present at attempt 1, no LOCALSTACK line; Samet added the
+                                 token later on 2026-12-10 -> 22 keys, value length 39)
+scripts/env.ps1 does not load .env (no reference); verify_p23.ps1:202 uses .env only for docker compose config
+```
+
+CI contrast: `gh run list` -> `48498148484 completed success Merge pull request #4 ...` and
+`ci.yml:53 LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}`. GitHub never returns secret
+values, so the CI token cannot be read back for local use.
+
+Conclusion: the only failing root cause is the **missing local credential** (QUESTIONS.md P23 A1,
+explicitly Samet's decision: token locally, or pin an image that starts without one). 15 of 17 checks
+passed, including `e2e-gql` (the GraphQL E2E) and `wiring` (default profile unchanged) - the REST mode
+and REST E2E (`p08`, exit 0) were not touched.
+
+Captures: `.agent/verify_p08.out.txt` (2031 bytes) / `.exit.txt` = 0;
+`.agent/verify_p23.out.txt` / `.exit.txt` = 1. Attempts used: 1 of 3 (attempts 2-3 not spent on a
+deterministic identical failure - no code change could make them pass without a token).
 
 ## P23 version resolution (2026-12-08, previous "Current")
 
