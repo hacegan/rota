@@ -10,6 +10,7 @@ import dev.rota.application.RepairSickCall;
 import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
+import dev.rota.application.SolverPool;
 import dev.rota.application.UnitOfWork;
 import dev.rota.ai.AiConfiguration;
 import dev.rota.aws.AwsConfiguration;
@@ -24,6 +25,7 @@ import dev.rota.saga.SagaConfiguration;
 import dev.rota.search.SearchConfiguration;
 import dev.rota.solver.RosterRepairer;
 import dev.rota.solver.RosterSolver;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -75,6 +77,9 @@ import java.time.Duration;
  *   <li>{@code ai} (P25): Spring AI layer without an external model (ADR 0013): POST /api/ai/explain,
  *       POST /api/ai/propose-rule, MCP server on /mcp for loopback clients ({@link AiConfiguration},
  *       {@link AiController}, {@link McpLoopbackFilter}). Profile group: {@code ai} also activates {@code rag}.</li>
+ *   <li>{@code resilience} (P27): bounded platform-thread solver pool, request context (ScopedValue) per
+ *       request, and with {@code postgres} a circuit breaker in front of the roster store
+ *       ({@link ResilienceConfiguration}).</li>
  *   <li>{@code llmobs} (P26): every AI interaction as GenAI spans to a self-hosted Langfuse; LangSmith only by
  *       explicit opt-in ({@link LlmObservabilityConfiguration}, component-scanned like ObservabilityConfiguration; ADR 0014). Use as {@code ai,llmobs}.</li>
  * </ul>
@@ -108,8 +113,9 @@ public class RotaConfiguration {
     }
 
     @Bean
-    SolverSchedulingAdapter schedulingAdapter(RosterSolver rosterSolver) {
-        return new SolverSchedulingAdapter(rosterSolver, new RosterRepairer(rosterSolver));
+    SolverSchedulingAdapter schedulingAdapter(RosterSolver rosterSolver, ObjectProvider<SolverPool> solverPool) {
+        // P27: profile resilience supplies a bounded platform-thread pool; otherwise the caller's thread (unchanged).
+        return new SolverSchedulingAdapter(rosterSolver, new RosterRepairer(rosterSolver), solverPool.getIfAvailable(SolverPool::direct));
     }
 
     /** Default storage; replaced by the PostgreSQL adapter under profile {@code postgres}. */

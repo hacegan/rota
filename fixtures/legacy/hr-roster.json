@@ -1,0 +1,48 @@
+{
+  "exportHeader": { "system": "HRX", "version": "2.3", "generated": "2026-11-20T17:45:00+03:00" },
+  "site": { "siteCode": "IST-KDK-01", "tz": "Europe/Istanbul", "costCentre": "4711" },
+  "staff": [
+    {
+      "personnelNo": "P-1001", "fullName": "Deniz Arslan", "qualifications": ["BAR", "CSH"],
+      "weeklyCap": "40h", "contractHrs": "40h", "payGrade": "G3",
+      "availableDays": [
+        { "day": "23.11.2026", "from": "07:00", "to": "24:00" },
+        { "day": "24.11.2026", "from": "07:00", "to": "24:00" }
+      ]
+    },
+    {
+      "personnelNo": "P-1002", "fullName": "Ece Yalcin", "qualifications": ["CSH"],
+      "weeklyCap": "30h", "contractHrs": "30h",
+      "availableDays": [
+        { "day": "23.11.2026", "from": "07:00", "to": "24:00" },
+        { "day": "24.11.2026", "from": "07:00", "to": "24:00" }
+      ]
+    },
+    {
+      "personnelNo": "P-1003", "fullName": "Mert Koc", "qualifications": ["SUP", "BAR"],
+      "weeklyCap": "40h", "contractHrs": "32h",
+      "availableDays": [
+        { "day": "23.11.2026", "from": "20:00", "to": "08:00" }
+      ]
+    },
+    {
+      "personnelNo": "P-1004", "fullName": "Selin Kaya", "qualifications": ["BAR", "CSH"],
+      "weeklyCap": "40h", "contractHrs": "24h",
+      "availableDays": [
+        { "day": "23.11.2026", "from": "07:00", "to": "24:00" },
+        { "day": "24.11.2026", "from": "07:00", "to": "24:00" }
+      ]
+    }
+  ],
+  "dutySlots": [
+    { "slotRef": "D-01", "day": "23.11.2026", "from": "08:00", "to": "14:00", "needs": "BAR", "headcount": 1 },
+    { "slotRef": "D-02", "day": "23.11.2026", "from": "14:00", "to": "20:00", "needs": "CSH", "headcount": 1 },
+    { "slotRef": "D-03", "day": "23.11.2026", "from": "22:00", "to": "06:00", "needs": "SUP", "headcount": 1 },
+    { "slotRef": "D-04", "day": "24.11.2026", "from": "08:00", "to": "14:00", "needs": "BAR", "headcount": 1 },
+    { "slotRef": "D-05", "day": "24.11.2026", "from": "14:00", "to": "24:00", "needs": "CSH", "headcount": 1 },
+    { "slotRef": "D-06", "day": "23.11.2026", "from": "08:00", "to": "14:00", "needs": "CSH", "headcount": 1 }
+  ],
+  "absences": [
+    { "personnelNo": "P-1004", "day": "24.11.2026", "from": "00:00", "to": "24:00", "reasonCode": "SICK" }
+  ]
+}

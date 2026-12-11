@@ -4,24 +4,29 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P27 - Gateway (Spring Cloud) + ACL + Gatling (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-11, local Windows `role: local`).
-  `spring-cloud-dependencies` **2025.1.5** (chosen train - see decision below); both Gateway
-  starters exist (HTTP 200: webmvc starter 5.0.5-era line present / newest overall 5.1.0; reactor
-  starter 4.3.5); `gatling-maven-plugin` **4.22.4**; `gatling-charts-highcharts` **3.16.1**.
-  `StructuredTaskScope` is **still preview in JDK 27 - not used**. Recorded in `VERSIONS.md` ("P27").
-  No feature code.
-- **Spring Cloud decision (2026-12-11, Samet):** newest GA train 2026.0.0 declares only
-  `Boot >=4.2.0-M1` in start.spring.io's `bom-ranges` mapping, so it does not declare compatibility
-  with pinned Boot 4.1.2 - stop condition triggered and asked. Samet chose **2025.1.5**
-  (`Boot >=4.0.0 and <4.2.0-M1`, includes 4.1.2). No train was guessed.
-- **Before this:** P26 DONE (2026-12-11, attempt 1 all-zero; commit `22806a4`). P25 DONE (`4372845`).
+- **Phase:** P27 - API gateway, anti-corruption layer, explicit concurrency, perf gate, chaos drills,
+  HARD-PROBLEMS.md, ADR 0016/0017
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Nothing compiled, run or
+  committed. Not DONE: local Windows runs `verify p27` and marks DONE.
+- **Before this:** P27 versions resolved (`b199f21`); P26 DONE (`22806a4`).
 - **Updated:** 2026-12-11
-- **Files changed (P27, local):** `VERSIONS.md`, this file.
-- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve gateway, acl, gatling versions [P27]`). Then P27 implementation (Opus).
-
+- **Files changed (P27):**
+  - new modules `acl/` (translator, legacy model, contract + ArchUnit tests) and `gateway/` (Spring
+    Cloud Gateway Server WebMVC, Redis rate limit, edge filter, breaker, tests); root `pom.xml` modules;
+    `perf/` (Gatling, outside the reactor); `fixtures/legacy/`
+  - application: `RequestContext`, `SolverPool`, `SolverBusyException`, `StorageUnavailableException`,
+    `SolverPoolTest`, ApplicationArchitectureTest
+  - bootstrap: `ResilienceConfiguration`, `RequestContextFilter`, `StorageCircuitBreaker`,
+    `CircuitBreaking*` decorators, `application-resilience.properties`, SolverSchedulingAdapter,
+    RotaConfiguration, ApiExceptionHandler, ErrorResponse, pom; chaos tests; DefaultProfileWiringTest
+  - persistence: `PersistenceConfiguration` (optional connection timeout)
+  - bff: `RosterFanOut`, controller + config, `RosterFanOutTest`; GraphQL + OpenAPI contracts
+  - domain ArchitectureTest
+  - scripts: `verify_p27.ps1`, `verify.ps1` (p27), `run-gateway.ps1`, `perf-test.ps1`, `chaos-*.ps1`
+  - docs: ADR 0016, ADR 0017, `HARD-PROBLEMS.md`, `docs/perf/README.md`, ROADMAP (P27; old P27 -> P31)
+  - `.agent/QUESTIONS.md` (P27 G1-G9, D1-D5), `.agent/HANDOFF.md`, this file
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p27` (plus regression p08, p24, p25, p26).
+- **Next action:** PR from the company PC, then local verify (HANDOFF.md).
 ## P27 version resolution (2026-12-11)
 
 `git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `22806a4`.
