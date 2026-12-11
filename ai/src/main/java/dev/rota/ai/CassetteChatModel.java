@@ -28,6 +28,9 @@ import java.util.Map;
  */
 public final class CassetteChatModel implements ChatModel {
 
+    /** Model id reported in telemetry (gen_ai.request.model); not a real model, a set of recordings. */
+    public static final String MODEL_ID = "rota-cassette-v1";
+
     private final Map<String, String> responses;
 
     public CassetteChatModel(Map<String, String> responses) {

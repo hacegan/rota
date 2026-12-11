@@ -26,6 +26,9 @@
     -Stack localstack stop + remove localstack only          (P23)
     -Stack minio    stop + remove minio only                 (P24)
     -Stack vector   stop + remove vector-db only             (P24)
+    -Stack llmobs   stop + remove langfuse-web, langfuse-worker, langfuse-bucket, clickhouse, langfuse-redis,
+                    langfuse-db (P26); MinIO and its bucket stay; volumes rota-langfusedbdata,
+                    rota-langfuseredisdata, rota-clickhousedata, rota-clickhouselogs kept
     -Stack redis    stop + remove redis only                 (P12)
     -Stack connect  stop + remove connect only
     -Stack kafka    stop + remove connect and kafka          (connect cannot run without Kafka)
@@ -39,7 +42,7 @@
   WAL is retained until Connect resumes (QUESTIONS.md P11 T6).
 
 .PARAMETER Stack
-  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | minio | vector | all. Default postgres (P09 behaviour).
+  postgres | kafka | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | minio | vector | llmobs | all. Default postgres (P09 behaviour).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/dev-down.ps1
@@ -47,7 +50,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector', 'all')]
+    [ValidateSet('postgres', 'kafka', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector', 'llmobs', 'all')]
     [string]$Stack = 'postgres'
 )
 
@@ -72,6 +75,7 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'localstack.yml'),
     '-f', (Join-Path $composeDir 'minio.yml'),
     '-f', (Join-Path $composeDir 'vector.yml'),
+    '-f', (Join-Path $composeDir 'llmobs.yml'),
     # P18: activating the profile starts nothing here (stop/rm/down only); it makes the quality services visible
     '--profile', 'quality')
 $envFile = Join-Path $repoRoot '.env'
@@ -89,7 +93,7 @@ if ($Stack -eq 'all') {
         Write-Host "docker compose down failed (exit $LASTEXITCODE)." -ForegroundColor Red
         exit $LASTEXITCODE
     }
-    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata, rota-localstackdata, rota-miniodata, rota-vectordata, the obs, obs2 and quality volumes kept.' -ForegroundColor Green
+    Write-Host 'All stopped; volumes rota-pgdata, rota-kafkadata, rota-redisdata, rota-esdata, rota-mongodata, rota-rabbitdata, rota-localstackdata, rota-miniodata, rota-vectordata, the obs, obs2, quality and llmobs volumes kept.' -ForegroundColor Green
     exit 0
 }
 
@@ -106,6 +110,7 @@ $services = @{
     localstack = @('localstack')
     minio    = @('minio')
     vector   = @('vector-db')
+    llmobs   = @('langfuse-web', 'langfuse-worker', 'langfuse-bucket', 'clickhouse', 'langfuse-redis', 'langfuse-db')
     kafka    = @('connect', 'kafka')
     postgres = @('connect', 'postgres')
 }[$Stack]

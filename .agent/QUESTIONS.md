@@ -1728,3 +1728,72 @@ Q1-Q7 are mechanical and stay inside the named class.
 - **T8 verify_p23 / verify_p24 harmonized**: both scan the default-path S3 tests and ci.yml for
   `LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack`.
 - **T9 ROADMAP**: the proposed "P25 — Scale & performance + release hygiene" becomes **P29**.
+
+## P26 — LLM observability, self-hosted Langfuse, eval export (2026-12-11)
+
+### R0. RESOLVED: opencode's verify_p24 "nokey" harmonization (commit 4372845), reviewed 2026-12-11
+
+opencode changed `scripts/verify_p24.ps1` "nokey" in two places. Review by the company Claude sandbox:
+
+1. **Base properties check: confirmed correct.** It removes exactly the line
+   `spring.ai.mcp.server.enabled=false` (anchored, whole line) before testing application.properties for
+   `rota.knowledge.` / `spring.ai.`. Every other such line still fails; the removed line is itself
+   required by verify_p25 "profile". Not weakened. Kept unchanged.
+2. **POM pattern: correct in intent, but it dropped the blanket `spring-ai-starter` ban.** The new
+   pattern `spring-ai-(starter-model|openai|...|google)` let any non-model starter through (for example a
+   vector-store or MCP-client starter, which would auto-configure in the default profile, exactly what
+   P24 / ADR 0012 forbid). Tightened, not weakened: both verify_p24 and verify_p25 now use
+   `spring-ai-starter-(?!mcp-server-webmvc(?![\w-]))|spring-ai-(openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)`:
+   exactly one starter is allowed (the MCP server, ADR 0013), every other starter and every named
+   provider module still fails; `google` from opencode's version is kept. Current poms contain only
+   `spring-ai-starter-mcp-server-webmvc`, so both scripts stay green.
+
+Status: **resolved** (harmonization confirmed; the pattern is now the same in both scripts and at least
+as strict as P24's original).
+
+### L. UNVERIFIED (check on the first local run of verify p26)
+
+- **L1 Langfuse 4.97.0 configuration** (llmobs.yml), taken from the Langfuse v3 self-hosting docs:
+  `LANGFUSE_INIT_ORG_ID|ORG_NAME|PROJECT_ID|PROJECT_NAME|PROJECT_PUBLIC_KEY|PROJECT_SECRET_KEY|USER_EMAIL|
+  USER_NAME|USER_PASSWORD`, `AUTH_DISABLE_SIGNUP`, `NEXTAUTH_URL|SECRET`, `SALT`, `ENCRYPTION_KEY` (64 hex),
+  `CLICKHOUSE_MIGRATION_URL|URL|USER|PASSWORD|CLUSTER_ENABLED`, `LANGFUSE_S3_EVENT_UPLOAD_*`,
+  `LANGFUSE_S3_MEDIA_UPLOAD_*`, `LANGFUSE_S3_BATCH_EXPORT_ENABLED`, `REDIS_HOST|PORT|AUTH|TLS_ENABLED`,
+  `TELEMETRY_ENABLED`. If 4.x renamed one, fix llmobs.yml only. Also: does init accept a secret key
+  without the `sk-lf-` prefix (placeholder `change-me-langfuse-secret`)? If not, put an `sk-lf-...` value
+  in .env (never in tracked files).
+- **L2 Bucket init**: the pgsty/silo image has `/bin/sh` and `mc` (`mc alias set`, `mc mb --ignore-existing`).
+  If not, create bucket `langfuse` once through the MinIO console (127.0.0.1:9001) and record it.
+- **L3 Healthchecks**: busybox `wget` inside langfuse / langfuse-worker images; worker `/api/health` on
+  3030; web `/api/public/health`. dev-up.ps1 probes web and worker from the host, so only
+  `docker compose ps` depends on the in-container checks. ClickHouse `wget` from the official compose.
+- **L4 Langfuse public API** (verify_p26, llm-eval-export.ps1): `GET /api/public/traces/{id}` with
+  `observations` and `scores`, `GET /api/public/observations?traceId=`, `POST /api/public/scores`
+  (`id`, `traceId`, `name`, `value`, `dataType` NUMERIC|BOOLEAN, `comment`), `POST /api/public/ingestion`
+  (`trace-create`). verify_p26 also tries `/api/public/v2/scores`.
+- **L5 OTLP ingestion**: `POST /api/public/otel/v1/traces` with Basic auth (public:secret), protobuf;
+  span attributes `langfuse.trace.name` and `langfuse.observation.type` (agent, generation, tool,
+  guardrail) and `gen_ai.request.model` mapped by Langfuse; the OTel trace id becomes the Langfuse trace id.
+- **L6 LangSmith OTLP**: endpoint `https://api.smith.langchain.com/otel/v1/traces`, headers `x-api-key`,
+  `Langsmith-Project`. Only relevant when someone opts in; never exercised by verify.
+- **L7 OpenTelemetry SDK** (bootstrap): `SdkTracerProviderBuilder.setIdGenerator`, `SpanBuilder.setStartTimestamp(Instant)`,
+  `Span.end(Instant)`, `OtlpHttpSpanExporter.builder().addHeader(..)`; `opentelemetry-sdk-testing`
+  managed by Spring Boot's OpenTelemetry BOM (LlmObsTelemetryTest).
+- **L8 Postgres 19 for Langfuse**: Langfuse's Prisma migrations on PostgreSQL 19 (VERSIONS.md pin shared
+  with postgres.yml). If they fail, record it; do not pin an unlisted image.
+- **L9 Port 3400 / 3030** free on the local machine (3000 web demo, 3001 Grafana, 3010 GraphQL E2E, 3100 Loki).
+
+### M. P26 decisions
+
+- **M1** OpenTelemetry stays out of the `ai` module: `AiTrace` (no text fields at all) + `AiTelemetry`
+  port; adapter `LlmObsTelemetry` in bootstrap, component-scanned like ObservabilityConfiguration.
+- **M2** Own SdkTracerProvider, not Boot's tracing: only curated spans leave; HTTP spans never do.
+- **M3** Trace id = interaction id = `X-Rota-Trace-Id` (new response header on /api/ai/explain and
+  /api/ai/propose-rule in every ai profile), so verify and people can find a request in Langfuse.
+- **M4** Langfuse endpoint must be loopback (self-hosted only); LangSmith = enabled flag AND key, else off;
+  enabled without key fails startup.
+- **M5** Telemetry export is best-effort (failure logged, answer unchanged); the audit log stays fail-closed.
+  Audit entries now carry `traceId` too.
+- **M6** application-llmobs.properties has no secret defaults: keys only from the environment / .env.
+  Compose files keep `${VAR:-placeholder}` defaults like minio.yml so other stacks still parse.
+- **M7** verify_p26 smoke starts only the stacks that were not already running and stops only those.
+- **M8** ROADMAP: proposed "Web image + ingress" renumbered P26 -> P30.

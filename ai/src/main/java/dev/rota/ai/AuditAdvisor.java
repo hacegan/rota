@@ -6,6 +6,7 @@ import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.core.Ordered;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -26,16 +27,28 @@ public final class AuditAdvisor implements CallAdvisor {
     public ChatClientResponse adviseCall(ChatClientRequest request, CallAdvisorChain chain) {
         String subject = String.valueOf(request.context().getOrDefault(SUBJECT, "-"));
         String hash = CassetteChatModel.promptHash(request.prompt().getInstructions());
+        // P26: the same outcome also goes to the interaction trace (observability), when there is one.
+        AiTrace trace = request.context().get(AiTrace.CONTEXT_KEY) instanceof AiTrace t ? t : null;
+        Instant start = trace == null ? null : trace.now();
         try {
             ChatClientResponse response = chain.nextCall(request);
             audit.append("model_call", subject, "ALLOWED", "ok", Map.of("promptHash", hash));
+            step(trace, hash, start, "ALLOWED");
             return response;
         } catch (GuardrailViolationException e) {
             audit.append("model_call", subject, "BLOCKED", e.reason().code(), Map.of("promptHash", hash));
+            step(trace, hash, start, "BLOCKED");
             throw e;
         } catch (CassetteMissException e) {
             audit.append("model_call", subject, "ERROR", "cassette_miss", Map.of("promptHash", e.hash()));
+            step(trace, e.hash(), start, "ERROR");
             throw e;
+        }
+    }
+
+    private static void step(AiTrace trace, String hash, Instant start, String outcome) {
+        if (trace != null) {
+            trace.step(hash, start, outcome);
         }
     }
 

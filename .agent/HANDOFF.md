@@ -1,53 +1,44 @@
-# Handoff — P25 Spring AI layer without an external LLM (company Claude sandbox → local Windows)
+# Handoff — P26 LLM observability + eval export (company Claude sandbox → local Windows)
 
 Date: 2026-12-11. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was compiled, started, tested, committed or pushed. P24 is DONE. ADR 0013.
+Nothing was compiled, started, tested, committed or pushed. P25 is DONE. ADR 0014.
 
-## What it does
+## First: verify_p24 review (resolved)
 
-- **Module `ai`, profile `ai`** (profile group: `ai` also activates `rag`). No external LLM, no key.
-  - `rota.ai.mode=cassette` (default): `CassetteChatModel` replays `fixtures/ai/cassettes.json`, keyed by
-    the SHA-256 of the canonical prompt (context messages left out). Miss = 503 `ai_cassette_miss`.
-  - `rota.ai.mode=mcp-host`: no reasoning in the app; explain / propose answer 409; the MCP host submits
-    with `submitExplanation`.
-- **Advisor chain**: `AuditAdvisor` → `RetrievalAdvisor` (P24 SearchKnowledge, top 3) → `GuardrailAdvisor`
-  (injection in user input and retrieved context, PII redaction).
-- **Agent loop** (`AgentLoop`): max 5 steps, wall-clock budget, tools getRoster / getScoreBreakdown /
-  searchPolicies only, roster scope enforced ("$rosterId").
-- **Structured output**: `ExplanationReport`, `ConstraintProposal` validated against
-  `docs/contracts/ai/*.schema.json` (packaged into the ai jar) with json-schema-validator 3.0.9.
-- **Guardrails** (`Guardrails`, fail closed): schema, citations must exist in fixtures/policies (document
-  and exact quote), no legal advice, no accusations, no injection in output; PII redacted everywhere.
-- **Audit**: `AuditLog` appends JSON lines (`rota.ai.audit-log`, default `target/ai-audit.jsonl`), codes
-  and ids only.
-- **MCP server** (Spring AI starter): `/mcp`, loopback only (`McpLoopbackFilter`), tools getRoster,
-  getScoreBreakdown, searchPolicies, submitExplanation. Off in every other profile.
-- **REST** (rota.yaml): `POST /api/ai/explain {rosterId, question}`, `POST /api/ai/propose-rule {text}`.
-- **Eval**: `fixtures/ai/eval.json` (17 cases: 7 valid, 4 injection-input, 2 injection-policy,
-  2 fabricated-citation, 2 forbidden) → `docs/eval/ai-eval.json`; gates in `AiEval` (1.0 / 1.0 / 0.9).
+opencode's "nokey" harmonization in verify_p24 was reviewed (QUESTIONS.md P26 R0). The properties part is
+correct. The POM pattern had lost P24's "no starters" rule; it is now
+`spring-ai-starter-(?!mcp-server-webmvc(?![\w-]))|spring-ai-(<providers>|google)` in verify_p24 AND
+verify_p25: exactly one starter (MCP server) allowed, everything else still fails.
+
+## What P26 adds
+
+- **Stack** `platform/compose/llmobs.yml` (`dev-up.ps1 -Stack llmobs`): langfuse-web 127.0.0.1:3400,
+  langfuse-worker 127.0.0.1:3030, clickhouse, langfuse-db (postgres 19.0), langfuse-redis (redis 8.12.0),
+  one-shot `langfuse-bucket` (creates bucket `langfuse` in the existing MinIO). Images from VERSIONS.md.
+  Headless init via LANGFUSE_INIT_* (UNVERIFIED L1). Secrets from .env (new keys in .env.example).
+  dev-up refuses llmobs while obs2, quality or a kind cluster runs, and needs MinIO up. dev-down never -v.
+- **App, profile llmobs** (use `ai,llmobs`): every AI interaction → `AiTrace` (no text) → `LlmObsTelemetry`
+  → OTLP to Langfuse (`/api/public/otel/v1/traces`, Basic auth with the project keys, loopback only).
+  Spans: `rota.ai.<kind>` root, `chat <model>` per step, `execute_tool <name>`, `rota.ai.guardrail`
+  (stage/result/code). Attributes: prompt hash, model id, mode, steps, decision, citations, latency.
+  Never: question, prompt, answer, policy text, tool results, roster content, keys.
+- **LangSmith** adapter: off; on only with `rota.llmobs.langsmith.enabled=true` + `LANGSMITH_API_KEY`.
+- **REST**: /api/ai/explain and /api/ai/propose-rule return `X-Rota-Trace-Id` (= Langfuse trace id).
+- **Eval export**: `scripts/llm-eval-export.ps1 [-TraceId <32 hex>]` → scores `rota.eval.*` on that trace.
 
 ## Tests
 
-| # | Test | Where |
-| --- | --- | --- |
-| 1 | cassette determinism, miss = error | `ai` CassetteChatModelTest |
-| 2 | injection in a policy document fails closed | `ai` GuardrailsTest |
-| 3 | fabricated citation rejected | `ai` GuardrailsTest (+ eval f01/f02) |
-| 4 | agent loop stops at step and time budgets | `ai` AgentLoopTest |
-| 5 | MCP client lists tools, calls getRoster over loopback | `bootstrap` AiApiTest (pgvector, RANDOM_PORT) |
-| 6 | propose-rule returns a proposal, changes nothing | `bootstrap` AiApiTest |
-| 7 | ArchUnit: domain/application without Spring AI / MCP | domain + application + `ai` AiArchitectureTest |
+- `ai` AiTraceTest: traces for accepted, blocked (input), blocked (retrieved policy), failing exporter,
+  trace id shape.
+- `bootstrap` LlmObsTelemetryTest: in-memory exporter; one trace per request under the request's trace id,
+  guardrail spans, allow-listed attribute keys only, no text; LangSmith opt-in; Langfuse loopback + keys.
+- DefaultProfileWiringTest: no telemetry beans by default. AiArchitectureTest: no OpenTelemetry in `ai`.
 
 ## Local steps
 
-1. On the PR branch: `git pull --rebase origin main`.
-2. `pwsh -NoProfile -File scripts/verify.ps1 p25`, then `verify p08`, `verify p23`, `verify p24`.
-3. If an UNVERIFIED API fails (QUESTIONS.md P25 Q1-Q9), fix it in the named class (mechanical).
-   A cassette miss prints the real hash: update only that entry's `hash` (Q3).
-4. On green: STATE → P25 DONE; commit `docs/eval/ai-eval.json` with the checkpoint.
-
-## Also in this change
-
-- `verify_p23.ps1` now scans the same files with the same pattern as `verify_p24.ps1` "noaccount"
-  (`LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack`, tests + ci.yml).
-- ROADMAP: proposed "Scale & performance + release hygiene" renumbered P25 → P29.
+1. Stop obs2 / quality / kind if running. `.env` must have the P26 keys (copy from .env.example, change values).
+2. `pwsh -NoProfile -File scripts/verify.ps1 p26` (starts minio, vector, llmobs only if not running,
+   stops them again; first run pulls ClickHouse/Langfuse images).
+3. Then `verify p08`, `verify p24`, `verify p25`.
+4. Failures in Langfuse config / API names: QUESTIONS.md P26 L1-L9, fix in the named file only.
+5. On green: STATE → P26 DONE.

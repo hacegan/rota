@@ -1,0 +1,196 @@
+# Self-hosted Langfuse for Rota (P26, ADR 0014): LLM observability for the AI layer (Spring profile llmobs).
+# No account, no signup, no external service. Compose v2 file: no "version:" key. Part of compose project
+# "rota"; start/stop only through scripts/dev-up.ps1 -Stack llmobs and scripts/dev-down.ps1 -Stack llmobs|all
+# (never down -v: every named volume below survives). dev-up.ps1 refuses -Stack llmobs while obs2, quality
+# or a kind cluster runs, and needs -Stack minio running first.
+#
+# LOCAL DEV ONLY. Host ports are bound to 127.0.0.1: Langfuse web UI + API on 127.0.0.1:3400 and the
+# worker health endpoint on 127.0.0.1:3030. The databases have no host port (compose network only).
+#
+# Images from VERSIONS.md: langfuse/langfuse and langfuse/langfuse-worker 4.97.0 (P26), clickhouse-server
+# 26.8.61.11 (P26, LTS line), postgres 19.0 (P09), redis 8.12.0 (P12), pgsty/silo (P24, bucket init only).
+#
+# Blob storage: the EXISTING MinIO of minio.yml (127.0.0.1:9000 on the host), reached from these containers
+# through host.docker.internal + extra_hosts host-gateway (same cross-file addressing as obs2.yml, P17 C2).
+# Bucket "langfuse" is created by the one-shot langfuse-bucket service.
+#
+# Secrets: every value comes from the repo-root .env (never committed). The ${VAR:-default} fallbacks are
+# the .env.example placeholders, so other stacks still parse without these keys; replace them in .env.
+#
+# Headless init (no manual signup): LANGFUSE_INIT_* create the org, project, API keys and one user at first
+# start. UNVERIFIED (QUESTIONS.md P26 L1) for Langfuse 4.97.0: names and behaviour of every LANGFUSE_INIT_*
+# variable, AUTH_DISABLE_SIGNUP, and the S3 / ClickHouse / Redis variables below (taken from the Langfuse v3
+# self-hosting docs).
+name: rota
+
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-change-me}@langfuse-db:5432/langfuse
+  SALT: ${LANGFUSE_SALT:-change-me}
+  # 64 hex characters (openssl rand -hex 32). Placeholder of zeros: replace in .env.
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-change-me}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-rota}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change-me-please}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://host.docker.internal:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-rota}
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-change-me-please}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://host.docker.internal:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+  REDIS_HOST: langfuse-redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${LANGFUSE_REDIS_AUTH:-change-me}
+  REDIS_TLS_ENABLED: "false"
+
+services:
+  langfuse-db:
+    # Tag from VERSIONS.md ("postgres (Docker image)"), same as postgres.yml.
+    image: postgres:19.0
+    container_name: rota-langfuse-db
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-change-me}
+    volumes:
+      - rota-langfusedbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  langfuse-redis:
+    # Tag from VERSIONS.md ("redis (Docker image)"), same as redis.yml; separate instance with a password.
+    image: redis:8.12.0
+    container_name: rota-langfuse-redis
+    command: ["redis-server", "--requirepass", "${LANGFUSE_REDIS_AUTH:-change-me}", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - rota-langfuseredisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${LANGFUSE_REDIS_AUTH:-change-me}", "--no-auth-warning", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    # Tag from VERSIONS.md ("clickhouse/clickhouse-server (Docker image)", 26.8 LTS line).
+    image: clickhouse/clickhouse-server:26.8.61.11
+    container_name: rota-langfuse-clickhouse
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-change-me}
+    volumes:
+      - rota-clickhousedata:/var/lib/clickhouse
+      - rota-clickhouselogs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # One-shot: creates bucket "langfuse" in the existing MinIO (minio.yml) and exits 0.
+  # UNVERIFIED (QUESTIONS.md P26 L2): the pgsty/silo image ships /bin/sh and mc (MinIO images do).
+  langfuse-bucket:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    container_name: rota-langfuse-bucket
+    restart: "no"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      MC_USER: ${MINIO_ROOT_USER:-rota}
+      MC_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-please}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mc alias set rota http://host.docker.internal:9000 "$$MC_USER" "$$MC_PASSWORD" && mc mb --ignore-existing rota/langfuse
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.97.0
+    container_name: rota-langfuse-worker
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      langfuse-bucket:
+        condition: service_completed_successfully
+    environment:
+      <<: *langfuse-env
+    ports:
+      - "127.0.0.1:3030:3030"
+    healthcheck:
+      # UNVERIFIED (P26 L3): busybox wget in the image and /api/health on 3030. dev-up probes from the host too.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3030/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  langfuse-web:
+    image: langfuse/langfuse:4.97.0
+    container_name: rota-langfuse-web
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      langfuse-db:
+        condition: service_healthy
+      langfuse-redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      langfuse-bucket:
+        condition: service_completed_successfully
+    environment:
+      <<: *langfuse-env
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_URL: http://localhost:3400
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-change-me}
+      AUTH_DISABLE_SIGNUP: "true"
+      # Headless init (UNVERIFIED P26 L1): org, project, project API keys and one admin user.
+      LANGFUSE_INIT_ORG_ID: rota
+      LANGFUSE_INIT_ORG_NAME: Rota
+      LANGFUSE_INIT_PROJECT_ID: rota
+      LANGFUSE_INIT_PROJECT_NAME: rota
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:-pk-lf-rota-local}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:-change-me-langfuse-secret}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@rota.local}
+      LANGFUSE_INIT_USER_NAME: rota-admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-change-me-please}
+    ports:
+      - "127.0.0.1:3400:3000"
+    healthcheck:
+      # UNVERIFIED (P26 L3): busybox wget in the image. dev-up probes /api/public/health from the host too.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/public/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+
+volumes:
+  rota-langfusedbdata:
+    name: rota-langfusedbdata
+  rota-langfuseredisdata:
+    name: rota-langfuseredisdata
+  rota-clickhousedata:
+    name: rota-clickhousedata
+  rota-clickhouselogs:
+    name: rota-clickhouselogs
