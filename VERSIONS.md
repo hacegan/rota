@@ -1686,3 +1686,162 @@ requires an explicit opt-in key; no signup is forced.
 | `langfuse/langfuse` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse/tags |
 | `langfuse/langfuse-worker` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse-worker/tags |
 | `clickhouse/clickhouse-server` (Docker image, LTS line) | 26.3.62.3 | https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags |
+
+## P27 — Spring Cloud, Gateway, Gatling and JDK 27 concurrency versions (resolved 2026-12-11)
+
+### a. Spring Cloud BOM (`org.springframework.cloud:spring-cloud-dependencies`) + Boot 4.1 compatibility
+
+Source URL: https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-dependencies/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$m=Invoke-WebRequest 'https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-dependencies/maven-metadata.xml' -UseBasicParsing
+$x=[xml]$m.Content
+$v=@($x.metadata.versioning.versions.version)
+Write-Output "STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) latest=$($x.metadata.versioning.latest)"
+$ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending)
+Write-Output "GA_count=$($ga.Count) newestGA=$($ga[0]) top10=$(($ga[0..9]) -join ', ')"
+Write-Output "last6raw=$(($v | Select-Object -Last 6) -join ', ')"
+```
+
+Output:
+
+```text
+STATUS=200 count=109 release=2026.0.0 latest=2026.0.0
+GA_count=45 newestGA=2026.0.0 top10=2026.0.0, 2025.1.5, 2025.1.4, 2025.1.3, 2025.1.2, 2025.1.1, 2025.1.0, 2025.0.3, 2025.0.2, 2025.0.1
+last6raw=2025.1.4, 2025.1.5, 2026.0.0-M1, 2026.0.0-RC1, 2026.0.0-RC2, 2026.0.0
+```
+
+Boot compatibility mapping, source URL: https://start.spring.io/actuator/info
+(the full document was also fetched with
+`Invoke-RestMethod "https://start.spring.io/actuator/info" | ConvertTo-Json -Depth 8`;
+the `spring-cloud` entry of its `bom-ranges` is extracted here exactly as run):
+
+```powershell
+$info = Invoke-RestMethod "https://start.spring.io/actuator/info"
+$info.'bom-ranges'.'spring-cloud' | ConvertTo-Json
+```
+
+Output:
+
+```json
+{
+  "2025.1.5": "Spring Boot >=4.0.0 and <4.2.0-M1",
+  "2026.0.0": "Spring Boot >=4.2.0-M1 and <4.3.0-M1"
+}
+```
+
+The newest GA train **2026.0.0** declares only Boot `>=4.2.0-M1`, so it does not declare
+compatibility with this project's pinned Spring Boot **4.1.2** - the stop condition in the brief.
+Samet chose the mapping-declared compatible train on 2026-12-11: **2025.1.5** declares
+`Spring Boot >=4.0.0 and <4.2.0-M1`, which includes 4.1.2. No train was guessed.
+
+**Version: 2025.1.5** (chosen train; newest GA overall is 2026.0.0, not Boot-4.1 compatible)
+
+### b. Gateway artifacts - existence check (both)
+
+Source URLs:
+
+- https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway-server-webmvc/maven-metadata.xml
+- https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$urls=[ordered]@{'spring-cloud-starter-gateway-server-webmvc'='https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway-server-webmvc/maven-metadata.xml';'spring-cloud-starter-gateway'='https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway/maven-metadata.xml'}
+foreach($k in $urls.Keys){ try{ $m=Invoke-WebRequest $urls[$k] -UseBasicParsing; $x=[xml]$m.Content; $v=@($x.metadata.versioning.versions.version); $ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending); Write-Output "[$k] STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) newestGA=$($ga[0]) GA_top6=$(($ga[0..5]) -join ', ')"; Write-Output "[$k] has2025.1-era(5.0.5/4.3.5)=$(($v -contains '5.0.5') -or ($v -contains '4.3.5')) last6raw=$(($v | Select-Object -Last 6) -join ', ')" } catch { Write-Output "[$k] ERROR=$($_.Exception.Message) status=$($_.Exception.Response.StatusCode.value__)" } }
+```
+
+Output:
+
+```text
+[spring-cloud-starter-gateway-server-webmvc] STATUS=200 count=21 release=5.1.0 newestGA=5.1.0 GA_top6=5.1.0, 5.0.5, 5.0.4, 5.0.3, 5.0.2, 5.0.1
+[spring-cloud-starter-gateway-server-webmvc] has2025.1-era(5.0.5/4.3.5)=True last6raw=5.0.4, 5.0.5, 5.1.0-M1, 5.1.0-RC1, 5.1.0-RC2, 5.1.0
+[spring-cloud-starter-gateway] STATUS=200 count=76 release=4.3.5 newestGA=4.3.5 GA_top6=4.3.5, 4.3.4, 4.3.3, 4.3.2, 4.3.1, 4.3.0
+[spring-cloud-starter-gateway] has2025.1-era(5.0.5/4.3.5)=True last6raw=4.3.0, 4.3.1, 4.3.2, 4.3.3, 4.3.4, 4.3.5
+```
+
+**Both artifacts exist** (HTTP 200 each; no 404, nothing substituted). For the chosen 2025.1.5 train
+the metadata lists are the `5.0.x` line for the webmvc starter (highest listed there: 5.0.5;
+newest overall 5.1.0 belongs to the 2026.0 line) and `4.3.5` for the reactor starter. The exact
+BOM-managed versions are taken from the `spring-cloud-dependencies` 2025.1.5 BOM at implementation
+time; this step records existence under the pinned BOM line.
+
+**Existence: both exist** (webmvc starter: 5.0.5-era line present; reactor starter: 4.3.5)
+
+### c. Gatling (`io.gatling:gatling-maven-plugin`, `io.gatling.highcharts:gatling-charts-highcharts`)
+
+Source URLs:
+
+- https://repo1.maven.org/maven2/io/gatling/gatling-maven-plugin/maven-metadata.xml
+- https://repo1.maven.org/maven2/io/gatling/highcharts/gatling-charts-highcharts/maven-metadata.xml
+
+Command (exactly as run):
+
+```powershell
+$urls=[ordered]@{'gatling-maven-plugin'='https://repo1.maven.org/maven2/io/gatling/gatling-maven-plugin/maven-metadata.xml';'gatling-charts-highcharts'='https://repo1.maven.org/maven2/io/gatling/highcharts/gatling-charts-highcharts/maven-metadata.xml'}
+foreach($k in $urls.Keys){ try{ $m=Invoke-WebRequest $urls[$k] -UseBasicParsing; $x=[xml]$m.Content; $v=@($x.metadata.versioning.versions.version); $ga=@($v | Where-Object { $_ -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_ } -Descending); Write-Output "[$k] STATUS=$($m.StatusCode) count=$($v.Count) release=$($x.metadata.versioning.release) newestGA=$($ga[0]) GA_top6=$(($ga[0..5]) -join ', ')"; Write-Output "[$k] last6raw=$(($v | Select-Object -Last 6) -join ', ')" } catch { Write-Output "[$k] ERROR=$($_.Exception.Message) status=$($_.Exception.Response.StatusCode.value__)" } }
+```
+
+Output:
+
+```text
+[gatling-maven-plugin] STATUS=200 count=134 release=4.22.4 newestGA=4.22.4 GA_top6=4.22.4, 4.22.3, 4.21.12, 4.21.11, 4.21.10, 4.21.9
+[gatling-maven-plugin] last6raw=4.21.9, 4.21.10, 4.21.11, 4.21.12, 4.22.3, 4.22.4
+[gatling-charts-highcharts] STATUS=200 count=110 release=3.16.1 newestGA=3.16.1 GA_top6=3.16.1, 3.16.0, 3.15.1, 3.15.0, 3.14.9, 3.14.8
+[gatling-charts-highcharts] last6raw=3.14.8, 3.14.9, 3.15.0, 3.15.1, 3.16.0, 3.16.1
+```
+
+Both `<release>` values are already GA (next: plugin 4.22.3; charts 3.16.0).
+
+**Versions: gatling-maven-plugin 4.22.4; gatling-charts-highcharts 3.16.1**
+
+### d. JDK 27 `StructuredTaskScope` - still preview, do not use
+
+JDK 27 javadoc, source URL:
+https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/util/concurrent/StructuredTaskScope.html
+
+The class documentation states verbatim:
+
+```text
+StructuredTaskScope is a preview API of the Java platform.
+Programs can only use StructuredTaskScope when preview features are enabled.
+Preview features may be removed in a future release, or upgraded to permanent features of the Java platform.
+```
+
+Every member on the page is likewise tagged `PREVIEW` (the interface itself, `Joiner`,
+`Subtask`, `Configuration`, `CancelledByTimeoutException` and the `open`/`fork` methods).
+Corroborated locally against the project's Temurin JDK 27 (`scripts/env.ps1`):
+
+Command (exactly as run):
+
+```powershell
+. .\scripts\env.ps1 *> $null
+javap -v java.util.concurrent.StructuredTaskScope 2>&1 | Select-Object -First 8
+```
+
+Output:
+
+```text
+Classfile jrt:/java.base/java/util/concurrent/StructuredTaskScope.class
+  Last modified 26 Eki 2026; size 3833 bytes
+  SHA-256 checksum 55a255fa312813a22cfb55e01e7c7cb1dc63af5668c314fc1d4be8418836ede2
+  Compiled from "StructuredTaskScope.java"
+public interface java.util.concurrent.StructuredTaskScope<T extends java.lang.Object, R extends java.lang.Object, R_X extends java.lang.Throwable> extends java.lang.AutoCloseable
+  minor version: 0
+  major version: 71
+  flags: (0x0601) ACC_PUBLIC, ACC_INTERFACE, ACC_ABSTRACT
+```
+
+**Answer: `StructuredTaskScope` is still preview in JDK 27 - it is NOT used in P27**
+(preview features require `--enable-preview` and may be removed; final status would need a
+non-preview javadoc statement, which the JDK 27 page does not give).
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `org.springframework.cloud:spring-cloud-dependencies` | 2025.1.5 | https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-dependencies/maven-metadata.xml |
+| `org.springframework.cloud:spring-cloud-starter-gateway-server-webmvc` | 5.0.5 | https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway-server-webmvc/maven-metadata.xml |
+| `org.springframework.cloud:spring-cloud-starter-gateway` | 4.3.5 | https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway/maven-metadata.xml |
+| `io.gatling:gatling-maven-plugin` | 4.22.4 | https://repo1.maven.org/maven2/io/gatling/gatling-maven-plugin/maven-metadata.xml |
+| `io.gatling.highcharts:gatling-charts-highcharts` | 3.16.1 | https://repo1.maven.org/maven2/io/gatling/highcharts/gatling-charts-highcharts/maven-metadata.xml |

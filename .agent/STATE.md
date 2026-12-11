@@ -4,30 +4,52 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P26 - LLM observability: self-hosted Langfuse, GenAI spans (profile llmobs), eval export
-- **Status:** **DONE** (2026-12-11, local Windows `role: local`). **Attempt 1, all zero:**
-  `verify p08` **exit 0** (`10 OK`), `verify p25` **exit 0** (`17 OK`) and `verify p26` **exit 0**
-  (`15 OK`: live smoke trace `14c23fe879e8e30ad4cbe7803375c7c4` with 4 observations incl.
-  `rota.ai.guardrail`; 21 eval scores attached). No fixes needed this run. See "P26 DONE
-  (2026-12-11)" below.
-- **Before this:** Opus fix merged (`74eea9d`, PR #8: v4 read-back endpoints, ADR 0015, VERSIONS
-  restructure). Closed local diagnosis `9452c87`. P26 code `e1b26e5` (PR #7). P25 DONE (`4372845`).
+- **Phase:** P27 - Gateway (Spring Cloud) + ACL + Gatling (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-11, local Windows `role: local`).
+  `spring-cloud-dependencies` **2025.1.5** (chosen train - see decision below); both Gateway
+  starters exist (HTTP 200: webmvc starter 5.0.5-era line present / newest overall 5.1.0; reactor
+  starter 4.3.5); `gatling-maven-plugin` **4.22.4**; `gatling-charts-highcharts` **3.16.1**.
+  `StructuredTaskScope` is **still preview in JDK 27 - not used**. Recorded in `VERSIONS.md` ("P27").
+  No feature code.
+- **Spring Cloud decision (2026-12-11, Samet):** newest GA train 2026.0.0 declares only
+  `Boot >=4.2.0-M1` in start.spring.io's `bom-ranges` mapping, so it does not declare compatibility
+  with pinned Boot 4.1.2 - stop condition triggered and asked. Samet chose **2025.1.5**
+  (`Boot >=4.0.0 and <4.2.0-M1`, includes 4.1.2). No train was guessed.
+- **Before this:** P26 DONE (2026-12-11, attempt 1 all-zero; commit `22806a4`). P25 DONE (`4372845`).
 - **Updated:** 2026-12-11
-- **Files changed (P26, local):** this file only - no mechanical fix was required this run; no
-  assertion, gate or guardrail was altered (LangSmith still off by default, no network LLM, no
-  prompt/content attributes exported).
-- **Verify commands (exact, this session):**
-  - pre-run: `dev-down -Stack obs2` exit 0, `-Stack quality` exit 0 (already down), no kind
-    clusters, 135 volumes kept before the runs;
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt`
-    1820 bytes + `.exit.txt` = 0; 3 passed, 21.1 s);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p25` -> **exit 0** (`.agent/verify_p25.out.txt`
-    477423 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p26` -> **exit 0** (`.agent/verify_p26.out.txt`
-    484327 bytes + `.exit.txt` = 0; smoke: `trace 14c23fe879e8e30ad4cbe7803375c7c4 : 4 observations
-    incl. rota.ai.guardrail; 21 eval scores attached`).
-- **Next action:** commit + push this checkpoint (`chore: local verify P26 [P26]`), no force push.
-  Then the next roadmap phase (P27).
+- **Files changed (P27, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve gateway, acl, gatling versions [P27]`). Then P27 implementation (Opus).
+
+## P27 version resolution (2026-12-11)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `22806a4`.
+
+```text
+[spring-cloud-dependencies] STATUS=200 count=109 release=2026.0.0 GA_count=45 newestGA=2026.0.0
+                            top10=2026.0.0, 2025.1.5, 2025.1.4, ... (2025.1.5 is latest 2025.1 patch)
+[start.spring.io mapping]   "2025.1.5": "Spring Boot >=4.0.0 and <4.2.0-M1"
+                            "2026.0.0": "Spring Boot >=4.2.0-M1 and <4.3.0-M1"
+[gateway-server-webmvc]     STATUS=200 count=21 release=5.1.0 newestGA=5.1.0 (5.0.5 in list)
+[spring-cloud-starter-gw]   STATUS=200 count=76 release=4.3.5 newestGA=4.3.5
+[gatling-maven-plugin]      STATUS=200 count=134 release=4.22.4 newestGA=4.22.4
+[gatling-charts-highcharts] STATUS=200 count=110 release=3.16.1 newestGA=3.16.1
+[StructuredTaskScope]       JDK 27 javadoc: "preview API ... only when preview features are enabled"
+```
+
+- **Spring Cloud = 2025.1.5** - newest GA train 2026.0.0 does not declare Boot 4.1.x compatibility
+  (stop-and-ask triggered; Samet chose 2025.1.5, whose declared range includes pinned Boot 4.1.2).
+- **Gateway: both starter artifacts exist** (HTTP 200 each, checked at the exact URLs given, nothing
+  substituted). Webmvc starter carries the 5.0.x line under the 2025.1 train (newest overall 5.1.0
+  belongs to 2026.0); reactor starter newest GA 4.3.5. Exact BOM-managed versions come from the
+  2025.1.5 BOM at implementation time.
+- **Gatling GA:** plugin 4.22.4, charts-highcharts 3.16.1 (both `<release>` already GA).
+- **`StructuredTaskScope`: still preview in JDK 27** (Oracle javadoc verbatim quote in VERSIONS.md,
+  corroborated by local Temurin 27.0.1 `javap`) - **not used** in P27.
+
+Full commands and outputs: `VERSIONS.md` section "P27 - Spring Cloud, Gateway, Gatling and JDK 27
+concurrency versions (resolved 2026-12-11)". No feature code; no build, test or cluster command.
 
 ## P26 DONE (2026-12-11, local Windows `role: local`)
 
