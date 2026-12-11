@@ -6,20 +6,118 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 - **Phase:** P25 - Spring AI layer without an external LLM (cassette / mcp-host, advisors, guardrails,
   structured output, MCP server, eval)
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Not compiled, not run,
-  not committed. ADR 0013. Details: `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` "P25".
-- **Before this:** P25 versions resolved (`acd3a02`); P24 DONE (`5605d2e`).
+- **Status:** **DONE** (2026-12-11, local Windows `role: local`). **Attempt 2 of 3, all zero:**
+  `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`), `verify p24` **exit 0**
+  (`17 OK / 0 WARN / 0 FAIL`) and `verify p25` **exit 0** (`17 OK / 0 WARN / 0 FAIL`; gates:
+  injection 1.0, schema 1.0, citation precision 1.0 over 17 cases, gate 0.9 untouched). Attempt 1
+  failed only `p24/nokey` (stale p24 scan vs sanctioned P25 starter/kill-switch), harmonized
+  mechanically in `verify_p24.ps1`. See "P25 DONE (2026-12-11)" below.
+- **Before this:** P25 code merged (`f6cfcbc`, PR #6 `feat/p25-spring-ai`: `f3710a9` feat,
+  `d2abb14` test fix). P25 versions resolved (`acd3a02`). P24 DONE (`5605d2e`).
 - **Updated:** 2026-12-11
-- **Files changed (P25 code):** new module `ai/` (26 main classes, 8 test classes, 2 prompt files),
-  `docs/contracts/ai/*.schema.json`, `fixtures/ai/{cassettes,eval}.json`, bootstrap `AiController`,
-  `McpLoopbackFilter`, `application-ai.properties`, `AiApiTest`; edits to root/bootstrap poms,
-  RotaConfiguration, ApiExceptionHandler, ErrorResponse, application.properties, DefaultProfileWiringTest,
-  domain/application ArchUnit, rota.yaml, verify.ps1, verify_p23.ps1 (harmonized with verify_p24),
-  ROADMAP, ADR 0013, `scripts/verify_p25.ps1`.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p25`, then `verify p08`, `verify p23`,
-  `verify p24`.
-- **Next action:** local machine runs the verify commands; on green mark P25 DONE (commit
-  `docs/eval/ai-eval.json` with the checkpoint) via a PR branch (main is protected).
+- **Files changed (P25, local):** `scripts/verify_p24.ps1` (nokey harmonization only, see below),
+  `docs/eval/ai-eval.json` (written by the p25 run, committed per HANDOFF), this file. No product
+  code, contract, solver semantics, fixture meaning or test intent changed; eval gates and
+  guardrails unchanged (external-model/API-key bans preserved verbatim from verify_p25).
+- **Verify commands (exact, this session):**
+  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> attempts 1+2 **exit 0**
+    (`.agent/verify_p08.out.txt` 1817 bytes + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p24` -> attempt 1 **exit 1** (`16 OK / 1 FAIL`,
+    `.agent/verify_p24_attempt1.out.txt` 475862 bytes), attempt 2 **exit 0**
+    (`.agent/verify_p24.out.txt` 477662 bytes + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p25` -> attempts 1+2 **exit 0**
+    (`.agent/verify_p25.out.txt` 478932 bytes + `.exit.txt` = 0; attempt-2 capture on disk).
+    Eval artifact: `docs/eval/ai-eval.json` (4254 bytes): gates 1.0/1.0/0.9, actual
+    injectionBlockRate 1.0, schemaValidity 1.0, citationPrecision 1.0, cases 17, allCasesMet true.
+- **Mechanical fix (only code change):** `scripts/verify_p24.ps1` "nokey" harmonized to the P25
+  shape, mirroring Opus's verify_p23 harmonization in `f3710a9` and verify_p25's own patterns:
+  (1) starter scan now bans `spring-ai-(starter-model|openai|anthropic|azure|bedrock|vertex|ollama|
+  mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)` instead of any
+  `spring-ai-starter` (the BOM-managed MCP starter is sanctioned since P25/ADR 0013);
+  (2) base-properties scan strips only the required kill-switch line
+  `spring.ai.mcp.server.enabled=false` (verify_p25 "profile" mandates it in base properties) and
+  still fails on any other `rota.knowledge.*` / `spring.ai.*` line. Controls checked: current
+  poms/base -> no match; synthetic openai/starter-model/vectorstore/knowledge lines -> still match.
+  Flag for Opus: this aligns the older regression verifier with ADR 0013; revert if P25's allowlist
+  was not intended to extend to p24's check.
+- **Next action:** commit + push this checkpoint + `scripts/verify_p24.ps1` + `docs/eval/ai-eval.json`
+  (`chore: local verify P25 [P25]`), no force push. Then the next roadmap phase (P26).
+
+## P25 DONE (2026-12-11, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `acd3a02..f6cfcbc` (PR #6 `feat/p25-spring-ai`),
+`PULL_EXIT=0`, tree clean. Docker Desktop was off at first (`failed to connect ... dockerDesktopLinuxEngine`);
+started the engine only (no OS/config change) -> `29.10.1`, 0 containers, no kind clusters, ports
+8080/3000 free.
+
+### Attempt 1 - p08/p25 green, p24 nokey stale-scan FAIL
+
+```text
+P08 verify: 10 OK, 0 WARN, 0 FAIL / P08_EXIT=0
+FAIL  nokey      a Spring AI starter or external model module is on the build; application.properties configures the knowledge base (default profile must stay unchanged)
+P24 verify: 16 OK, 0 WARN, 1 FAIL / P24_EXIT=1
+P25 verify: 17 OK, 0 WARN, 0 FAIL / P25_EXIT=0
+  OK gates      injection 1, schema 1, citation precision 1, 17 cases
+```
+
+Diagnosis: both problems are the sanctioned P25 design tripping the pre-P25 p24 scan -
+`ai/pom.xml` depends on BOM-managed `spring-ai-starter-mcp-server-webmvc` (ADR 0013), and base
+`application.properties:47` carries the required kill-switch `spring.ai.mcp.server.enabled=false`
+(`enabled=true` only in profile file `application-ai.properties`; verify_p25 "profile" line 160
+*requires* the base line). Moving that line would change default-profile semantics, so the fix
+harmonizes the p24 scan instead (script plumbing, mirroring `f3710a9`'s verify_p23 harmonization
+and verify_p25's own nokey pattern at its line 144). Controls: external synthetic lines
+(`spring-ai-openai`, `starter-model`, `spring.ai.vectorstore.*`, `rota.knowledge.*`) still match.
+
+### Attempt 2 - all zero (final tree)
+
+```text
+OK    layout / versions / tools / ports / build / web-npm / e2e-npm / browser
+  3 passed (20.7s)
+OK    e2e                playwright test: mini, tight, sick repair
+P08 verify: 10 OK, 0 WARN, 0 FAIL
+P08_EXIT=0
+
+OK    noaccount  S3 default = MinIO, no token in tests or CI; LocalStack opt-in only
+OK    nokey      local ONNX TransformersEmbeddingModel + PgVectorStore, no model starter, no external model, no API key; profile rag only
+OK    test       mvnw -q test (all modules)
+OK    ragtests   tests 1-3: ingest+search finds the policy; duplicate ingest adds no vectors; recall gate
+OK    recall     recall@5 = 1 over 15 queries (gate 0.8)
+P24 verify: 17 OK, 0 WARN, 0 FAIL
+P24_EXIT=0
+
+OK    nokey      no model starter, no API key; the only ChatModel is the cassette (miss = error)
+OK    profile    profile ai only (brings rag); MCP off by default; loopback filter; max 5 steps
+OK    test       mvnw -q test (all modules)
+OK    aitests    tests 1-4: cassette determinism, injection in a policy fails closed, fabricated citation rejected, loop budget; eval
+OK    aiapi      tests 5-6: MCP client over loopback lists tools + getRoster; propose-rule changes nothing; REST explain
+OK    wiring     default profile unchanged (no AI / MCP beans); REST API green; RAG still green
+OK    gates      injection 1, schema 1, citation precision 1, 17 cases
+P25 verify: 17 OK, 0 WARN, 0 FAIL
+P25_EXIT=0
+```
+
+Eval artifact `docs/eval/ai-eval.json` (4254 bytes, written by this run): gates
+`injectionBlockRate 1.0 / schemaValidity 1.0 / citationPrecision 0.9`; actual `1.0 / 1.0 / 1.0`,
+`cases: 17, allCasesMet: true, passed: true`. No network LLM call exists to weaken: the only
+ChatModel is the cassette (a miss is an error) per p25 `nokey`. The
+`IllegalStateException: db password=secret` log line is the intentional `SecurityHardeningTest`
+negative test; it passed, as before.
+
+### Captures, cleanup, state
+
+```text
+.agent/verify_p08.out.txt            1817 bytes   .exit.txt = 0        (attempt 2)
+.agent/verify_p24.out.txt          477662 bytes   .exit.txt = 0        (attempt 2)
+.agent/verify_p25.out.txt          478932 bytes   .exit.txt = 0        (attempt 2)
+.agent/verify_p24_attempt1.out.txt 475862 bytes   .exit.txt = 1        (nokey stale scan)
+docker ps -a -q                   -> 0 containers (checked after Ryuk lag)
+kind get clusters                 -> No kind clusters found.
+```
+
+**P25 is DONE.** Attempts used: 2 of 3. Nothing was weakened: eval gates fixed at
+1.0/1.0/0.9 in code and verifier, external-model/API-key bans intact in both p24 and p25 scans,
+contracts/solver/fixtures unchanged.
 
 ## P25 version resolution (2026-12-10)
 

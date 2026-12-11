@@ -158,7 +158,9 @@ Add-Check 'noaccount' $problems 'S3 default = MinIO, no token in tests or CI; Lo
 # --- no external AI ---
 $problems = @()
 $poms = (Get-ChildItem $repoRoot -Recurse -File -Filter 'pom.xml' | Where-Object { $_.FullName -notmatch '[\\/](target|node_modules)[\\/]' } | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-if ($poms -match 'spring-ai-starter|spring-ai-(openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx)') { $problems += 'a Spring AI starter or external model module is on the build' }
+# P25 harmonization (same pattern as verify_p25 "nokey"): the MCP server starter is sanctioned since
+# P25 (ADR 0013, BOM-managed); model starters and named external providers stay banned.
+if ($poms -match 'spring-ai-(starter-model|openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)') { $problems += 'a Spring AI model starter or external model module is on the build' }
 $ragProps = Get-FileText 'bootstrap/src/main/resources/application-rag.properties'
 if ($ragProps -match '(?im)^\s*[^#\r\n]*(api[-_.]?key|openai|anthropic)') { $problems += 'application-rag.properties configures an external AI API' }
 $kc = Get-FileText "$kn/KnowledgeConfiguration.java"
@@ -166,8 +168,12 @@ foreach ($needle in @('@Profile("rag")', 'new TransformersEmbeddingModel(', 'PgV
     if (-not $kc.Contains($needle)) { $problems += "KnowledgeConfiguration lacks $needle" }
 }
 if ((Get-FileText "$boot/KnowledgeController.java") -notmatch '@Profile\("rag"\)') { $problems += 'KnowledgeController is not @Profile("rag")' }
-if ((Get-FileText 'bootstrap/src/main/resources/application.properties') -match '(?m)^\s*(rota\.knowledge\.|spring\.ai\.)') { $problems += 'application.properties configures the knowledge base (default profile must stay unchanged)' }
-Add-Check 'nokey' $problems 'local ONNX TransformersEmbeddingModel + PgVectorStore, no starter, no external model, no API key; profile rag only'
+# P25 harmonization: application.properties must keep the MCP server off by default
+# (spring.ai.mcp.server.enabled=false, required by verify_p25 "profile"); every other
+# rota.knowledge.* / spring.ai.* line in the base properties still fails this check.
+$baseProps = (Get-FileText 'bootstrap/src/main/resources/application.properties') -replace '(?m)^spring\.ai\.mcp\.server\.enabled=false\s*\r?\n?', ''
+if ($baseProps -match '(?m)^\s*(rota\.knowledge\.|spring\.ai\.)') { $problems += 'application.properties configures the knowledge base (default profile must stay unchanged)' }
+Add-Check 'nokey' $problems 'local ONNX TransformersEmbeddingModel + PgVectorStore, no model starter, no external model, no API key; profile rag only'
 
 # --- compose ---
 $problems = @()
