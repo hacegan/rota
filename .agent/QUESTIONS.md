@@ -1664,3 +1664,67 @@ the local verify (`verify p24`, then `verify p08`, `verify p23`) settles them.
 - **S6** The recall gate 0.8 is a constant in `RecallAtK.GATE`, not in eval.json, so data edits cannot
   move it.
 - **S7** ROADMAP: proposed "P24 — Supply-chain admission and platform hardening" renumbered to **P28**.
+
+## P25 — Spring AI layer without an external LLM (2026-12-11)
+
+Written by the company Claude sandbox without compiling or running anything. The local verify
+(`verify p25`, then `verify p08`, `verify p23`, `verify p24`) settles the UNVERIFIED items. Fixes for
+Q1-Q7 are mechanical and stay inside the named class.
+
+### Q. UNVERIFIED (check on the first local run)
+
+- **Q1 Spring AI 2.1 chat API** (ai module): `ChatModel` with one abstract `call(Prompt)`;
+  `new ChatResponse(List.of(new Generation(new AssistantMessage(text))))`; public constructors
+  `new SystemMessage/UserMessage/AssistantMessage(String)`; `Message.getText()`, `getMessageType()`;
+  `new Prompt(List<Message>[, ChatOptions])`, `prompt.getInstructions()`, `getOptions()`;
+  `ChatClient.builder(model).defaultAdvisors(Advisor...)`; `chat.prompt(Prompt).advisors(a -> a.param(k, v))
+  .call().chatClientResponse()`; `CallAdvisor.adviseCall(ChatClientRequest, CallAdvisorChain)`,
+  `chain.nextCall(...)`, `request.context()`, `request.prompt()`, `request.mutate().prompt(p).build()`;
+  `response.chatResponse().getResult().getOutput().getText()`. If a constructor became builder-only, use
+  the builder (e.g. `AssistantMessage.builder().content(text).build()`).
+- **Q2 networknt json-schema-validator 3.0.9 API** (`JsonSchemas` only): assumed the 2.x+ names
+  `SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)`,
+  `registry.getSchema(String, InputFormat.JSON)`, `schema.validate(String, InputFormat.JSON)` returning a
+  list of errors. If 3.x differs, adapt this one class; keep validating the JSON text.
+- **Q3 Cassette keys.** The 14 hashes in `fixtures/ai/cassettes.json` were computed by hand from the prompt
+  files and `CassetteChatModel.promptHash` (type name, normalized text, "\n---\n"; context messages left
+  out). If ChatClient changes the message list (extra or merged messages), a test fails with
+  `ai_cassette_miss` and prints the real hash: replace the hash of that entry (the `note` names the case
+  and step). Never change a recorded response to make a test pass.
+- **Q4 MCP tools**: assumed Spring AI 2.1 still exports `ToolCallbackProvider` beans
+  (`MethodToolCallbackProvider` over `@Tool` / `@ToolParam(required = false)` methods) as MCP tools. If
+  2.1 only scans `@McpTool`, switch the annotations in `RotaMcpTools`.
+- **Q5 MCP server properties** (`application-ai.properties`): `spring.ai.mcp.server.enabled|name|version|
+  type|protocol=STREAMABLE`, `spring.ai.mcp.server.streamable-http.mcp-endpoint=/mcp`. If the endpoint
+  differs, keep `McpLoopbackFilter` paths and `AiApiTest` in step.
+- **Q6 MCP Java client in AiApiTest**: `HttpClientStreamableHttpTransport.builder(url).endpoint("/mcp")`,
+  `McpClient.sync(t).requestTimeout(..).build()`, `initialize()`, `listTools().tools()`, `Tool.name()`,
+  `callTool(new McpSchema.CallToolRequest(name, Map))`, `CallToolResult.isError()/content()`,
+  `TextContent.text()`, `closeGracefully()`.
+- **Q7 Jackson 3**: `ObjectNode.put(String, String|boolean)`, `mapper.treeToValue`, record
+  deserialization with `JsonNode` / `Map<String,Object>` components (AgentLoop.Step).
+- **Q8 Default profile**: the MCP starter is on the classpath of every profile; `spring.ai.mcp.server
+  .enabled=false` must keep it fully off (DefaultProfileWiringTest checks no `io.modelcontextprotocol`
+  bean). If other Spring AI auto-configurations still create beans, record which and exclude them.
+- **Q9 trivy**: new jars (spring-ai-client-chat, MCP SDK, json-schema-validator). Record CRITICALs; do not
+  weaken the gate.
+
+### T. P25 decisions
+
+- **T1 No external LLM**: cassette (recorded by hand, deterministic) or mcp-host (the user's own assistant
+  outside the app reasons and submits). ADR 0013.
+- **T2 Cassette key leaves context out** (retrieved policies, tool results, roster scope): those carry
+  vector scores and roster ids that differ per machine and run. They are still scanned by the guardrails.
+  Consequence: one recording answers the same question for any roster id.
+- **T3 Profile group** `spring.profiles.group.ai=rag`: ai needs retrieval and the citation corpus.
+- **T4 Status codes**: guardrail 422 `ai_guardrail_blocked` (rule code only), mode 409
+  `ai_mode_unsupported`, cassette miss 503 `ai_cassette_miss`, bad input 400 `invalid_parameter`.
+- **T5 getScoreBreakdown** uses what a stored roster keeps (level totals, FR8 reasons per empty seat).
+  Per-constraint totals need Timefold score analysis stored with the plan (follow-up, not P25).
+- **T6 Citation precision** is measured over answers that were returned (what a planner sees);
+  fabricated-citation cases must additionally be rejected (case expectation).
+- **T7 Detectors are phrase lists** (shortcut comments in code): new attacks go into
+  `fixtures/ai/eval.json` first.
+- **T8 verify_p23 / verify_p24 harmonized**: both scan the default-path S3 tests and ci.yml for
+  `LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack`.
+- **T9 ROADMAP**: the proposed "P25 — Scale & performance + release hygiene" becomes **P29**.

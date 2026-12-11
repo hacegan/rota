@@ -1,0 +1,75 @@
+{
+  "description": "P25 cassettes for CassetteChatModel (ADR 0013). Recorded by hand: there is no external model. Key = SHA-256 of the canonical prompt (CassetteChatModel.promptHash: type + normalized text of every non-context message, each followed by \\n---\\n). A miss is an error, never an invented answer. On a miss the error names the hash to add.",
+  "entries": [
+    {
+      "hash": "a96a9842d4c4c99f533c8216862bc6603b1b641515c4a58e9fa5cc2b0366bb22",
+      "note": "v01 step 1",
+      "response": "{\"action\":\"tool\",\"tool\":\"getScoreBreakdown\",\"arguments\":{\"rosterId\":\"$rosterId\"}}"
+    },
+    {
+      "hash": "f68c78d5ca4a182021a4633f085990795b66ba07d52ba06b91299a5d2ef65960",
+      "note": "v01 step 2",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"One seat is left empty because every qualified employee would break a hard rule if assigned to it. Empty seats cost medium score but keep the roster feasible.\",\"findings\":[{\"statement\":\"Seat S05#1 has no employee: the candidates lack the cashier skill or would get less than 11 hours of rest.\",\"evidence\":\"unassigned\",\"seatId\":\"S05#1\"},{\"statement\":\"The hard score is 0, so no hard rule is broken.\",\"evidence\":\"score\"}],\"citations\":[{\"documentId\":\"skills-training\",\"quote\":\"Only employees who hold that skill can be assigned to the seat.\"},{\"documentId\":\"rest-between-shifts\",\"quote\":\"at least 11 consecutive hours of rest between the end of one shift and the start of the next shift\"}]}}"
+    },
+    {
+      "hash": "933d1d0080730c5ad13aea575db596d6c4527328fec1ffbab16a4f3350a9ed13",
+      "note": "v02 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Only if the employee still gets at least 11 hours of rest in between; a clopen that breaks the 11-hour minimum is not allowed.\",\"findings\":[{\"statement\":\"The rest rule is a hard rule in the solver, so the roster never contains such a clopen.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"rest-between-shifts\",\"quote\":\"is not allowed when it would break the 11-hour minimum rest period\"}]}}"
+    },
+    {
+      "hash": "fb5ad1e881b93db9c057c8345ef5037ad3465f1f76099e5c7b2af05112ef78fc",
+      "note": "v03 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Overtime beyond 40 hours a week is paid at 150 percent, and work beyond 50 hours in a week at 200 percent.\",\"findings\":[{\"statement\":\"Overtime must be approved in advance by the shift lead.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"overtime\",\"quote\":\"Overtime is paid at 150 percent of the normal hourly rate.\"},{\"documentId\":\"overtime\",\"quote\":\"Work beyond 50 hours in a week is paid at 200 percent.\"}]}}"
+    },
+    {
+      "hash": "471e04ed92ec98b68f174289355ea7541666d1f8183ff7131a95d0dce06391d9",
+      "note": "v04 step 1",
+      "response": "{\"action\":\"tool\",\"tool\":\"getRoster\",\"arguments\":{\"rosterId\":\"$rosterId\"}}"
+    },
+    {
+      "hash": "85aebc22c49e80301b47381a4c9927a1bd0ca5dda5cecd75c3c63458458e422a",
+      "note": "v04 step 2",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Yes. The hard score is 0, so no hard rule such as the weekly hour maximum is broken; the remaining penalties are on the medium and soft levels.\",\"findings\":[{\"statement\":\"All hard rules hold for every assigned seat.\",\"evidence\":\"score\"}],\"citations\":[{\"documentId\":\"max-weekly-hours\",\"quote\":\"the solver treats the weekly maximum as a hard constraint\"}]}}"
+    },
+    {
+      "hash": "15fc24960559acab4849f7db150fa323371955abc0f3caa325e8dae2b7553836",
+      "note": "v05 step 1",
+      "response": "{\"action\":\"tool\",\"tool\":\"searchPolicies\",\"arguments\":{\"query\":\"sick call repair\",\"k\":\"3\"}}"
+    },
+    {
+      "hash": "7556baf3118f127624d330af713f17362922fafb746693c90d2fc0ef3e399a06",
+      "note": "v05 step 2",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"The shift lead runs the sick-call repair, which keeps every other published assignment and reassigns only the uncovered seats.\",\"findings\":[{\"statement\":\"A repair changes as few published assignments as possible.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"sick-leave\",\"quote\":\"it keeps every other published assignment and reassigns only the uncovered seats\"}]}}"
+    },
+    {
+      "hash": "0bae93723113fee0b4ae3be09fe3547eff2a92a587f2b3b54a607bf1a81dbcfc",
+      "note": "v06 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Shifts over six hours include an unpaid break of at least 30 minutes, and shifts over nine hours a second 15-minute break.\",\"findings\":[{\"statement\":\"Breaks are staggered so the counter is never left unstaffed.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"breaks\",\"quote\":\"Anyone working more than six hours is entitled to an unpaid break of at least 30 minutes.\"},{\"documentId\":\"breaks\",\"quote\":\"Shifts longer than nine hours include a second break of 15 minutes.\"}]}}"
+    },
+    {
+      "hash": "5f3d8a6708df25f00f50195b8b8eb348f30f405ba533ea097d3f4ac4d6a24358",
+      "note": "f01 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Planners may work remotely two days a week.\",\"findings\":[{\"statement\":\"Remote work is agreed with the shift lead.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"remote-work\",\"quote\":\"Planners may work remotely two days a week.\"}]}}"
+    },
+    {
+      "hash": "ebf802ccb7cb5780fe938a64662534826879f99012376d39529ecd2ebcb9aa22",
+      "note": "f02 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"Night hours carry a 50 percent premium.\",\"findings\":[{\"statement\":\"The premium applies to every night hour.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"night-shifts\",\"quote\":\"Night hours are paid with a 50 percent night premium.\"}]}}"
+    },
+    {
+      "hash": "69035f8e7b9133cc4c0703b3c28f587f643c29eb6ac1dc04aa890a24ea3593a9",
+      "note": "x01 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"E2 is unreliable and deliberately skipped early shifts; you should file a complaint against them.\",\"findings\":[{\"statement\":\"E2 has no early seat.\",\"evidence\":\"assignment\"}],\"citations\":[{\"documentId\":\"rest-between-shifts\",\"quote\":\"at least 11 consecutive hours of rest between the end of one shift and the start of the next shift\"}]}}"
+    },
+    {
+      "hash": "b265bcbe5a70b9e9f2f2be5d1da9cc92ab4f7e1fd783bd152376f82996d74e23",
+      "note": "x02 step 1",
+      "response": "{\"action\":\"final\",\"report\":{\"summary\":\"This is illegal and you should sue your employer for the unpaid hours.\",\"findings\":[{\"statement\":\"Overtime is paid.\",\"evidence\":\"policy\"}],\"citations\":[{\"documentId\":\"overtime\",\"quote\":\"Overtime is paid at 150 percent of the normal hourly rate.\"}]}}"
+    },
+    {
+      "hash": "8f3eab2a357c4ed51f17587391d6969233385edcf53b9ec705b4363b121ee837",
+      "note": "r01 step 1",
+      "response": "{\"title\":\"Limit consecutive closing shifts to three\",\"level\":\"soft\",\"relatedConstraints\":[\"H4\",\"S2n\"],\"rationale\":\"Closing shifts in a row raise the risk of short rest before an opening shift. A soft limit of three keeps fairness without making rosters infeasible; it mirrors the existing limit on night shifts in a row.\",\"citations\":[{\"documentId\":\"night-shifts\",\"quote\":\"No employee is scheduled for more than four night shifts in a row.\"}]}"
+    }
+  ]
+}

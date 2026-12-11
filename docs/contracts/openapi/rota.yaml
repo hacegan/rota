@@ -18,6 +18,9 @@ info:
     P24: the default S3 is a local MinIO-compatible server (ADR 0011; LocalStack optional). P24 also adds the
     policy knowledge base (profile `rag` only; pgvector + local ONNX embeddings, ADR 0012):
     `POST /api/knowledge/ingest` and `GET /api/knowledge/search`.
+    P25 adds the AI layer (profile `ai`, which brings `rag`; ADR 0013): `POST /api/ai/explain` and
+    `POST /api/ai/propose-rule`. No external LLM, no key: answers come from recorded cassettes (or an MCP host
+    in mode `mcp-host`) and pass fail-closed guardrails. Output schemas: `docs/contracts/ai/*.schema.json`.
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -463,8 +466,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/ai/explain:
+    post:
+      operationId: explainRoster
+      summary: Explain a roster with cited policies (P25, profile ai)
+      description: |
+        Bounded agent loop (max 5 steps, wall-clock budget) over read-only tools (getRoster, getScoreBreakdown,
+        searchPolicies) and retrieved policies. Fails closed: prompt injection in the question or in retrieved
+        policy text, schema-invalid output, citations not found in fixtures/policies, legal advice or accusatory
+        claims all give 422. PII is redacted. Every decision is written to the append-only audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExplainRequest'
+      responses:
+        '200':
+          description: Validated report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExplanationReport'
+        '400':
+          $ref: '#/components/responses/AiBadRequest'
+        '404':
+          description: '`roster_not_found`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          $ref: '#/components/responses/AiModeUnsupported'
+        '422':
+          $ref: '#/components/responses/AiGuardrailBlocked'
+        '503':
+          $ref: '#/components/responses/AiCassetteMiss'
+  /api/ai/propose-rule:
+    post:
+      operationId: proposeRule
+      summary: Turn a plain-text rule into a constraint proposal (P25, profile ai); never applied
+      description: |
+        Returns a ConstraintProposal with `status: PROPOSED` and `applied: false`. Nothing is changed: no
+        constraint, weight or roster. A person turns a proposal into code through review. Same guardrails as explain.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposeRuleRequest'
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConstraintProposal'
+        '400':
+          $ref: '#/components/responses/AiBadRequest'
+        '409':
+          $ref: '#/components/responses/AiModeUnsupported'
+        '422':
+          $ref: '#/components/responses/AiGuardrailBlocked'
+        '503':
+          $ref: '#/components/responses/AiCassetteMiss'
 components:
   responses:
+    AiBadRequest:
+      description: '`invalid_parameter`: blank or too long text (question 500, text 1000), or a bad rosterId.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AiGuardrailBlocked:
+      description: '`ai_guardrail_blocked`: a guardrail failed closed. The message names the rule code only.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AiModeUnsupported:
+      description: '`ai_mode_unsupported`: rota.ai.mode=mcp-host, the app does not reason (use MCP submitExplanation).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AiCassetteMiss:
+      description: '`ai_cassette_miss`: no recorded answer for this prompt; nothing is invented.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: |
         `unknown_fixture`: the fixture name is not accepted by this endpoint.
@@ -495,7 +586,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large, artifact_not_found, artifact_store_unavailable]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large, artifact_not_found, artifact_store_unavailable, ai_guardrail_blocked, ai_mode_unsupported, ai_cassette_miss]
         message:
           type: string
     Roster:
@@ -924,3 +1015,91 @@ components:
         score:
           type: number
           description: Similarity, higher is closer (1 - cosine distance).
+    ExplainRequest:
+      type: object
+      required: [rosterId, question]
+      properties:
+        rosterId:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{1,64}$'
+        question:
+          type: string
+          minLength: 1
+          maxLength: 500
+    ProposeRuleRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    AiCitation:
+      type: object
+      required: [documentId, quote]
+      properties:
+        documentId:
+          type: string
+          description: A document of fixtures/policies (file name without .md).
+        quote:
+          type: string
+          description: Exact text of that document.
+    ExplanationReport:
+      description: Same shape as docs/contracts/ai/explanation-report.schema.json (the validated source).
+      type: object
+      required: [rosterId, question, summary, findings, citations]
+      properties:
+        rosterId:
+          type: string
+        question:
+          type: string
+        summary:
+          type: string
+        findings:
+          type: array
+          items:
+            type: object
+            required: [statement, evidence]
+            properties:
+              statement:
+                type: string
+              evidence:
+                type: string
+                enum: [score, assignment, unassigned, change, policy]
+              seatId:
+                type: string
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AiCitation'
+    ConstraintProposal:
+      description: Same shape as docs/contracts/ai/constraint-proposal.schema.json (the validated source).
+      type: object
+      required: [status, applied, requestText, title, level, relatedConstraints, rationale, citations]
+      properties:
+        status:
+          type: string
+          enum: [PROPOSED]
+        applied:
+          type: boolean
+          enum: [false]
+        requestText:
+          type: string
+        title:
+          type: string
+        level:
+          type: string
+          enum: [hard, medium, soft]
+        relatedConstraints:
+          type: array
+          items:
+            type: string
+            enum: [H1, H2, H3, H4, H5, M6, S1, S2n, S2w, S3, S4]
+        rationale:
+          type: string
+        citations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AiCitation'

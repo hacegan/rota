@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rota:ai:explanation-report",
+  "title": "ExplanationReport",
+  "description": "P25 (ADR 0013): answer to a planner's question about one roster. The model writes summary, findings and citations; the server sets rosterId and question. Every citation must quote a document of fixtures/policies (checked after this schema).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rosterId", "question", "summary", "findings", "citations"],
+  "properties": {
+    "rosterId": { "type": "string", "pattern": "^[A-Za-z0-9._~-]{1,64}$" },
+    "question": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+    "findings": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/finding" }
+    },
+    "citations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/citation" }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "evidence"],
+      "properties": {
+        "statement": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "evidence": { "type": "string", "enum": ["score", "assignment", "unassigned", "change", "policy"] },
+        "seatId": { "type": "string", "pattern": "^[A-Za-z0-9#._-]{1,64}$" }
+      }
+    },
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["documentId", "quote"],
+      "properties": {
+        "documentId": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$" },
+        "quote": { "type": "string", "minLength": 8, "maxLength": 300 }
+      }
+    }
+  }
+}

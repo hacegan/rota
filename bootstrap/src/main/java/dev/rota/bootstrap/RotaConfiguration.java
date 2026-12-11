@@ -11,6 +11,7 @@ import dev.rota.application.RosterRepository;
 import dev.rota.application.SchedulingPort;
 import dev.rota.application.SolveRoster;
 import dev.rota.application.UnitOfWork;
+import dev.rota.ai.AiConfiguration;
 import dev.rota.aws.AwsConfiguration;
 import dev.rota.bff.BffConfiguration;
 import dev.rota.grpc.GrpcConfiguration;
@@ -71,6 +72,9 @@ import java.time.Duration;
  *   <li>{@code rag} (P24): policy knowledge base, pgvector on 127.0.0.1:5433 + local ONNX embeddings
  *       (ADR 0012): POST /api/knowledge/ingest, GET /api/knowledge/search ({@link KnowledgeConfiguration},
  *       {@link KnowledgeController}). Combines with any storage profile.</li>
+ *   <li>{@code ai} (P25): Spring AI layer without an external model (ADR 0013): POST /api/ai/explain,
+ *       POST /api/ai/propose-rule, MCP server on /mcp for loopback clients ({@link AiConfiguration},
+ *       {@link AiController}, {@link McpLoopbackFilter}). Profile group: {@code ai} also activates {@code rag}.</li>
  * </ul>
  *
  * <p>Properties (application.properties):
@@ -87,7 +91,7 @@ import java.time.Duration;
 @Import({PersistenceConfiguration.class, MessagingConfiguration.class, ProjectionConfiguration.class,
         SearchConfiguration.class, JobsConfiguration.class,
         SagaConfiguration.class, GrpcConfiguration.class, BffConfiguration.class, AwsConfiguration.class,
-        KnowledgeConfiguration.class})
+        KnowledgeConfiguration.class, AiConfiguration.class})
 public class RotaConfiguration {
 
     @Bean
