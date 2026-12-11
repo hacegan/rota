@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.rota</groupId>
+    <artifactId>rota</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>rota-ai</artifactId>
+  <name>rota-ai</name>
+  <description>Spring AI layer without an external LLM: cassette / mcp-host modes, advisors, guardrails, MCP tools (profile ai; P25, ADR 0013)</description>
+
+  <dependencies>
+    <!-- Use cases and ports: GetRoster, SearchKnowledge (P24 store), PolicySource (citation corpus). -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-application</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <!-- Spring AI from the BOM (root pom, VERSIONS.md P24 + P25). ChatClient + advisors; no model starter:
+         the only ChatModel is the in-process CassetteChatModel. -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-client-chat</artifactId>
+    </dependency>
+    <!-- MCP server over Spring MVC. Auto-configured, so application.properties sets
+         spring.ai.mcp.server.enabled=false and only profile ai turns it on (application-ai.properties). -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+    </dependency>
+    <!-- Structured output validation (VERSIONS.md P25; version in the root pom). -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+      <version>1.5.1</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Tests only: PolicyFiles reads the real fixtures/policies corpus for the eval and the citation checks. -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-knowledge</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <!-- The JSON schemas live once, in docs/contracts/ai; packaged on the classpath as ai/schemas/. -->
+      <resource>
+        <directory>${project.basedir}/../docs/contracts/ai</directory>
+        <targetPath>ai/schemas</targetPath>
+        <includes>
+          <include>*.schema.json</include>
+        </includes>
+      </resource>
+    </resources>
+  </build>
+</project>

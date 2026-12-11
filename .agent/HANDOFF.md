@@ -1,50 +1,53 @@
-# Handoff — P24 MinIO default S3 + RAG foundation (company Claude sandbox → local Windows)
+# Handoff — P25 Spring AI layer without an external LLM (company Claude sandbox → local Windows)
 
-Date: 2026-12-10. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was compiled, started, tested, committed or pushed. P23 is DONE. ADR 0011, ADR 0012.
+Date: 2026-12-11. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
+Nothing was compiled, started, tested, committed or pushed. P24 is DONE. ADR 0013.
 
-## Part A — no account on the S3 path (correction to P23)
+## What it does
 
-- `platform/compose/minio.yml`: `pgsty/silo:RELEASE.2026-12-07T07-00-00Z` (MinIO fork), 127.0.0.1:9000
-  (S3) / 9001 (console), volume `rota-miniodata`, healthcheck, creds from `.env`
-  (`MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`). `dev-up.ps1 -Stack minio`, `dev-down.ps1 -Stack minio`.
-- Profile `aws` → MinIO `http://127.0.0.1:9000` by default (path-style, presigned GET unchanged).
-  LocalStack: profiles `aws,localstack` (`application-localstack.properties`).
-- Tests: `AbstractS3ArtifactApiTest` (shared tests 1-2), `AwsArtifactApiTest` (MinIO container, no token,
-  runs in CI), `LocalStackArtifactApiTest` (only with `ROTA_LOCALSTACK_TESTS=true`).
-- CI: no `LOCALSTACK_AUTH_TOKEN` any more; new step `Embedding model (scripts/fetch-model.ps1)`.
-- `.env.example`: MinIO + vector DB keys; `LOCALSTACK_AUTH_TOKEN=` empty, optional.
-- `verify_p23.ps1` checks the MinIO default and the LocalStack opt-in.
+- **Module `ai`, profile `ai`** (profile group: `ai` also activates `rag`). No external LLM, no key.
+  - `rota.ai.mode=cassette` (default): `CassetteChatModel` replays `fixtures/ai/cassettes.json`, keyed by
+    the SHA-256 of the canonical prompt (context messages left out). Miss = 503 `ai_cassette_miss`.
+  - `rota.ai.mode=mcp-host`: no reasoning in the app; explain / propose answer 409; the MCP host submits
+    with `submitExplanation`.
+- **Advisor chain**: `AuditAdvisor` → `RetrievalAdvisor` (P24 SearchKnowledge, top 3) → `GuardrailAdvisor`
+  (injection in user input and retrieved context, PII redaction).
+- **Agent loop** (`AgentLoop`): max 5 steps, wall-clock budget, tools getRoster / getScoreBreakdown /
+  searchPolicies only, roster scope enforced ("$rosterId").
+- **Structured output**: `ExplanationReport`, `ConstraintProposal` validated against
+  `docs/contracts/ai/*.schema.json` (packaged into the ai jar) with json-schema-validator 3.0.9.
+- **Guardrails** (`Guardrails`, fail closed): schema, citations must exist in fixtures/policies (document
+  and exact quote), no legal advice, no accusations, no injection in output; PII redacted everywhere.
+- **Audit**: `AuditLog` appends JSON lines (`rota.ai.audit-log`, default `target/ai-audit.jsonl`), codes
+  and ids only.
+- **MCP server** (Spring AI starter): `/mcp`, loopback only (`McpLoopbackFilter`), tools getRoster,
+  getScoreBreakdown, searchPolicies, submitExplanation. Off in every other profile.
+- **REST** (rota.yaml): `POST /api/ai/explain {rosterId, question}`, `POST /api/ai/propose-rule {text}`.
+- **Eval**: `fixtures/ai/eval.json` (17 cases: 7 valid, 4 injection-input, 2 injection-policy,
+  2 fabricated-citation, 2 forbidden) → `docs/eval/ai-eval.json`; gates in `AiEval` (1.0 / 1.0 / 0.9).
 
-## Part B — RAG foundation
+## Tests
 
-- `platform/compose/vector.yml`: `pgvector/pgvector:1.0.0-pg19`, 127.0.0.1:5433, volume `rota-vectordata`.
-  `dev-up.ps1 -Stack vector`.
-- Root pom imports `spring-ai-bom` 2.1.0; module `knowledge` (before bootstrap) uses
-  `spring-ai-pgvector-store` + `spring-ai-transformers` (no starters), wired by hand under profile `rag`.
-- Embeddings: all-MiniLM-L6-v2 ONNX (384 dims) in `target/models/all-MiniLM-L6-v2/` via
-  `scripts/fetch-model.ps1` (SHA-256 checked against VERSIONS.md; `-Record` writes the hashes once).
-- Application (pure Java): `KnowledgeStore`, `PolicySource`, `TextChunker`, `IngestKnowledge`,
-  `SearchKnowledge`, `RecallAtK` (gate 0.8 constant).
-- REST (profile `rag`, OpenAPI updated): `POST /api/knowledge/ingest` → `{documents, chunks}`;
-  `GET /api/knowledge/search?q=&k=5` → `{query, k, results[{documentId,title,chunkId,text,score}]}`;
-  bad q/k → 400 `invalid_parameter`.
-- Corpus: 12 synthetic policies in `fixtures/policies/*.md`; `eval.json` 15 labelled queries, k = 5.
-- Tests: `KnowledgeRagApiTest` (Testcontainers pgvector; 1 ingest+search, 2 no duplicate vectors,
-  3 recall@5 >= 0.8 → `docs/eval/rag-recall.json`), `KnowledgeUseCasesTest`, `PolicyFilesTest`,
-  ArchUnit (domain/application: no Spring AI/ONNX/DJL; `KnowledgeArchitectureTest`),
-  `DefaultProfileWiringTest` (no knowledge beans by default).
+| # | Test | Where |
+| --- | --- | --- |
+| 1 | cassette determinism, miss = error | `ai` CassetteChatModelTest |
+| 2 | injection in a policy document fails closed | `ai` GuardrailsTest |
+| 3 | fabricated citation rejected | `ai` GuardrailsTest (+ eval f01/f02) |
+| 4 | agent loop stops at step and time budgets | `ai` AgentLoopTest |
+| 5 | MCP client lists tools, calls getRoster over loopback | `bootstrap` AiApiTest (pgvector, RANDOM_PORT) |
+| 6 | propose-rule returns a proposal, changes nothing | `bootstrap` AiApiTest |
+| 7 | ArchUnit: domain/application without Spring AI / MCP | domain + application + `ai` AiArchitectureTest |
 
 ## Local steps
 
-1. `git pull --rebase origin main` (on the work branch).
-2. `pwsh -NoProfile -File scripts/fetch-model.ps1 -Record` → VERSIONS.md gets the two SHA-256 values.
-3. `pwsh -NoProfile -File scripts/verify.ps1 p24`, then `verify p08`, `verify p23`.
-4. If an UNVERIFIED API (QUESTIONS.md P24 R1-R7) fails, fix in `knowledge/` and record the answer.
-5. On green: STATE → P24 DONE, commit `docs/eval/rag-recall.json` + VERSIONS.md with the code.
+1. On the PR branch: `git pull --rebase origin main`.
+2. `pwsh -NoProfile -File scripts/verify.ps1 p25`, then `verify p08`, `verify p23`, `verify p24`.
+3. If an UNVERIFIED API fails (QUESTIONS.md P25 Q1-Q9), fix it in the named class (mechanical).
+   A cassette miss prints the real hash: update only that entry's `hash` (Q3).
+4. On green: STATE → P25 DONE; commit `docs/eval/ai-eval.json` with the checkpoint.
 
-## Known limits
+## Also in this change
 
-- Port 9000 shared with SonarQube (`quality` stack).
-- Ingest is upsert-only (stale chunks if a document shrinks).
-- First run needs network for the model and the DJL tokenizer native library.
+- `verify_p23.ps1` now scans the same files with the same pattern as `verify_p24.ps1` "noaccount"
+  (`LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack`, tests + ci.yml).
+- ROADMAP: proposed "Scale & performance + release hygiene" renumbered P25 → P29.
