@@ -26,6 +26,8 @@
        start minio, vector and llmobs (only those not already running), the API with profiles ai,llmobs;
        POST /api/ai/explain; then in Langfuse: the trace of that request (X-Rota-Trace-Id) exists, it has a
        rota.ai.guardrail observation, and after scripts/llm-eval-export.ps1 the eval scores are attached.
+       Read-back uses the Langfuse v4 API only: GET /api/public/v2/observations?traceId= and
+       GET /api/public/v3/scores?traceId= (the legacy read endpoints 404 in v4 events_only mode).
        Afterwards: API stopped, only the stacks started here are stopped (dev-down, volumes kept).
 
   Regression: verify p08, p24, p25 are separate scripts.
@@ -106,15 +108,27 @@ function Wait-For {
 function Get-EnvFileValues {
     # Per-key fallback (P26 local fix): .env.example first, then .env overlays it. A real .env that
     # lacks newer keys (VECTOR_DB_*, LANGFUSE_*) must not starve the smoke of its defaults.
+    # An EMPTY value in .env does not overlay: compose reads ${VAR:-default} the same way, so the API
+    # gets the value the containers were actually started with.
     $values = @{}
     foreach ($name in @('.env.example', '.env')) {
         $file = Join-Path $repoRoot $name
         if (-not (Test-Path $file -PathType Leaf)) { continue }
         foreach ($line in Get-Content $file) {
-            if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim('"') }
+            if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') {
+                $value = $Matches[2].Trim().Trim('"')
+                if ($value -or -not $values.ContainsKey($Matches[1])) { $values[$Matches[1]] = $value }
+            }
         }
     }
     return $values
+}
+
+# Names of the items (observations or scores) a Langfuse v4 list endpoint returned for one trace.
+# Accepts { data: [...] } or a bare array; an item that carries a traceId must carry exactly ours.
+function Get-TraceItemNames($Response, [string]$TraceId) {
+    $items = if ($null -ne $Response.data) { @($Response.data) } else { @($Response) }
+    @($items | Where-Object { $_.name -and (-not $_.traceId -or $_.traceId -eq $TraceId) } | ForEach-Object { $_.name })
 }
 
 Write-Host 'Rota P26 verify' -ForegroundColor Cyan
@@ -335,28 +349,25 @@ else {
         $traceId = [string](@($explain.Headers['X-Rota-Trace-Id'])[0])
         if ($explain.StatusCode -ne 200 -or $traceId -notmatch '^[0-9a-f]{32}$') { throw "explain: status $($explain.StatusCode), trace id '$traceId'" }
 
-        # Trace in Langfuse (OTLP ingestion is asynchronous: worker -> ClickHouse).
+        # Read-back through the Langfuse v4 API. v4 runs in events_only mode: the legacy
+        # /api/public/traces/{id}, /api/public/observations and /api/public/scores reads answer 404 there
+        # (QUESTIONS.md P26 L4, proven live on trace b3f67a79...). OTLP ingestion is asynchronous
+        # (worker -> ClickHouse), so both probes poll with a bounded timeout.
+        # Assertion 1+2: the trace exists (observations stored under exactly this trace id) and one of
+        # them is the guardrail span.
         $names = Wait-For -TimeoutSeconds 180 -IntervalSeconds 5 -Probe {
-            $trace = Invoke-RestMethod -Uri "$langfuse/api/public/traces/$traceId" -Headers $auth -TimeoutSec 10
-            $n = @($trace.observations | Where-Object { $_.name } | ForEach-Object { $_.name })
-            if ($n.Count -eq 0) {
-                $obs = Invoke-RestMethod -Uri "$langfuse/api/public/observations?traceId=$traceId" -Headers $auth -TimeoutSec 10
-                $n = @($obs.data | ForEach-Object { $_.name })
-            }
+            $r = Invoke-RestMethod -Uri "$langfuse/api/public/v2/observations?traceId=$traceId" -Headers $auth -TimeoutSec 10
+            $n = @(Get-TraceItemNames $r $traceId)
             if ($n -contains 'rota.ai.guardrail') { , $n } else { $null }
         }
         if (-not $names) { $smokeProblems += "trace $traceId not found in Langfuse with a rota.ai.guardrail observation within 180 s" }
         else {
             & (Join-Path $PSScriptRoot 'llm-eval-export.ps1') -TraceId $traceId -BaseUrl $langfuse
             if ($LASTEXITCODE -ne 0) { $smokeProblems += "llm-eval-export.ps1 exit $LASTEXITCODE" }
+            # Assertion 3: the eval score is attached to that trace.
             $scored = Wait-For -TimeoutSeconds 120 -IntervalSeconds 5 -Probe {
-                $trace = Invoke-RestMethod -Uri "$langfuse/api/public/traces/$traceId" -Headers $auth -TimeoutSec 10
-                $s = @($trace.scores | Where-Object { $_.name } | ForEach-Object { $_.name })
-                if ($s -notcontains 'rota.eval.passed') {
-                    foreach ($path in @("/api/public/scores?traceId=$traceId", "/api/public/v2/scores?traceId=$traceId")) {
-                        try { $s += @((Invoke-RestMethod -Uri "$langfuse$path" -Headers $auth -TimeoutSec 10).data | ForEach-Object { $_.name }) } catch { }
-                    }
-                }
+                $r = Invoke-RestMethod -Uri "$langfuse/api/public/v3/scores?traceId=$traceId" -Headers $auth -TimeoutSec 10
+                $s = @(Get-TraceItemNames $r $traceId)
                 if ($s -contains 'rota.eval.passed') { , $s } else { $null }
             }
             if (-not $scored) { $smokeProblems += "eval score rota.eval.passed not attached to trace $traceId within 120 s" }
