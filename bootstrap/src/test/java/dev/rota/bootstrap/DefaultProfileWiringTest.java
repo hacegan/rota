@@ -166,6 +166,10 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(org.springframework.ai.tool.ToolCallbackProvider.class).length);
         assertEquals(0, context.getBeanNamesForType(AiController.class).length);
         assertEquals(0, context.getBeanNamesForType(McpLoopbackFilter.class).length);
+        // P27: no bounded solver pool, request-context filter or store breaker outside profile resilience
+        assertEquals(0, context.getBeanNamesForType(dev.rota.application.SolverPool.class).length);
+        assertEquals(0, context.getBeanNamesForType(RequestContextFilter.class).length);
+        assertEquals(0, context.getBeanNamesForType(StorageCircuitBreaker.class).length);
         // P26: no LLM observability exporter outside profile llmobs
         assertEquals(0, context.getBeanNamesForType(LlmObsTelemetry.class).length);
         assertEquals(0, context.getBeanNamesForType(dev.rota.ai.AiTelemetry.class).length);

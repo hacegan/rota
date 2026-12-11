@@ -15,6 +15,7 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.stereotype.Controller;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -31,11 +32,21 @@ public class RosterGraphQlController {
     private final SolveRoster solveRoster;
     private final RepairSickCall repairSickCall;
     private final GetRoster getRoster;
+    private final RosterFanOut fanOut;
 
-    public RosterGraphQlController(SolveRoster solveRoster, RepairSickCall repairSickCall, GetRoster getRoster) {
+    public RosterGraphQlController(SolveRoster solveRoster, RepairSickCall repairSickCall, GetRoster getRoster,
+                                   RosterFanOut fanOut) {
         this.solveRoster = Objects.requireNonNull(solveRoster, "solveRoster");
         this.repairSickCall = Objects.requireNonNull(repairSickCall, "repairSickCall");
         this.getRoster = Objects.requireNonNull(getRoster, "getRoster");
+        this.fanOut = Objects.requireNonNull(fanOut, "fanOut");
+    }
+
+    /** P27: several rosters at once, read in parallel on virtual threads ({@link RosterFanOut}). */
+    @QueryMapping
+    public List<GraphQlRoster> rosters(@Argument List<String> ids) {
+        return fanOut.fetch(ids).stream().map(r -> r == null ? null : GraphQlRoster.from(r))
+                .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
     }
 
     @QueryMapping
@@ -55,6 +66,14 @@ public class RosterGraphQlController {
     @MutationMapping
     public GraphQlRoster repair(@Argument String fixture) {
         return GraphQlRoster.from(repairSickCall.repair(fixture));
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError fanOutLimit(RosterFanOut.FanOutLimitException e, DataFetchingEnvironment environment) {
+        return GraphqlErrorBuilder.newError(environment)
+                .errorType(ErrorType.BAD_REQUEST)
+                .message(e.getMessage())
+                .build();
     }
 
     @GraphQlExceptionHandler

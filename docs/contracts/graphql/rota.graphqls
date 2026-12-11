@@ -10,6 +10,8 @@
 type Query {
   "A stored roster by id; null if there is none."
   roster(id: ID!): Roster
+  "P27: several stored rosters, read in parallel (virtual threads). At most 25 ids; null entries for unknown ids, in the order given."
+  rosters(ids: [ID!]!): [Roster]!
 }
 
 type Mutation {

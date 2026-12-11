@@ -17,4 +17,6 @@ public record ErrorResponse(String error, String message) {
     public static final String AI_GUARDRAIL_BLOCKED = "ai_guardrail_blocked";
     public static final String AI_MODE_UNSUPPORTED = "ai_mode_unsupported";
     public static final String AI_CASSETTE_MISS = "ai_cassette_miss";
+    public static final String SOLVER_BUSY = "solver_busy";
+    public static final String STORAGE_UNAVAILABLE = "storage_unavailable";
 }
