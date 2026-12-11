@@ -8,7 +8,8 @@
 # worker health endpoint on 127.0.0.1:3030. The databases have no host port (compose network only).
 #
 # Images from VERSIONS.md: langfuse/langfuse and langfuse/langfuse-worker 4.97.0 (P26), clickhouse-server
-# 26.8.61.11 (P26, LTS line), postgres 19.0 (P09), redis 8.12.0 (P12), pgsty/silo (P24, bucket init only).
+# 26.3.62.3 (P26 amended: upstream Langfuse 4.97 pin, LTS line; 26.8 rejects Langfuse migration 48),
+# postgres 19.0 (P09), redis 8.12.0 (P12), pgsty/silo (P24, bucket init only).
 #
 # Blob storage: the EXISTING MinIO of minio.yml (127.0.0.1:9000 on the host), reached from these containers
 # through host.docker.internal + extra_hosts host-gateway (same cross-file addressing as obs2.yml, P17 C2).
@@ -86,8 +87,8 @@ services:
       retries: 20
 
   clickhouse:
-    # Tag from VERSIONS.md ("clickhouse/clickhouse-server (Docker image)", 26.8 LTS line).
-    image: clickhouse/clickhouse-server:26.8.61.11
+    # Tag from VERSIONS.md ("clickhouse/clickhouse-server (Docker image, LTS line)"); 26.3 LTS line.
+    image: clickhouse/clickhouse-server:26.3.62.3
     container_name: rota-langfuse-clickhouse
     user: "101:101"
     environment:
@@ -171,7 +172,7 @@ services:
       LANGFUSE_INIT_PROJECT_ID: rota
       LANGFUSE_INIT_PROJECT_NAME: rota
       LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_INIT_PROJECT_PUBLIC_KEY:-pk-lf-rota-local}
-      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:-change-me-langfuse-secret}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_INIT_PROJECT_SECRET_KEY:-sk-lf-rota-local-change-me}
       LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@rota.local}
       LANGFUSE_INIT_USER_NAME: rota-admin
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-change-me-please}

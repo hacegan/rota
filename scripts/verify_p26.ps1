@@ -104,11 +104,15 @@ function Wait-For {
 }
 
 function Get-EnvFileValues {
+    # Per-key fallback (P26 local fix): .env.example first, then .env overlays it. A real .env that
+    # lacks newer keys (VECTOR_DB_*, LANGFUSE_*) must not starve the smoke of its defaults.
     $values = @{}
-    $file = Join-Path $repoRoot '.env'
-    if (-not (Test-Path $file -PathType Leaf)) { $file = Join-Path $repoRoot '.env.example' }
-    foreach ($line in Get-Content $file) {
-        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim('"') }
+    foreach ($name in @('.env.example', '.env')) {
+        $file = Join-Path $repoRoot $name
+        if (-not (Test-Path $file -PathType Leaf)) { continue }
+        foreach ($line in Get-Content $file) {
+            if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { $values[$Matches[1]] = $Matches[2].Trim().Trim('"') }
+        }
     }
     return $values
 }
