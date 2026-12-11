@@ -1562,3 +1562,86 @@ above. **No external LLM API, no API key, no account anywhere in this phase.**
 | `com.networknt:json-schema-validator` | 3.0.9 | https://repo1.maven.org/maven2/com/networknt/json-schema-validator/maven-metadata.xml |
 | `org.springframework.ai:spring-ai-starter-mcp-server-webmvc` | 2.1.0 (via Spring AI BOM) | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-starter-mcp-server-webmvc/maven-metadata.xml |
 | `org.springframework.ai:spring-ai-client-chat` | 2.1.0 (via Spring AI BOM) | https://repo1.maven.org/maven2/org/springframework/ai/spring-ai-client-chat/maven-metadata.xml |
+
+## P26 — Langfuse and ClickHouse versions (resolved 2026-12-11)
+
+### a+b. Langfuse app and worker (`langfuse/langfuse`, `langfuse/langfuse-worker`) — same version
+
+Source URLs:
+
+- https://hub.docker.com/v2/repositories/langfuse/langfuse/tags?page_size=100&ordering=last_updated
+- https://hub.docker.com/v2/repositories/langfuse/langfuse-worker/tags?page_size=100&ordering=last_updated
+
+Command (exactly as run):
+
+```powershell
+foreach($repo in @('langfuse/langfuse','langfuse/langfuse-worker')){ $t=(Invoke-RestMethod "https://hub.docker.com/v2/repositories/$repo/tags?page_size=100&ordering=last_updated").results.name; $stable=@($t | Where-Object { $_ -match '^v?\d+\.\d+\.\d+$' }); $sorted=@($stable | Sort-Object { [version]($_ -replace '^v','') } -Descending); Write-Output "[$repo] count=$($t.Count) stable3_count=$($stable.Count) highest=$($sorted[0])"; Write-Output "[$repo] top8=$(($sorted[0..7]) -join ', ')"; Write-Output "[$repo] first10=$(($t[0..9]) -join ', ')" }
+```
+
+Output:
+
+```text
+[langfuse/langfuse] count=100 stable3_count=33 highest=4.97.0
+[langfuse/langfuse] top8=4.97.0, 4.96.0, 4.95.0, 4.94.0, 4.93.0, 4.92.0, 4.91.0, 4.90.0
+[langfuse/langfuse] first10=latest, sha-730fc7e, 4.97, 4, 4.97.0, sha-1a25195, 4.96.0, 4.96, 4.95.0, 4.95
+[langfuse/langfuse-worker] count=100 stable3_count=33 highest=4.97.0
+[langfuse/langfuse-worker] top8=4.97.0, 4.96.0, 4.95.0, 4.94.0, 4.93.0, 4.92.0, 4.91.0, 4.90.0
+[langfuse/langfuse-worker] first10=4.97, latest, 4, sha-730fc7e, 4.97.0, 4.96.0, sha-1a25195, 4.96, 4.95, 4.95.0
+```
+
+Filter: keep only `^v?\d+\.\d+\.\d+$` - this drops `latest`, the floating `4.97` / `4` tags, every
+`sha-*` build tag and any rc/beta/alpha/dev tag - leaving 33 stable tags per image, with identical
+top-8 lists. Both images therefore resolve to the **same** version, as required (no stop needed):
+**4.97.0** (next: 4.96.0, 4.95.0, 4.94.0).
+
+**Versions: 4.97.0 / 4.97.0**
+
+### c. ClickHouse (`clickhouse/clickhouse-server`) — LTS line chosen by Samet
+
+Source URL: https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags?page_size=100&ordering=last_updated
+
+No tag in the first 100 is literally marked `-lts`. Upstream ClickHouse documentation
+(https://clickhouse.com/docs/resources/support-center/knowledge-base/general-faqs/clickhouse-version-numbering)
+designates the `YY.3` and `YY.8` lines as LTS (example given there: `v26.8.2.7-lts`); 26.8 LTS is
+supported until August 2027, while 26.11 is a regular monthly line. Highest-stable and LTS-line
+therefore diverge, so this stopped and asked: Samet chose the **LTS line** on 2026-12-11.
+
+Command (exactly as run):
+
+```powershell
+$t=(Invoke-RestMethod "https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags?page_size=100&ordering=last_updated").results.name
+Write-Output "count=$($t.Count)"
+Write-Output "lts_marked_tags=$(@($t | Where-Object { $_ -match '(?i)lts' }).Count)"
+$plain=@($t | Where-Object { $_ -match '^\d+(\.\d+)+$' })
+$sorted=@($plain | Sort-Object { [version]$_ } -Descending)
+Write-Output "plain_count=$($plain.Count) highest_plain=$(($sorted[0..4]) -join ', ')"
+$lts=@($sorted | Where-Object { $_ -match '^26\.8\.' })
+Write-Output "lts_26.8_plain_count=$($lts.Count) highest_26.8=$(($lts[0..4]) -join ', ')"
+```
+
+Output:
+
+```text
+count=100
+lts_marked_tags=0
+plain_count=21 highest_plain=26.11.16.15, 26.11.16, 26.11.15.10, 26.11.15, 26.11
+lts_26.8_plain_count=4 highest_26.8=26.8.61.11, 26.8.61, 26.8.60.11, 26.8.60
+```
+
+Filter: keep only plain `^\d+(\.\d+)+$` - this drops `head*`, `latest*` and every
+`-alpine` / `-distroless` / `-ubuntu` variant - leaving 21 plain tags. Highest overall is
+26.11.16.15 (regular line, **not** chosen); in the 26.8 LTS line there are 4 plain tags, highest
+**26.8.61.11** (next: 26.8.61, 26.8.60.11, 26.8.60).
+
+**Version: 26.8.61.11** (LTS line, chosen by Samet 2026-12-11 over the higher regular-line tag)
+
+### Note: self-hosted, no account
+
+Langfuse is self-hosted, no external account. LangSmith adapter stays disabled by default and
+requires an explicit opt-in key; no signup is forced.
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `langfuse/langfuse` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse/tags |
+| `langfuse/langfuse-worker` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse-worker/tags |
+| `clickhouse/clickhouse-server` (Docker image) | 26.8.61.11 (LTS line) | https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags |
