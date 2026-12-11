@@ -185,10 +185,11 @@ if ($awsProps -notmatch '(?m)^rota\.aws\.endpoint=http://127\.0\.0\.1:9000\s*$')
 if ((Get-FileText 'bootstrap/src/main/resources/application-localstack.properties') -notmatch '(?m)^rota\.aws\.endpoint=http://127\.0\.0\.1:4566\s*$') { $problems += 'application-localstack.properties does not point at LocalStack 4566' }
 if (-not $awsConfig.Contains('@Value("${rota.aws.endpoint:http://127.0.0.1:9000}")')) { $problems += 'AwsConfiguration default endpoint is not MinIO 9000' }
 foreach ($file in @("$bootTest/AwsArtifactApiTest.java", "$bootTest/AbstractS3ArtifactApiTest.java", "$bootTest/AwsArtifactStoreDownTest.java")) {
-    if ((Get-FileText $file) -match 'LOCALSTACK_AUTH_TOKEN|localstack/localstack') { $problems += "$file needs LocalStack (the default path must need no token)" }
+    # Same pattern and files as verify_p24 "noaccount" (P25 harmonization): the opt-in flag counts too.
+    if ((Get-FileText $file) -match 'LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack') { $problems += "$file depends on LocalStack (the default path must need no token)" }
 }
 if ((Get-FileText "$bootTest/LocalStackArtifactApiTest.java") -notmatch '@EnabledIfEnvironmentVariable\(named = "ROTA_LOCALSTACK_TESTS", matches = "true"\)') { $problems += 'LocalStackArtifactApiTest is not behind ROTA_LOCALSTACK_TESTS=true' }
-if ((Get-FileText '.github/workflows/ci.yml') -match 'LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS') { $problems += 'ci.yml uses the LocalStack token or tests (CI must need no account)' }
+if ((Get-FileText '.github/workflows/ci.yml') -match 'LOCALSTACK_AUTH_TOKEN|ROTA_LOCALSTACK_TESTS|localstack/localstack') { $problems += 'ci.yml uses the LocalStack token or tests (CI must need no account)' }
 if ((Get-FileText '.env.example') -notmatch '(?m)^LOCALSTACK_AUTH_TOKEN=\s*$') { $problems += '.env.example: LOCALSTACK_AUTH_TOKEN must stay an empty, optional key' }
 foreach ($file in @('bootstrap/src/main/resources/application-aws.properties', 'bootstrap/src/main/resources/application-localstack.properties', 'bootstrap/src/main/resources/application.properties', 'platform/compose/localstack.yml', 'platform/compose/minio.yml')) {
     if ((Get-FileText $file) -match '(?im)^[^#\r\n]*amazonaws\.com') { $problems += "$file names an amazonaws.com endpoint" }

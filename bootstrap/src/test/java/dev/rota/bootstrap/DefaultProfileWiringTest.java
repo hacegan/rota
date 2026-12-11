@@ -46,6 +46,7 @@ import org.springframework.graphql.ExecutionGraphQlService;
 import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -154,6 +155,22 @@ class DefaultProfileWiringTest {
         assertEquals(0, context.getBeanNamesForType(org.springframework.ai.embedding.EmbeddingModel.class).length);
         assertEquals(0, context.getBeanNamesForType(org.springframework.ai.vectorstore.VectorStore.class).length);
         assertEquals(0, context.getBeanNamesForType(KnowledgeController.class).length);
+    }
+
+    /** P25: without profile "ai" there is no AI service, no chat model, no tool callbacks and no MCP server. */
+    @Test
+    void noAiBeansInDefaultProfile() {
+        assertEquals(0, context.getBeanNamesForType(dev.rota.ai.AiService.class).length);
+        assertEquals(0, context.getBeanNamesForType(dev.rota.ai.AuditLog.class).length);
+        assertEquals(0, context.getBeanNamesForType(org.springframework.ai.chat.model.ChatModel.class).length);
+        assertEquals(0, context.getBeanNamesForType(org.springframework.ai.tool.ToolCallbackProvider.class).length);
+        assertEquals(0, context.getBeanNamesForType(AiController.class).length);
+        assertEquals(0, context.getBeanNamesForType(McpLoopbackFilter.class).length);
+        for (String name : context.getBeanDefinitionNames()) {
+            Class<?> type = context.getType(name);
+            String typeName = type == null ? "" : type.getName();
+            assertFalse(typeName.startsWith("io.modelcontextprotocol."), "MCP bean in default profile: " + name + " " + typeName);
+        }
     }
 
     /** P16: without profile "obs" the solver is not wrapped and no /actuator endpoint is served. */

@@ -41,6 +41,7 @@
     <module>bff</module>
     <module>aws</module>
     <module>knowledge</module>
+    <module>ai</module>
     <module>bootstrap</module>
   </modules>
 
@@ -80,6 +81,12 @@
         <version>2.1.0</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <!-- P25: JSON schema validation of AI structured output (VERSIONS.md P25; not in the Spring AI BOM). -->
+      <dependency>
+        <groupId>com.networknt</groupId>
+        <artifactId>json-schema-validator</artifactId>
+        <version>3.0.9</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

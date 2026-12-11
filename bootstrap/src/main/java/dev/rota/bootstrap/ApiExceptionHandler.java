@@ -1,6 +1,10 @@
 package dev.rota.bootstrap;
 
 import dev.rota.application.ArtifactNotFoundException;
+import dev.rota.ai.AiModeException;
+import dev.rota.ai.AiRequestException;
+import dev.rota.ai.CassetteMissException;
+import dev.rota.ai.GuardrailViolationException;
 import dev.rota.application.ArtifactStoreException;
 import dev.rota.application.InvalidKnowledgeQueryException;
 import dev.rota.application.RosterNotFoundException;
@@ -65,6 +69,34 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> invalidKnowledgeQuery(InvalidKnowledgeQueryException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(ErrorResponse.INVALID_PARAMETER, e.getMessage()));
+    }
+
+    /** P25 (profile ai): blank / too long text, bad roster id. */
+    @ExceptionHandler(AiRequestException.class)
+    public ResponseEntity<ErrorResponse> invalidAiRequest(AiRequestException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(ErrorResponse.INVALID_PARAMETER, e.getMessage()));
+    }
+
+    /** P25: a guardrail failed closed. The message names the rule only, never the offending text. */
+    @ExceptionHandler(GuardrailViolationException.class)
+    public ResponseEntity<ErrorResponse> guardrailBlocked(GuardrailViolationException e) {
+        return ResponseEntity.status(422)
+                .body(new ErrorResponse(ErrorResponse.AI_GUARDRAIL_BLOCKED, "blocked by guardrail: " + e.reason().code()));
+    }
+
+    /** P25: rota.ai.mode=mcp-host, the app does not reason. */
+    @ExceptionHandler(AiModeException.class)
+    public ResponseEntity<ErrorResponse> aiMode(AiModeException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(ErrorResponse.AI_MODE_UNSUPPORTED, e.getMessage()));
+    }
+
+    /** P25: no recorded answer for this prompt; nothing is invented. The hash tells what to record. */
+    @ExceptionHandler(CassetteMissException.class)
+    public ResponseEntity<ErrorResponse> cassetteMiss(CassetteMissException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(ErrorResponse.AI_CASSETTE_MISS, "no recorded answer for prompt hash " + e.hash()));
     }
 
     /** Catch-all; the specific handlers above win for their types. Spring's own web errors keep their status. */
