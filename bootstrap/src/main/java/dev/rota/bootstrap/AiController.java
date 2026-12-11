@@ -1,9 +1,11 @@
 package dev.rota.bootstrap;
 
 import dev.rota.ai.AiService;
+import dev.rota.ai.AiTrace;
 import dev.rota.ai.ConstraintProposal;
 import dev.rota.ai.ExplanationReport;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,14 +27,19 @@ public class AiController {
         this.ai = ai;
     }
 
+    /** P26: the trace id of this interaction; under profile llmobs the trace is found in Langfuse by it. */
+    public static final String TRACE_HEADER = "X-Rota-Trace-Id";
+
     @PostMapping("/explain")
-    public ExplanationReport explain(@RequestBody ExplainRequest body) {
-        return ai.explain(body.rosterId(), body.question());
+    public ResponseEntity<ExplanationReport> explain(@RequestBody ExplainRequest body) {
+        String traceId = AiTrace.newId();
+        return ResponseEntity.ok().header(TRACE_HEADER, traceId).body(ai.explain(body.rosterId(), body.question(), traceId));
     }
 
     @PostMapping("/propose-rule")
-    public ConstraintProposal proposeRule(@RequestBody ProposeRuleRequest body) {
-        return ai.proposeRule(body.text());
+    public ResponseEntity<ConstraintProposal> proposeRule(@RequestBody ProposeRuleRequest body) {
+        String traceId = AiTrace.newId();
+        return ResponseEntity.ok().header(TRACE_HEADER, traceId).body(ai.proposeRule(body.text(), traceId));
     }
 
     public record ExplainRequest(String rosterId, String question) {

@@ -21,6 +21,8 @@ info:
     P25 adds the AI layer (profile `ai`, which brings `rag`; ADR 0013): `POST /api/ai/explain` and
     `POST /api/ai/propose-rule`. No external LLM, no key: answers come from recorded cassettes (or an MCP host
     in mode `mcp-host`) and pass fail-closed guardrails. Output schemas: `docs/contracts/ai/*.schema.json`.
+    P26: both AI endpoints return `X-Rota-Trace-Id`; profile `llmobs` exports each interaction to a
+    self-hosted Langfuse as GenAI spans (hashes, counts, rule codes, timings; never text; ADR 0014).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
 
@@ -484,6 +486,9 @@ paths:
       responses:
         '200':
           description: Validated report.
+          headers:
+            X-Rota-Trace-Id:
+              $ref: '#/components/headers/RotaTraceId'
           content:
             application/json:
               schema:
@@ -518,6 +523,9 @@ paths:
       responses:
         '200':
           description: The proposal.
+          headers:
+            X-Rota-Trace-Id:
+              $ref: '#/components/headers/RotaTraceId'
           content:
             application/json:
               schema:
@@ -531,6 +539,14 @@ paths:
         '503':
           $ref: '#/components/responses/AiCassetteMiss'
 components:
+  headers:
+    RotaTraceId:
+      description: |
+        P26: id of this AI interaction (32 lowercase hex, the W3C trace id). Under profile `llmobs` the
+        interaction is exported to the self-hosted Langfuse under this trace id (ADR 0014).
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
   responses:
     AiBadRequest:
       description: '`invalid_parameter`: blank or too long text (question 500, text 1000), or a bad rosterId.'

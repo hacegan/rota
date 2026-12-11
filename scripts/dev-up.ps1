@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   platform/compose/postgres.yml, kafka.yml, connect.yml, redis.yml, elasticsearch.yml, mongodb.yml,
-  rabbitmq.yml, obs.yml, obs2.yml, quality.yml, localstack.yml, minio.yml and vector.yml form one compose project ("rota"). This script always passes all thirteen files and
+  rabbitmq.yml, obs.yml, obs2.yml, quality.yml, localstack.yml, minio.yml, vector.yml and llmobs.yml form one compose project ("rota"). This script always passes all fourteen files and
   starts only the services of -Stack:
     postgres  (default, P09)  postgres            127.0.0.1:5432, volume rota-pgdata
     kafka     (P10)           kafka               127.0.0.1:9092, volume rota-kafkadata
@@ -28,6 +28,11 @@
     minio     (P24)           minio               S3 127.0.0.1:9000 + console :9001, volume rota-miniodata
                               (DEFAULT S3 for profile aws, no account/token; ADR 0011)
     vector    (P24)           vector-db           pgvector 127.0.0.1:5433, volume rota-vectordata (profile rag)
+    llmobs    (P26)           self-hosted Langfuse: langfuse-web 127.0.0.1:3400, langfuse-worker :3030,
+                              clickhouse, langfuse-db, langfuse-redis (no host ports), bucket init in MinIO
+                              (profile llmobs; volumes rota-langfusedbdata/-langfuseredisdata/-clickhousedata/
+                              -clickhouselogs). Needs -Stack minio running (blob storage). REFUSED while obs2,
+                              quality or a kind cluster runs (memory; quality also owns 127.0.0.1:9000).
   For the P12 read side (profile projection) run -Stack all, then -Stack redis; for P13 search,
   -Stack all, then -Stack elasticsearch. The Elasticsearch image tag is read from VERSIONS.md
   (row `elasticsearch`) and passed as ELASTICSEARCH_TAG; without that row -Stack elasticsearch stops.
@@ -44,7 +49,7 @@
   Volumes survive scripts/dev-down.ps1. The first run pulls the images.
 
 .PARAMETER Stack
-  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | minio | vector. Default postgres.
+  postgres | kafka | all | connect | redis | elasticsearch | mongodb | rabbitmq | jobs | obs | obs2 | quality | localstack | minio | vector | llmobs. Default postgres.
 
 .PARAMETER TimeoutSeconds
   How long to wait for each container healthcheck. Default 180.
@@ -56,7 +61,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector')]
+    [ValidateSet('postgres', 'kafka', 'all', 'connect', 'redis', 'elasticsearch', 'mongodb', 'rabbitmq', 'jobs', 'obs', 'obs2', 'quality', 'localstack', 'minio', 'vector', 'llmobs')]
     [string]$Stack = 'postgres',
     [int]$TimeoutSeconds = 180
 )
@@ -80,7 +85,8 @@ $composeArgs = @(
     '-f', (Join-Path $composeDir 'quality.yml'),
     '-f', (Join-Path $composeDir 'localstack.yml'),
     '-f', (Join-Path $composeDir 'minio.yml'),
-    '-f', (Join-Path $composeDir 'vector.yml'))
+    '-f', (Join-Path $composeDir 'vector.yml'),
+    '-f', (Join-Path $composeDir 'llmobs.yml'))
 
 $services = @{
     postgres      = @('postgres')
@@ -98,6 +104,7 @@ $services = @{
     localstack    = @('localstack')
     minio         = @('minio')
     vector        = @('vector-db')
+    llmobs        = @('langfuse-db', 'langfuse-redis', 'clickhouse', 'langfuse-bucket', 'langfuse-worker', 'langfuse-web')
 }[$Stack]
 # P18: quality.yml services are in compose profile "quality" (on demand only).
 $profileArgs = if ($Stack -eq 'quality') { @('--profile', 'quality') } else { @() }
@@ -126,6 +133,12 @@ $targets = @{
     localstack    = @{ Container = 'rota-localstack'; Address = 'http://127.0.0.1:4566 (S3)'; Url = 'http://127.0.0.1:4566/_localstack/health'; Match = '"s3"' }
     minio         = @{ Container = 'rota-minio'; Address = 'http://127.0.0.1:9000 (S3), console http://127.0.0.1:9001'; Url = 'http://127.0.0.1:9000/minio/health/live' }
     'vector-db'   = @{ Container = 'rota-vector-db'; Address = '127.0.0.1:5433 (pgvector)' }
+    # P26: Langfuse. Databases are checked by their docker healthchecks; web/worker by host-side probes.
+    'langfuse-db'     = @{ Container = 'rota-langfuse-db'; Address = 'compose network only (langfuse-db:5432)' }
+    'langfuse-redis'  = @{ Container = 'rota-langfuse-redis'; Address = 'compose network only (langfuse-redis:6379)' }
+    clickhouse        = @{ Container = 'rota-langfuse-clickhouse'; Address = 'compose network only (clickhouse:8123/9000)' }
+    'langfuse-worker' = @{ Container = 'rota-langfuse-worker'; Address = 'http://127.0.0.1:3030'; Url = 'http://127.0.0.1:3030/api/health' }
+    'langfuse-web'    = @{ Container = 'rota-langfuse-web'; Address = 'http://127.0.0.1:3400 (UI + API, OTLP /api/public/otel)'; Url = 'http://127.0.0.1:3400/api/public/health' }
     sonarqube     = @{ Container = 'rota-sonarqube'; Address = 'http://127.0.0.1:9000'; Url = 'http://127.0.0.1:9000/api/system/status'; Match = '"status":"UP"' }
 }
 
@@ -167,6 +180,29 @@ if ($requiredKeys) {
             Write-Host "$name is not set in the repo-root .env (see .env.example)." -ForegroundColor Red
             exit 2
         }
+    }
+}
+
+# P26: llmobs is heavy (ClickHouse + Langfuse) and needs MinIO on 127.0.0.1:9000. Refuse it next to the
+# other heavy stacks and next to SonarQube, which owns the same host port as MinIO.
+if ($Stack -eq 'llmobs') {
+    $running = @(& docker ps --format '{{.Names}}' 2>$null)
+    $obs2 = @($running | Where-Object { $_ -in @('rota-mimir', 'rota-jaeger', 'rota-otel-collector', 'rota-logstash', 'rota-kibana') })
+    $quality = @($running | Where-Object { $_ -in @('rota-sonarqube', 'rota-sonar-db') })
+    $kind = @(& docker ps --filter 'label=io.x-k8s.kind.cluster' --format '{{.Names}}' 2>$null | Where-Object { $_ })
+    $refuse = @()
+    if ($obs2) { $refuse += "obs2 is running ($($obs2 -join ', ')); stop it: scripts/dev-down.ps1 -Stack obs2" }
+    if ($quality) { $refuse += "quality is running ($($quality -join ', ')); stop it: scripts/dev-down.ps1 -Stack quality" }
+    if ($kind) { $refuse += "a kind cluster is running ($($kind -join ', ')); stop it: scripts/k8s-down.ps1" }
+    if ($refuse) {
+        Write-Host "Refusing -Stack llmobs: $($refuse -join '; ')." -ForegroundColor Red
+        exit 2
+    }
+    $minioLive = $false
+    try { $minioLive = (Invoke-WebRequest -Uri 'http://127.0.0.1:9000/minio/health/live' -TimeoutSec 5 -SkipHttpErrorCheck).StatusCode -eq 200 } catch { }
+    if (-not $minioLive) {
+        Write-Host 'Langfuse stores its blobs in MinIO: start it first with scripts/dev-up.ps1 -Stack minio.' -ForegroundColor Red
+        exit 2
     }
 }
 
@@ -230,6 +266,15 @@ if ($services -contains 'kibana-setup') {
         exit 1
     }
     Write-Host 'Kibana data view rota-logs is provisioned.' -ForegroundColor Green
+}
+if ($services -contains 'langfuse-bucket') {
+    # one-shot: must have exited 0 (bucket "langfuse" exists in MinIO); web/worker depend on it.
+    $state = (& docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' rota-langfuse-bucket 2>$null | Out-String).Trim()
+    if ($state -ne 'exited 0') {
+        Write-Host "rota-langfuse-bucket did not create the MinIO bucket (state '$state'). See: docker logs rota-langfuse-bucket" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host 'Langfuse is up: UI http://127.0.0.1:3400 (user from LANGFUSE_INIT_USER_EMAIL in .env).' -ForegroundColor Green
 }
 if ($services -contains 'connect') {
     Write-Host 'Next: pwsh -NoProfile -File scripts/register-outbox-connector.ps1' -ForegroundColor Cyan

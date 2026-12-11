@@ -4,25 +4,24 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P26 - Langfuse (self-hosted) + ClickHouse (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-11, local Windows `role: local`).
-  `langfuse/langfuse` **4.97.0** and `langfuse/langfuse-worker` **4.97.0** (identical highest
-  stable, must-match satisfied); `clickhouse/clickhouse-server` **26.8.61.11** (LTS line, chosen
-  by Samet over highest regular tag 26.11.16.15 - see decision below). Recorded in `VERSIONS.md`
-  ("P26"). No feature code.
-- **ClickHouse decision (2026-12-11, Samet):** no tag in the first 100 is literally marked `-lts`;
-  upstream ClickHouse docs designate `YY.3`/`YY.8` lines as LTS (26.8 LTS supported to Aug 2027).
-  Highest plain stable (26.11.16.15, regular line) vs LTS line (26.8.61.11) diverged, so it stopped
-  and asked; Samet chose the LTS line. Evidence + both candidates recorded in VERSIONS.md P26(c).
-- **Before this:** P25 DONE (2026-12-11, attempt 2 all-zero; commit `4372845`). P24 DONE (`5605d2e`).
+- **Phase:** P26 - LLM observability: self-hosted Langfuse, GenAI spans (profile llmobs), eval export
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Not compiled, not run,
+  not committed. ADR 0014. Details: `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` "P26".
+- **Also:** opencode's verify_p24 "nokey" harmonization reviewed: base-properties part confirmed; POM
+  pattern tightened back to "no starter except mcp-server-webmvc" in verify_p24 and verify_p25
+  (QUESTIONS.md P26 R0, resolved).
+- **Before this:** P26 versions resolved (`1613c78`); P25 DONE (`4372845`).
 - **Updated:** 2026-12-11
-- **Files changed (P26, local):** `VERSIONS.md`, this file.
-- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve langfuse and clickhouse versions [P26]`). Then P26 implementation (Opus).
-
-  Notes recorded: Langfuse is self-hosted, no external account; LangSmith adapter stays disabled by
-  default and requires an explicit opt-in key - no signup forced.
+- **Files changed (P26 code):** platform/compose/llmobs.yml; ai `AiTrace`, `AiTelemetry` (+ AiService,
+  AgentLoop, AuditAdvisor, AiEngine, AiConfiguration, CassetteChatModel edits); bootstrap
+  `LlmObsTelemetry`, `LlmObservabilityConfiguration`, `LangSmithExporter`, application-llmobs.properties,
+  AiController (X-Rota-Trace-Id), RotaConfiguration (doc); tests AiTraceTest, LlmObsTelemetryTest,
+  AiTestKit, DefaultProfileWiringTest, AiArchitectureTest; scripts llm-eval-export.ps1, verify_p26.ps1,
+  verify.ps1, dev-up.ps1, dev-down.ps1, verify_p24.ps1, verify_p25.ps1; bootstrap/pom.xml (sdk-testing);
+  .env.example; rota.yaml; ADR 0014; ROADMAP.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p26`, then `verify p08`, `verify p24`,
+  `verify p25`. Stop obs2 / quality / kind first (dev-up refuses llmobs next to them).
+- **Next action:** local machine runs the verify commands; on green mark P26 DONE via a PR branch.
 
 ## P26 version resolution (2026-12-11)
 

@@ -23,6 +23,13 @@ public final class AiEngine {
      */
     public static AiService create(AiMode mode, ChatModel chatModel, GetRoster getRoster, SearchKnowledge search,
                                    PolicySource policies, AuditLog audit, Clock clock, Duration budget, int maxSteps) {
+        return create(mode, chatModel, getRoster, search, policies, audit, clock, budget, maxSteps, AiTelemetry.none());
+    }
+
+    /** P26: same, with a telemetry exporter (profile llmobs). */
+    public static AiService create(AiMode mode, ChatModel chatModel, GetRoster getRoster, SearchKnowledge search,
+                                   PolicySource policies, AuditLog audit, Clock clock, Duration budget, int maxSteps,
+                                   AiTelemetry telemetry) {
         JsonMapper mapper = JsonMapper.builder().build();
         Guardrails guardrails = new Guardrails(new PromptInjectionDetector(), new ForbiddenContentDetector(), new PiiRedactor(),
                 new JsonSchemas(), new CitationChecker(policies), mapper);
@@ -34,6 +41,8 @@ public final class AiEngine {
                     .build();
             loop = new AgentLoop(chat, tools, audit, mapper, clock, budget, maxSteps);
         }
-        return new AiService(mode, loop, getRoster, guardrails, tools, audit);
+        String modelId = mode == AiMode.MCP_HOST ? "mcp-host"
+                : chatModel instanceof CassetteChatModel ? CassetteChatModel.MODEL_ID : chatModel.getClass().getSimpleName();
+        return new AiService(mode, modelId, loop, getRoster, guardrails, tools, audit, Objects.requireNonNull(telemetry, "telemetry"), clock);
     }
 }

@@ -141,7 +141,8 @@ Add-Check 'pins' $problems "json-schema-validator $validator (root pom); Spring 
 # --- no external model, no key ---
 $problems = @()
 $poms = (Get-ChildItem $repoRoot -Recurse -File -Filter 'pom.xml' | Where-Object { $_.FullName -notmatch '[\\/](target|node_modules)[\\/]' } | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-if ($poms -match 'spring-ai-(starter-model|openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)') { $problems += 'an external model module or model starter is on the build' }
+# Same pattern as verify_p24 "nokey": only spring-ai-starter-mcp-server-webmvc is allowed (P26 review).
+if ($poms -match 'spring-ai-starter-(?!mcp-server-webmvc(?![\w-]))|spring-ai-(openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)') { $problems += 'a Spring AI starter other than mcp-server-webmvc, or an external model module, is on the build' }
 foreach ($props in @('bootstrap/src/main/resources/application.properties', 'bootstrap/src/main/resources/application-ai.properties', 'bootstrap/src/main/resources/application-rag.properties')) {
     if ((Get-FileText $props) -match '(?im)^\s*[^#\r\n]*(api[-_.]?key|openai|anthropic|ollama)') { $problems += "$props configures an external model or key" }
 }
