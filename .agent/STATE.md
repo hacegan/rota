@@ -5,25 +5,65 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P26 - LLM observability: self-hosted Langfuse, GenAI spans (profile llmobs), eval export
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox; follows the local
-  BLOCKED diagnosis below). Not run, not committed. The one remaining defect is fixed in code:
-  verify_p26 smoke read-back now uses the proven Langfuse v4 reads
-  (`GET /api/public/v2/observations?traceId=`, `GET /api/public/v3/scores?traceId=`); assertions
-  unchanged (trace exists, `rota.ai.guardrail` present, `rota.eval.passed` attached).
-- **Also in this pass:** repo audit for legacy Langfuse reads (only verify_p26 had them; write endpoints
-  POST /api/public/scores + /ingestion kept, proven in v4); the four local mechanical fixes reviewed
-  and recorded as resolved (QUESTIONS.md P26 L4, F1-F4); `Get-EnvFileValues` refined (empty .env value
-  does not overlay, as compose `${VAR:-default}`); VERSIONS.md P26 c restructured (c1 active 26.3.62.3
-  with evidence, c2 history 26.8.61.11 with Code 36 / migration 48); ADR 0015 (ClickHouse pin follows
-  Langfuse); ADR 0014 cross-reference.
-- **Before this:** local diagnosis + mechanical fixes `9452c87`; P26 code `e1b26e5` (PR #7).
+- **Status:** **DONE** (2026-12-11, local Windows `role: local`). **Attempt 1, all zero:**
+  `verify p08` **exit 0** (`10 OK`), `verify p25` **exit 0** (`17 OK`) and `verify p26` **exit 0**
+  (`15 OK`: live smoke trace `14c23fe879e8e30ad4cbe7803375c7c4` with 4 observations incl.
+  `rota.ai.guardrail`; 21 eval scores attached). No fixes needed this run. See "P26 DONE
+  (2026-12-11)" below.
+- **Before this:** Opus fix merged (`74eea9d`, PR #8: v4 read-back endpoints, ADR 0015, VERSIONS
+  restructure). Closed local diagnosis `9452c87`. P26 code `e1b26e5` (PR #7). P25 DONE (`4372845`).
 - **Updated:** 2026-12-11
-- **Files changed (this pass):** scripts/verify_p26.ps1, scripts/llm-eval-export.ps1 (docs only),
-  VERSIONS.md, docs/adr/0014-llm-observability-self-hosted-langfuse.md,
-  docs/adr/0015-clickhouse-pin-follows-langfuse.md (new), .agent/QUESTIONS.md, .agent/HANDOFF.md, this file.
-- **Verify command:** see .agent/HANDOFF.md "Rerun" (p26, then p08, p24, p25).
-- **Next action:** local machine reruns verify; on all-zero mark P26 DONE and commit
-  `chore: local verify P26 [P26]` through a PR branch.
+- **Files changed (P26, local):** this file only - no mechanical fix was required this run; no
+  assertion, gate or guardrail was altered (LangSmith still off by default, no network LLM, no
+  prompt/content attributes exported).
+- **Verify commands (exact, this session):**
+  - pre-run: `dev-down -Stack obs2` exit 0, `-Stack quality` exit 0 (already down), no kind
+    clusters, 135 volumes kept before the runs;
+  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt`
+    1820 bytes + `.exit.txt` = 0; 3 passed, 21.1 s);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p25` -> **exit 0** (`.agent/verify_p25.out.txt`
+    477423 bytes + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p26` -> **exit 0** (`.agent/verify_p26.out.txt`
+    484327 bytes + `.exit.txt` = 0; smoke: `trace 14c23fe879e8e30ad4cbe7803375c7c4 : 4 observations
+    incl. rota.ai.guardrail; 21 eval scores attached`).
+- **Next action:** commit + push this checkpoint (`chore: local verify P26 [P26]`), no force push.
+  Then the next roadmap phase (P27).
+
+## P26 DONE (2026-12-11, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `9452c87..74eea9d` (PR #8
+`fix/p26-langfuse-v4-readback`), `PULL_EXIT=0`, tree clean. Pre-run: Docker `29.10.1`;
+`dev-down -Stack obs2` exit 0 and `-Stack quality` exit 0 (both already down); volumes 135 kept;
+`kind get clusters` -> none; ports 8080/3000/3400/3030 free.
+
+All three verifiers green on **attempt 1** - no fix needed this run:
+
+```text
+P08 verify: 10 OK, 0 WARN, 0 FAIL        (3 passed, 21.1s)            P08_EXIT=0
+P25 verify: 17 OK, 0 WARN, 0 FAIL                                     P25_EXIT=0
+OK    pins            langfuse/langfuse 4.97.0; langfuse/langfuse-worker 4.97.0; clickhouse/clickhouse-server 26.3.62.3; postgres 19.0; redis 8.12.0; pgsty/silo RELEASE.2026-12-07T07-00-00Z
+OK    privacy         profile llmobs only; LangSmith opt-in + key; no content attributes; secrets only from .env
+OK    aitrace         every AI interaction traced (steps, tools, guardrails, decision); export best-effort
+OK    llmobs          GenAI spans under the request trace id, guardrail span, allow-listed attributes, no text, LangSmith opt-in
+OK    smoke           trace 14c23fe879e8e30ad4cbe7803375c7c4 : 4 observations incl. rota.ai.guardrail; 21 eval scores attached
+P26 verify: 15 OK, 0 WARN, 0 FAIL
+P26_EXIT=0
+```
+
+The live smoke ran end to end as designed: verifier started MinIO/vector/llmobs, API with profiles
+`ai,llmobs` explained the fixture roster, the trace reached self-hosted Langfuse with its guardrail
+observation, `llm-eval-export.ps1` attached 21 eval scores (`Exported 21 eval scores to Langfuse
+trace 14c23fe8...`), and the verifier read both back via the v4 endpoints
+(`v2/observations`, `v3/scores`). Afterwards it stopped only the stacks it had started (volumes
+kept).
+
+Cleanup/state after the runs: `docker ps -a` empty, no kind clusters, **136 volumes kept** (135
+before + 1 created by the smoke; none deleted this run), obs2/quality still stopped. Captures:
+`.agent/verify_p08.out.txt` (1820 B, exit 0), `.agent/verify_p25.out.txt` (477423 B, exit 0),
+`.agent/verify_p26.out.txt` (484327 B, exit 0). The earlier BLOCKED attempts (1-4) remain recorded
+below and in commits `9452c87` / `74eea9d`.
+
+**P26 is DONE.** Attempts this brief: 1 of 3.
 
 ## P26 BLOCKED after 3 attempts (2026-12-11, local Windows `role: local`)
 
