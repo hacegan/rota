@@ -1884,3 +1884,15 @@ the first local run of `verify p27`; fix the code (never the assertion or the ta
   mapped port.
 - **D5 Perf targets** (p95 ms: solve 6000, repair 6000, read 250) are ceilings recorded in ADR 0017 and
   enforced by verify p27; never raised to pass.
+
+### P27 CI round 1 (PR run 48791874963, 2026-12-11)
+
+- **F1 RESOLVED (code):** ChaosPostgresDownTest failed to load the context: bean name
+  `requestContextFilter` collides with Boot's `WebMvcAutoConfiguration` bean of the same name. The
+  `ResilienceConfiguration` bean method is now `correlationIdFilter()`. No assertion changed.
+- **F2 OPEN:** Sonar gate `rota-ci` ERROR, `software_quality_reliability_rating` = 3 (C) with 0 open
+  BUG-type issues, so the cause is an issue with a reliability impact of another type (code smell).
+  `scripts/sonar-scan.ps1` now prints every open issue with a reliability/security impact (rule, impact,
+  file:line) so the next CI run names it. The gate is not changed.
+- **G10 UNVERIFIED:** `/api/issues/search` parameter `impactSoftwareQualities` on SonarQube 26.11
+  (the listing is wrapped in try/catch; a rejection only prints a warning).

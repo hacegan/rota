@@ -35,7 +35,7 @@ public class ResilienceConfiguration {
     }
 
     @Bean
-    RequestContextFilter requestContextFilter() {
+    RequestContextFilter correlationIdFilter() { // not "requestContextFilter": Boot's WebMvcAutoConfiguration owns that bean name
         return new RequestContextFilter();
     }
 
