@@ -42,7 +42,9 @@
     <module>aws</module>
     <module>knowledge</module>
     <module>ai</module>
+    <module>acl</module>
     <module>bootstrap</module>
+    <module>gateway</module>
   </modules>
 
   <!-- P22: versions from VERSIONS.md. In the root, so grpc, bff and bootstrap resolve the same gRPC and

@@ -212,6 +212,19 @@ try {
     Write-Host "Sonar issues: $($issueResult.total) open bugs/vulnerabilities (docs/security/reports/sonar-issues.json)" -ForegroundColor Yellow
     Write-Host "Sonar hotspots: $($hotspotResult.total) to review (docs/security/reports/sonar-hotspots.json)" -ForegroundColor Yellow
 
+    # P27: the rota-ci ratings count every issue with a reliability or security impact, including code
+    # smells that the BUG/VULNERABILITY export above leaves out; print them so a failed gate names its cause.
+    # UNVERIFIED (QUESTIONS.md P27 G10): parameter impactSoftwareQualities on SonarQube 26.x.
+    try {
+        $impactResult = Get-SonarSearch -Path "/api/issues/search?componentKeys=$projectKey&impactSoftwareQualities=RELIABILITY,SECURITY&statuses=OPEN,CONFIRMED,REOPENED" -ItemName 'issues'
+        Write-Host "Sonar issues with a reliability/security impact: $($impactResult.total)" -ForegroundColor Yellow
+        foreach ($issue in @($impactResult.items)) {
+            $impacts = (@($issue.impacts) | ForEach-Object { "$($_.softwareQuality)/$($_.severity)" }) -join ','
+            Write-Host ("  {0} [{1}] {2}:{3} {4}" -f $issue.rule, $impacts, ($issue.component -replace '^[^:]+:', ''), $issue.line, $issue.message)
+        }
+    }
+    catch { Write-Host "Impact issue listing failed: $($_.Exception.Message)" -ForegroundColor Yellow }
+
     [ordered]@{
         generatedAt = (Get-Date).ToUniversalTime().ToString('o')
         projectKey  = $projectKey

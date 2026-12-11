@@ -65,7 +65,7 @@ class ApplicationArchitectureTest {
     void applicationMustNotDependOnSolverPersistenceMessagingOrBootstrap() {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("dev.rota.solver..", "dev.rota.persistence..", "dev.rota.messaging..",
-                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..", "dev.rota.aws..", "dev.rota.knowledge..", "dev.rota.ai..",
+                        "dev.rota.projection..", "dev.rota.search..", "dev.rota.jobs..", "dev.rota.saga..", "dev.rota.grpc..", "dev.rota.bff..", "dev.rota.aws..", "dev.rota.knowledge..", "dev.rota.ai..", "dev.rota.acl..", "dev.rota.gateway..",
                         "dev.rota.bootstrap..");
         rule.check(APPLICATION);
     }
@@ -123,6 +123,14 @@ class ApplicationArchitectureTest {
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.ai..", "ai.onnxruntime..", "ai.djl..", "com.pgvector..",
                         "dev.rota.knowledge..", "dev.rota.ai..", "io.modelcontextprotocol..", "com.networknt..");
+        rule.check(APPLICATION);
+    }
+
+    /** P27: the legacy HR model (ACL) and the gateway never reach the application layer. */
+    @Test
+    void applicationMustNotDependOnAclOrGateway() {
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("dev.rota.acl..", "dev.rota.gateway..", "org.springframework.cloud..");
         rule.check(APPLICATION);
     }
 }

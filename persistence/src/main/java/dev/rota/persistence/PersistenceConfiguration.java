@@ -40,13 +40,16 @@ public class PersistenceConfiguration {
     @Bean(destroyMethod = "close")
     HikariDataSource rotaDataSource(@Value("${rota.datasource.url}") String url,
                                     @Value("${rota.datasource.username}") String username,
-                                    @Value("${rota.datasource.password:}") String password) {
+                                    @Value("${rota.datasource.password:}") String password,
+                                    @Value("${rota.datasource.connection-timeout:PT30S}") String connectionTimeout) {
         HikariConfig config = new HikariConfig();
         config.setPoolName("rota");
         config.setJdbcUrl(url);
         config.setUsername(username);
         config.setPassword(password);
         config.setMaximumPoolSize(5);
+        // P27: optional; default = Hikari's own 30 s. Chaos drills shorten it so an outage fails fast.
+        config.setConnectionTimeout(java.time.Duration.parse(connectionTimeout).toMillis());
         return new HikariDataSource(config);
     }
 

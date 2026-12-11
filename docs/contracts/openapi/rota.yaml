@@ -21,6 +21,10 @@ info:
     P25 adds the AI layer (profile `ai`, which brings `rag`; ADR 0013): `POST /api/ai/explain` and
     `POST /api/ai/propose-rule`. No external LLM, no key: answers come from recorded cassettes (or an MCP host
     in mode `mcp-host`) and pass fail-closed guardrails. Output schemas: `docs/contracts/ai/*.schema.json`.
+    P27: profile `resilience` adds 503 `solver_busy` (bounded solver pool full) and, with `postgres`, 503
+    `storage_unavailable` (roster store down or its circuit breaker open); X-Correlation-Id is echoed. The edge
+    gateway (separate process, 127.0.0.1:8088) forwards `/api/**` unchanged and may answer 413, 411, 429,
+    502 or 503 itself (bodies in the same Error shape with gateway codes).
     P26: both AI endpoints return `X-Rota-Trace-Id`; profile `llmobs` exports each interaction to a
     self-hosted Langfuse as GenAI spans (hashes, counts, rule codes, timings; never text; ADR 0014).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
@@ -602,7 +606,7 @@ components:
       properties:
         error:
           type: string
-          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large, artifact_not_found, artifact_store_unavailable, ai_guardrail_blocked, ai_mode_unsupported, ai_cassette_miss]
+          enum: [unknown_fixture, missing_parameter, roster_not_found, invalid_parameter, job_not_found, saga_not_found, internal_error, request_rejected, payload_too_large, artifact_not_found, artifact_store_unavailable, ai_guardrail_blocked, ai_mode_unsupported, ai_cassette_miss, solver_busy, storage_unavailable]
         message:
           type: string
     Roster:

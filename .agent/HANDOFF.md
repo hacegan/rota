@@ -1,21 +1,23 @@
-# Handoff — P26 read-back fix (company Claude sandbox → local Windows)
+# Handoff — P27 gateway, ACL, concurrency, perf, chaos (company Claude sandbox → local Windows)
 
 Date: 2026-12-11. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox; nothing
-was run or committed. Follows the local BLOCKED diagnosis (STATE.md "P26 BLOCKED after 3 attempts",
-attempt 4: ingestion and export proven, read-back 404).
+was compiled, run or committed. UNVERIFIED APIs are listed in `.agent/QUESTIONS.md` (P27 G1-G9).
 
 ## What changed
 
-- `scripts/verify_p26.ps1` smoke read-back uses only the proven Langfuse v4 reads:
-  `GET /api/public/v2/observations?traceId=<id>` (must contain `rota.ai.guardrail`) and
-  `GET /api/public/v3/scores?traceId=<id>` (must contain `rota.eval.passed`). Bounded polling kept
-  (180 s / 120 s). Same three assertions; items that carry another traceId are ignored (stricter).
-- `Get-EnvFileValues`: `.env.example` first, `.env` overlays, but an empty `.env` value does not
-  overlay (same as compose `${VAR:-default}`).
-- `scripts/llm-eval-export.ps1`: header only (v4 write vs read endpoints). Writes unchanged and proven.
-- VERSIONS.md P26 c: c1 active 26.3.62.3 with evidence, c2 history 26.8.61.11 with Code 36 /
-  migration 48. ADR 0015 (pin the Langfuse-tested ClickHouse line). ADR 0014 cross-reference.
-- QUESTIONS.md: L4 and the four local fixes F1-F4 recorded as resolved.
+- **A. Gateway** `gateway/` (profile `gateway`, 127.0.0.1:8088, `scripts/run-gateway.ps1`): route `/api/**`
+  to the API, Redis fixed-window rate limit (fail-open, D1), 64 KiB body limit (413/411), security
+  headers, `X-Correlation-Id`, Resilience4j breaker without retry (503 `upstream_circuit_open`).
+- **B. ACL** `acl/`: legacy HRX export (`fixtures/legacy/hr-roster.json`) -> `SchedulingProblem`;
+  `AclContractTest`, `AclArchitectureTest`, ADR 0016.
+- **C. Concurrency**: `SolverPool` (bounded platform threads, rejects when full, profile `resilience`),
+  `RequestContext` (ScopedValue, re-bound on pool and virtual threads), BFF `rosters(ids)` fan-out on
+  virtual threads, storage circuit breaker (`postgres` + `resilience`). No preview API, no
+  `--enable-preview`. Default profile unchanged.
+- **D. Perf** `perf/` (Gatling, not in the reactor), `scripts/perf-test.ps1` -> `docs/perf/results.json`;
+  p95 targets solve 6000 / repair 6000 / read 250 ms.
+- **E. Chaos** `scripts/chaos-{kafka,postgres,duplicates,retry}.ps1` + tests.
+- **F/G.** `docs/HARD-PROBLEMS.md`, ADR 0017, `scripts/verify_p27.ps1` (registered as p27), ROADMAP.
 
 ## Rerun (local Windows, after the PR is merged)
 
@@ -25,16 +27,18 @@ git pull --rebase origin main
 pwsh -NoProfile -File scripts/dev-down.ps1 -Stack obs2
 pwsh -NoProfile -File scripts/dev-down.ps1 -Stack quality
 kind get clusters
-pwsh -NoProfile -File scripts/verify.ps1 p26 *> .agent/verify_p26.out.txt; $LASTEXITCODE | Out-File .agent/verify_p26.exit.txt
+pwsh -NoProfile -File scripts/verify.ps1 p27 *> .agent/verify_p27.out.txt; $LASTEXITCODE | Out-File .agent/verify_p27.exit.txt
 pwsh -NoProfile -File scripts/verify.ps1 p08 *> .agent/verify_p08.out.txt; $LASTEXITCODE | Out-File .agent/verify_p08.exit.txt
 pwsh -NoProfile -File scripts/verify.ps1 p24 *> .agent/verify_p24.out.txt; $LASTEXITCODE | Out-File .agent/verify_p24.exit.txt
 pwsh -NoProfile -File scripts/verify.ps1 p25 *> .agent/verify_p25.out.txt; $LASTEXITCODE | Out-File .agent/verify_p25.exit.txt
+pwsh -NoProfile -File scripts/verify.ps1 p26 *> .agent/verify_p26.out.txt; $LASTEXITCODE | Out-File .agent/verify_p26.exit.txt
 ```
 
-`kind get clusters` must print nothing (else `scripts/k8s-down.ps1`). No `.env` change is needed: the
-smoke falls back per key to `.env.example`, which matches the compose defaults the stacks start with.
-The existing `rota-clickhousedata` volume is already on 26.3.62.3 (attempt 4) and is reused.
+`kind get clusters` must print nothing (else `scripts/k8s-down.ps1`). Ports 8080 and 8088 must be free.
+verify p27 needs Docker and takes long (full test suite, chaos tests, ~3 min of Gatling load).
 
-On all four exit 0: STATE → P26 DONE, then on a branch commit `chore: local verify P26 [P26]`
-(STATE.md + the .agent/verify_*.out/exit files you keep) and merge through a PR.
-If p26 fails again: send `.agent/verify_p26.out.txt` and `bootstrap/target/llmobs-smoke.out.txt`.
+On all five exit 0: STATE → P27 DONE, commit `chore: local verify P27 [P27]` on a branch
+(STATE.md, `docs/perf/results.json`, the verify out/exit files you keep) and merge through a PR.
+If p27 fails: send `.agent/verify_p27.out.txt`, plus the failing `*/target/surefire-reports/*.txt`,
+`gateway/target/gw-smoke.out.txt` or `docs/perf/results.json` that the FAIL line names.
+Never loosen a perf target or a test assertion to pass.
