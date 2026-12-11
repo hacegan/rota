@@ -158,9 +158,10 @@ Add-Check 'noaccount' $problems 'S3 default = MinIO, no token in tests or CI; Lo
 # --- no external AI ---
 $problems = @()
 $poms = (Get-ChildItem $repoRoot -Recurse -File -Filter 'pom.xml' | Where-Object { $_.FullName -notmatch '[\\/](target|node_modules)[\\/]' } | ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"
-# P25 harmonization (same pattern as verify_p25 "nokey"): the MCP server starter is sanctioned since
-# P25 (ADR 0013, BOM-managed); model starters and named external providers stay banned.
-if ($poms -match 'spring-ai-(starter-model|openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)') { $problems += 'a Spring AI model starter or external model module is on the build' }
+# P25 harmonization (same pattern as verify_p25 "nokey"): exactly one Spring AI starter is sanctioned,
+# spring-ai-starter-mcp-server-webmvc (P25, ADR 0013, off outside profile ai). Every other starter (model,
+# vector store, MCP client, ...) and every named external provider module stays banned (P26 review).
+if ($poms -match 'spring-ai-starter-(?!mcp-server-webmvc(?![\w-]))|spring-ai-(openai|anthropic|azure|bedrock|vertex|ollama|mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)') { $problems += 'a Spring AI starter other than mcp-server-webmvc, or an external model module, is on the build' }
 $ragProps = Get-FileText 'bootstrap/src/main/resources/application-rag.properties'
 if ($ragProps -match '(?im)^\s*[^#\r\n]*(api[-_.]?key|openai|anthropic)') { $problems += 'application-rag.properties configures an external AI API' }
 $kc = Get-FileText "$kn/KnowledgeConfiguration.java"

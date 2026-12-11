@@ -54,7 +54,7 @@ public final class AgentLoop {
     }
 
     /** Returns the raw report draft JSON of the final step; validation is the caller's (Guardrails). */
-    String explain(String rosterId, String question) {
+    String explain(String rosterId, String question, AiTrace trace) {
         Instant deadline = clock.instant().plus(budget);
         List<Message> messages = new ArrayList<>(List.of(
                 new SystemMessage(Prompts.EXPLAIN),
@@ -62,7 +62,7 @@ public final class AgentLoop {
                 Prompts.context("Roster in scope: " + rosterId + ". Use \"" + ReadOnlyTools.SCOPE + "\" in tool arguments.")));
         for (int step = 1; step <= maxSteps; step++) {
             requireTime(deadline, step);
-            String raw = call(messages, question, rosterId);
+            String raw = call(messages, question, rosterId, trace);
             Step parsed = parse(raw);
             if ("final".equals(parsed.action()) && parsed.report() != null) {
                 return mapper.writeValueAsString(parsed.report());
@@ -70,7 +70,9 @@ public final class AgentLoop {
             if (!"tool".equals(parsed.action())) {
                 throw new GuardrailViolationException(Reason.SCHEMA_INVALID, "agent step " + step);
             }
+            Instant toolStart = trace.now();
             String result = tools.invoke(parsed.tool(), parsed.arguments() == null ? Map.of() : parsed.arguments(), rosterId);
+            trace.tool(parsed.tool(), toolStart);
             audit.append("tool_call", rosterId, "ALLOWED", parsed.tool(), Map.of("step", step));
             messages.add(new AssistantMessage(raw));
             messages.add(Prompts.context("Tool result " + parsed.tool() + ":\n" + result));
@@ -79,15 +81,16 @@ public final class AgentLoop {
     }
 
     /** One model call, no tools: returns the raw proposal draft JSON. */
-    String propose(String text) {
+    String propose(String text, AiTrace trace) {
         Instant deadline = clock.instant().plus(budget);
         requireTime(deadline, 1);
-        return call(List.of(new SystemMessage(Prompts.PROPOSE), new UserMessage(Prompts.proposeUser(text))), text, "propose-rule");
+        return call(List.of(new SystemMessage(Prompts.PROPOSE), new UserMessage(Prompts.proposeUser(text))), text, "propose-rule", trace);
     }
 
-    private String call(List<Message> messages, String query, String subject) {
+    private String call(List<Message> messages, String query, String subject, AiTrace trace) {
         ChatClientResponse response = chat.prompt(new Prompt(List.copyOf(messages)))
-                .advisors(a -> a.param(RetrievalAdvisor.QUERY, query).param(AuditAdvisor.SUBJECT, subject))
+                .advisors(a -> a.param(RetrievalAdvisor.QUERY, query).param(AuditAdvisor.SUBJECT, subject)
+                        .param(AiTrace.CONTEXT_KEY, trace))
                 .call()
                 .chatClientResponse();
         return response.chatResponse().getResult().getOutput().getText();
