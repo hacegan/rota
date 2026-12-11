@@ -5,59 +5,25 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P26 - LLM observability: self-hosted Langfuse, GenAI spans (profile llmobs), eval export
-- **Status:** **BLOCKED_AFTER_3_ATTEMPTS+ATTEMPT4** (2026-12-11, local Windows `role: local`).
-  Attempts 1-3 as in the detail section below. Attempt 4 (authorized by Samet after the
-  `Get-EnvFileValues` per-key-fallback fix): `p08`/`p25` exit 0, `p26` exit 1 (`14 OK, 1 FAIL`)
-  - smoke progressed past API startup (credentials fixed) and Langfuse ingestion is **proven**
-  (trace `b3f67a79...` has 4 events incl. `rota.ai.guardrail` in ClickHouse `events_full`; 21
-  eval scores stored), but the smoke read-back uses legacy endpoints that 404 in Langfuse v4
-  `events_only` mode. Correct v4 endpoints proven live: `GET /api/public/v2/observations?traceId=`
-  and `GET /api/public/v3/scores?traceId=` (21 scores incl. `rota.eval.passed`). Smoke probe
-  patch ready but **not applied**: Samet decided 2026-12-11 to stay BLOCKED and hand to Opus
-  (no attempt 5).
-- **Also:** opencode's verify_p24 "nokey" harmonization reviewed: base-properties part confirmed; POM
-  pattern tightened back to "no starter except mcp-server-webmvc" in verify_p24 and verify_p25
-  (QUESTIONS.md P26 R0, resolved).
-- **Before this:** P26 code merged (`e1b26e5`, PR #7). P26 versions resolved (`1613c78`); P25 DONE
-  (`4372845`).
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox; follows the local
+  BLOCKED diagnosis below). Not run, not committed. The one remaining defect is fixed in code:
+  verify_p26 smoke read-back now uses the proven Langfuse v4 reads
+  (`GET /api/public/v2/observations?traceId=`, `GET /api/public/v3/scores?traceId=`); assertions
+  unchanged (trace exists, `rota.ai.guardrail` present, `rota.eval.passed` attached).
+- **Also in this pass:** repo audit for legacy Langfuse reads (only verify_p26 had them; write endpoints
+  POST /api/public/scores + /ingestion kept, proven in v4); the four local mechanical fixes reviewed
+  and recorded as resolved (QUESTIONS.md P26 L4, F1-F4); `Get-EnvFileValues` refined (empty .env value
+  does not overlay, as compose `${VAR:-default}`); VERSIONS.md P26 c restructured (c1 active 26.3.62.3
+  with evidence, c2 history 26.8.61.11 with Code 36 / migration 48); ADR 0015 (ClickHouse pin follows
+  Langfuse); ADR 0014 cross-reference.
+- **Before this:** local diagnosis + mechanical fixes `9452c87`; P26 code `e1b26e5` (PR #7).
 - **Updated:** 2026-12-11
-- **Files changed (P26, local so far):** `VERSIONS.md` (clickhouse row format only: `(LTS line)` moved
-  from version cell to artifact cell so verify_p26's row parser captures `26.8.61.11`; verified
-  `captured=26.8.61.11`), this file. Diagnostic llmobs/minio stacks were started and stopped again
-  (volumes kept, now 130); an ephemeral `ch-probe-263` container was created and removed.
-- **Verify commands (attempt 1):** obs2/quality stopped first (both exit 0, volumes kept, no kind);
-  `verify p08` exit 0 (`.agent/verify_p08.out.txt` + `.exit.txt` = 0); `verify p25` exit 0
-  (`.agent/verify_p25.out.txt` + `.exit.txt` = 0); `verify p26` exit 1
-  (`.agent/verify_p26.out.txt` + `.exit.txt` = 1: `13 OK, 0 WARN, 2 FAIL`).
-- **Diagnosis (proved):** Langfuse web log: `Applying clickhouse migrations failed ... Dirty
-  database version 48`. Migration 48 (unclustered) is
-  `ALTER TABLE scores/dataset_run_items_rmt MODIFY SETTING enable_block_number_column=1,...`.
-  On 26.8.61.11 the server rejects it: Code 36 "these settings can be set only when the table is
-  created" (reproduced via clickhouse-client on the project's own container). On 26.3.62.3 (the
-  exact pin in Langfuse v4.97.0's official compose; also an LTS `YY.3` line) the same ALTER
-  succeeds (probe container, empty and non-empty table). Docs require CH >=25.12 for Langfuse v4.
-  The dirty DB state persists in `rota-clickhousedata` (created by attempt 1; test data only).
-- **Diagnosis (attempt 3, proved):** smoke API log
-  (`bootstrap/target/llmobs-smoke.out.txt`): profiles `ai,rag,llmobs` active, then
-  `KnowledgeConfiguration.knowledgeDatabase` fails - `The server requested SCRAM-based
-  authentication, but the password is an empty string`. Chain: `application-rag.properties` has
-  `password=${VECTOR_DB_PASSWORD:}` (empty by design, no stored password); `verify_p26.ps1`
-  smoke injection (lines 307-313) fills `VECTOR_DB_*`/`LANGFUSE_*` from `Get-EnvFileValues`
-  (lines 106-114), which reads `.env` if the file exists else `.env.example` - **no per-key
-  fallback**. Local `.env` exists without `VECTOR_DB_*`/`LANGFUSE_*` keys, so nothing is injected
-  (vector container itself uses compose default `change-me`, matching `.env.example`).
-  Fix ready (not applied, attempts exhausted): per-key fallback in `Get-EnvFileValues` - read
-  `.env.example` first, overlay `.env` keys - aligning the function with its own call-site comment
-  ("from .env (else .env.example)", line 306). Same latent gap affects the LANGFUSE keys the API
-  exporter needs later in the smoke.
-- **Next action:** BLOCKED, handed to Opus (Samet decision 2026-12-11: no attempt 5). Opus applies
-  the smoke read-back patch in verify_p26 (trace probe via `v2/observations?traceId=`, scores
-  probe via `v3/scores?traceId=`; legacy calls kept as fallback, assertions unchanged) in the next
-  code pass; local verify reruns afterward. Manual evidence (no verify rerun consumed): ingestion
-  + export + both v4 read endpoints proven against the live stack for trace
-  `b3f67a7971bc53ccde367644207dd984`. On all-zero: mark P26 DONE, commit + push
-  `chore: local verify P26 [P26]` (STATE + VERSIONS.md + llmobs.yml + .env.example +
-  verify_p26.ps1).
+- **Files changed (this pass):** scripts/verify_p26.ps1, scripts/llm-eval-export.ps1 (docs only),
+  VERSIONS.md, docs/adr/0014-llm-observability-self-hosted-langfuse.md,
+  docs/adr/0015-clickhouse-pin-follows-langfuse.md (new), .agent/QUESTIONS.md, .agent/HANDOFF.md, this file.
+- **Verify command:** see .agent/HANDOFF.md "Rerun" (p26, then p08, p24, p25).
+- **Next action:** local machine reruns verify; on all-zero mark P26 DONE and commit
+  `chore: local verify P26 [P26]` through a PR branch.
 
 ## P26 BLOCKED after 3 attempts (2026-12-11, local Windows `role: local`)
 

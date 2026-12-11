@@ -19,8 +19,11 @@
   Self-hosted only: -BaseUrl must be a loopback address. Keys: LANGFUSE_INIT_PROJECT_PUBLIC_KEY and
   LANGFUSE_INIT_PROJECT_SECRET_KEY from the environment, else the repo-root .env, else .env.example
   (placeholders, matching the compose defaults). The secret is never printed.
-  UNVERIFIED (QUESTIONS.md P26 L4): Langfuse 4.97.0 public API paths /api/public/scores and
-  /api/public/ingestion and the BOOLEAN dataType.
+  Langfuse 4.97.0 (QUESTIONS.md P26 L4, resolved): WRITES use POST /api/public/scores (proven: 21 scores
+  stored on trace b3f67a79...) and POST /api/public/ingestion (trace-create, only without -TraceId).
+  These write endpoints are current in v4. READS are different in v4 events_only mode: use
+  GET /api/public/v2/observations?traceId= and GET /api/public/v3/scores?traceId= (never the legacy
+  /api/public/traces/{id}, /api/public/observations or /api/public/scores reads, which answer 404).
 
 .EXAMPLE
   pwsh -NoProfile -File scripts/llm-eval-export.ps1

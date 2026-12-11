@@ -1,44 +1,40 @@
-# Handoff — P26 LLM observability + eval export (company Claude sandbox → local Windows)
+# Handoff — P26 read-back fix (company Claude sandbox → local Windows)
 
-Date: 2026-12-11. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox.
-Nothing was compiled, started, tested, committed or pushed. P25 is DONE. ADR 0014.
+Date: 2026-12-11. Status: **CODE_WRITTEN_UNVERIFIED**. Written by the company Claude sandbox; nothing
+was run or committed. Follows the local BLOCKED diagnosis (STATE.md "P26 BLOCKED after 3 attempts",
+attempt 4: ingestion and export proven, read-back 404).
 
-## First: verify_p24 review (resolved)
+## What changed
 
-opencode's "nokey" harmonization in verify_p24 was reviewed (QUESTIONS.md P26 R0). The properties part is
-correct. The POM pattern had lost P24's "no starters" rule; it is now
-`spring-ai-starter-(?!mcp-server-webmvc(?![\w-]))|spring-ai-(<providers>|google)` in verify_p24 AND
-verify_p25: exactly one starter (MCP server) allowed, everything else still fails.
+- `scripts/verify_p26.ps1` smoke read-back uses only the proven Langfuse v4 reads:
+  `GET /api/public/v2/observations?traceId=<id>` (must contain `rota.ai.guardrail`) and
+  `GET /api/public/v3/scores?traceId=<id>` (must contain `rota.eval.passed`). Bounded polling kept
+  (180 s / 120 s). Same three assertions; items that carry another traceId are ignored (stricter).
+- `Get-EnvFileValues`: `.env.example` first, `.env` overlays, but an empty `.env` value does not
+  overlay (same as compose `${VAR:-default}`).
+- `scripts/llm-eval-export.ps1`: header only (v4 write vs read endpoints). Writes unchanged and proven.
+- VERSIONS.md P26 c: c1 active 26.3.62.3 with evidence, c2 history 26.8.61.11 with Code 36 /
+  migration 48. ADR 0015 (pin the Langfuse-tested ClickHouse line). ADR 0014 cross-reference.
+- QUESTIONS.md: L4 and the four local fixes F1-F4 recorded as resolved.
 
-## What P26 adds
+## Rerun (local Windows, after the PR is merged)
 
-- **Stack** `platform/compose/llmobs.yml` (`dev-up.ps1 -Stack llmobs`): langfuse-web 127.0.0.1:3400,
-  langfuse-worker 127.0.0.1:3030, clickhouse, langfuse-db (postgres 19.0), langfuse-redis (redis 8.12.0),
-  one-shot `langfuse-bucket` (creates bucket `langfuse` in the existing MinIO). Images from VERSIONS.md.
-  Headless init via LANGFUSE_INIT_* (UNVERIFIED L1). Secrets from .env (new keys in .env.example).
-  dev-up refuses llmobs while obs2, quality or a kind cluster runs, and needs MinIO up. dev-down never -v.
-- **App, profile llmobs** (use `ai,llmobs`): every AI interaction → `AiTrace` (no text) → `LlmObsTelemetry`
-  → OTLP to Langfuse (`/api/public/otel/v1/traces`, Basic auth with the project keys, loopback only).
-  Spans: `rota.ai.<kind>` root, `chat <model>` per step, `execute_tool <name>`, `rota.ai.guardrail`
-  (stage/result/code). Attributes: prompt hash, model id, mode, steps, decision, citations, latency.
-  Never: question, prompt, answer, policy text, tool results, roster content, keys.
-- **LangSmith** adapter: off; on only with `rota.llmobs.langsmith.enabled=true` + `LANGSMITH_API_KEY`.
-- **REST**: /api/ai/explain and /api/ai/propose-rule return `X-Rota-Trace-Id` (= Langfuse trace id).
-- **Eval export**: `scripts/llm-eval-export.ps1 [-TraceId <32 hex>]` → scores `rota.eval.*` on that trace.
+```powershell
+git switch main
+git pull --rebase origin main
+pwsh -NoProfile -File scripts/dev-down.ps1 -Stack obs2
+pwsh -NoProfile -File scripts/dev-down.ps1 -Stack quality
+kind get clusters
+pwsh -NoProfile -File scripts/verify.ps1 p26 *> .agent/verify_p26.out.txt; $LASTEXITCODE | Out-File .agent/verify_p26.exit.txt
+pwsh -NoProfile -File scripts/verify.ps1 p08 *> .agent/verify_p08.out.txt; $LASTEXITCODE | Out-File .agent/verify_p08.exit.txt
+pwsh -NoProfile -File scripts/verify.ps1 p24 *> .agent/verify_p24.out.txt; $LASTEXITCODE | Out-File .agent/verify_p24.exit.txt
+pwsh -NoProfile -File scripts/verify.ps1 p25 *> .agent/verify_p25.out.txt; $LASTEXITCODE | Out-File .agent/verify_p25.exit.txt
+```
 
-## Tests
+`kind get clusters` must print nothing (else `scripts/k8s-down.ps1`). No `.env` change is needed: the
+smoke falls back per key to `.env.example`, which matches the compose defaults the stacks start with.
+The existing `rota-clickhousedata` volume is already on 26.3.62.3 (attempt 4) and is reused.
 
-- `ai` AiTraceTest: traces for accepted, blocked (input), blocked (retrieved policy), failing exporter,
-  trace id shape.
-- `bootstrap` LlmObsTelemetryTest: in-memory exporter; one trace per request under the request's trace id,
-  guardrail spans, allow-listed attribute keys only, no text; LangSmith opt-in; Langfuse loopback + keys.
-- DefaultProfileWiringTest: no telemetry beans by default. AiArchitectureTest: no OpenTelemetry in `ai`.
-
-## Local steps
-
-1. Stop obs2 / quality / kind if running. `.env` must have the P26 keys (copy from .env.example, change values).
-2. `pwsh -NoProfile -File scripts/verify.ps1 p26` (starts minio, vector, llmobs only if not running,
-   stops them again; first run pulls ClickHouse/Langfuse images).
-3. Then `verify p08`, `verify p24`, `verify p25`.
-4. Failures in Langfuse config / API names: QUESTIONS.md P26 L1-L9, fix in the named file only.
-5. On green: STATE → P26 DONE.
+On all four exit 0: STATE → P26 DONE, then on a branch commit `chore: local verify P26 [P26]`
+(STATE.md + the .agent/verify_*.out/exit files you keep) and merge through a PR.
+If p26 fails again: send `.agent/verify_p26.out.txt` and `bootstrap/target/llmobs-smoke.out.txt`.
