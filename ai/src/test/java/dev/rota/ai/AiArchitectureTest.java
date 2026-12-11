@@ -35,7 +35,9 @@ class AiArchitectureTest {
                         "java.sql..", "java.net.http..", "software.amazon.awssdk..",
                         "org.springframework.ai.openai..", "org.springframework.ai.anthropic..", "org.springframework.ai.ollama..",
                         "org.springframework.ai.vertexai..", "org.springframework.ai.azure..", "org.springframework.ai.bedrock..",
-                        "org.springframework.ai.mistralai..");
+                        "org.springframework.ai.mistralai..",
+                        // P26: telemetry is a port here; OpenTelemetry lives in bootstrap (profile llmobs)
+                        "io.opentelemetry..");
         rule.check(AI);
     }
 }

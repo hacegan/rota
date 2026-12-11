@@ -1125,7 +1125,21 @@ answer validated and cited, every doubt refused. ADR 0013.
 - **Verify:** the benchmarks meet the recorded thresholds, and the release checklist passes on a
   `v*` tag.
 
-## P26 — Web image + ingress (proposed; was P22 until 2026-12-08)
+## P26 — LLM observability and eval export (self-hosted Langfuse)
+
+**Goal:** see every AI interaction (steps, tools, guardrail decisions, latency) and the eval gates over
+time, without an account and without exporting text. ADR 0014.
+
+- `platform/compose/llmobs.yml`: langfuse-web, langfuse-worker, ClickHouse, Postgres, Redis; blobs in the
+  existing MinIO; loopback ports; headless init. `dev-up.ps1 -Stack llmobs` refuses next to obs2, quality, kind.
+- Profile `llmobs`: GenAI semantic-convention spans per AI interaction to Langfuse over OTLP (trace id =
+  `X-Rota-Trace-Id`); LangSmith adapter disabled unless opted in with a key.
+- `scripts/llm-eval-export.ps1`: `docs/eval/ai-eval.json` as Langfuse scores linked to a trace.
+- **Verify (`verify p26`):** compose config; build + tests + ArchUnit; live smoke: minio + vector + llmobs +
+  API (ai,llmobs), POST /api/ai/explain, the trace exists in Langfuse with a guardrail span and the eval
+  scores attached; stacks stopped afterwards, volumes kept.
+
+## P30 — Web image + ingress (proposed; was P26 until 2026-12-11, P22 until 2026-12-08)
 
 **Goal:** the web demo runs in the cluster, behind one loopback entry point.
 

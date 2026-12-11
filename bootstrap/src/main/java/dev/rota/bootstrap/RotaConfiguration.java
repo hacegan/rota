@@ -75,6 +75,8 @@ import java.time.Duration;
  *   <li>{@code ai} (P25): Spring AI layer without an external model (ADR 0013): POST /api/ai/explain,
  *       POST /api/ai/propose-rule, MCP server on /mcp for loopback clients ({@link AiConfiguration},
  *       {@link AiController}, {@link McpLoopbackFilter}). Profile group: {@code ai} also activates {@code rag}.</li>
+ *   <li>{@code llmobs} (P26): every AI interaction as GenAI spans to a self-hosted Langfuse; LangSmith only by
+ *       explicit opt-in ({@link LlmObservabilityConfiguration}, component-scanned like ObservabilityConfiguration; ADR 0014). Use as {@code ai,llmobs}.</li>
  * </ul>
  *
  * <p>Properties (application.properties):

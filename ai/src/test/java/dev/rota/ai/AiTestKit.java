@@ -34,13 +34,22 @@ final class AiTestKit {
     final PolicySource policies;
 
     private AiTestKit(AiMode mode, ChatModel model, String poisoned, Clock clock, int maxSteps) {
+        this(mode, model, poisoned, clock, maxSteps, AiTelemetry.none());
+    }
+
+    private AiTestKit(AiMode mode, ChatModel model, String poisoned, Clock clock, int maxSteps, AiTelemetry telemetry) {
         policies = new PolicyFiles(PolicyFiles.locate(""));
         LexicalKnowledgeStore store = new LexicalKnowledgeStore(poisoned);
         new IngestKnowledge(policies, store).ingest();
         audit = new AuditLog(AUDIT, Clock.systemUTC());
         ChatModel chat = model != null ? model : CassetteChatModel.load(CassetteChatModel.locate(""));
         ai = AiEngine.create(mode, chat, new GetRoster(new OneRoster(evalRoster())), new SearchKnowledge(store), policies,
-                audit, clock, Duration.ofSeconds(20), maxSteps);
+                audit, clock, Duration.ofSeconds(20), maxSteps, telemetry);
+    }
+
+    /** P26: cassette kit whose finished interaction traces go to {@code telemetry}. */
+    static AiTestKit traced(String poisoned, AiTelemetry telemetry) {
+        return new AiTestKit(AiMode.CASSETTE, null, poisoned, Clock.systemUTC(), AgentLoop.MAX_STEPS, telemetry);
     }
 
     static AiTestKit cassette() {
