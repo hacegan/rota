@@ -1896,3 +1896,7 @@ the first local run of `verify p27`; fix the code (never the assertion or the ta
   file:line) so the next CI run names it. The gate is not changed.
 - **G10 UNVERIFIED:** `/api/issues/search` parameter `impactSoftwareQualities` on SonarQube 26.11
   (the listing is wrapped in try/catch; a rejection only prints a warning).
+- **F2 RESOLVED (code):** the reliability issue was `java:S8786` (super-linear regex backtracking) in
+  `RetryAmplificationTest`: `retries:\s*\n\s*attempts:` (overlapping `\s*` around `\n`). Now
+  `retries:[ \t]*\r?\n[ \t]*attempts:[ \t]*(\d+)`; the two `(?s).*X.*` whole-text matches became
+  `contains(".retry(")` and `Pattern.find()` of `kind:[ \t]*VirtualService`. Same checks, same strictness.
