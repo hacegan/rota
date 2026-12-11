@@ -114,13 +114,13 @@ class ArchitectureTest {
         rule.check(domainClasses);
     }
 
-    /** P24: Spring AI (vector store, embeddings) lives in the knowledge module. */
+    /** P24/P25: Spring AI (vector store, embeddings, chat, MCP) lives in the knowledge and ai modules. */
     @Test
     void domainMustNotDependOnSpringAi() {
         JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
         ArchRule rule = noClasses().should().dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.ai..", "ai.onnxruntime..", "ai.djl..", "com.pgvector..",
-                        "dev.rota.knowledge..");
+                        "dev.rota.knowledge..", "dev.rota.ai..", "io.modelcontextprotocol..", "com.networknt..");
         rule.check(domainClasses);
     }
 }

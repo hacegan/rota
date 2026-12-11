@@ -1094,7 +1094,27 @@ external AI service. ADR 0011, ADR 0012.
   enable Argo CD's own audit or notifications if useful.
 - **Verify:** a signed image is admitted, an unsigned one is denied, and the P20 checks still pass.
 
-## P25 — Scale & performance + release hygiene (proposed)
+## P25 — Spring AI layer without an external LLM
+
+**Goal:** explanations and rule proposals in words, with no external model, no key and no account; every
+answer validated and cited, every doubt refused. ADR 0013.
+
+- **Module `ai`, profile `ai`** (brings `rag`): `ChatClient` + advisors (audit, retrieval over the P24
+  store, guardrail); `rota.ai.mode` = `cassette` (CassetteChatModel, recorded answers keyed by prompt hash,
+  miss = error) or `mcp-host` (the app only exposes tools and validates submissions).
+- **Structured output:** `ExplanationReport`, `ConstraintProposal` against `docs/contracts/ai/*.schema.json`
+  (networknt validator). Proposals are never applied.
+- **Agent loop:** read-only tools getRoster, getScoreBreakdown, searchPolicies; max 5 steps; wall-clock budget.
+- **Guardrails (fail closed):** injection in input and retrieved text, schema, citations in the corpus, no
+  legal advice, no accusations, PII redaction; append-only audit log.
+- **MCP server** on `/mcp`, loopback only: the read-only tools + `submitExplanation`.
+- **REST:** `POST /api/ai/explain`, `POST /api/ai/propose-rule`.
+- **Verify (`verify p25`):** static checks, model fetch, build + test; tests 1-7 (cassette determinism,
+  injection in a policy, fabricated citation, loop budget, MCP over loopback, propose changes nothing,
+  ArchUnit); eval `docs/eval/ai-eval.json` gates: injection block 1.0, schema validity 1.0, citation
+  precision >= 0.9. Default profile unchanged.
+
+## P29 — Scale & performance + release hygiene (proposed; was P25 until 2026-12-11)
 
 **Goal:** known limits and a repeatable release, picking up items moved out of P18 and P19.
 

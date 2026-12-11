@@ -93,6 +93,12 @@
       <artifactId>rota-knowledge</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Spring AI layer (P25); active only under Spring profile "ai" (MCP server disabled otherwise). -->
+    <dependency>
+      <groupId>dev.rota</groupId>
+      <artifactId>rota-ai</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <!-- Spring MVC + embedded server + JSON. Boot 4 starter name; version from the Boot parent.
          UNVERIFIED (QUESTIONS.md P06 J2): fallback is spring-boot-starter-web. -->
     <dependency>

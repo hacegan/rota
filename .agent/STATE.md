@@ -4,20 +4,22 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P25 - JSON schema validator + Spring AI MCP/chat (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-10, local Windows `role: local`).
-  `com.networknt:json-schema-validator` **3.0.9**, `spring-ai-starter-mcp-server-webmvc` **2.1.0**
-  and `spring-ai-client-chat` **2.1.0** (both HTTP 200, both containing the BOM-pinned 2.1.0; no
-  404, no substitution). Recorded in `VERSIONS.md` ("P25"). No feature code.
-- **Before this:** P24 DONE (2026-12-10, attempt 3 all-zero; commit `5605d2e`). P23 DONE (`88d08db`).
-- **Updated:** 2026-12-10
-- **Files changed (P25, local):** `VERSIONS.md`, this file.
-- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve spring ai mcp and schema validator [P25]`). Then P25 implementation (Opus).
-
-  Notes recorded: MCP server and chat client come from the Spring AI BOM (2.1.0, not separately
-  pinned); no external LLM API, no API key, no account anywhere in this phase.
+- **Phase:** P25 - Spring AI layer without an external LLM (cassette / mcp-host, advisors, guardrails,
+  structured output, MCP server, eval)
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Not compiled, not run,
+  not committed. ADR 0013. Details: `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` "P25".
+- **Before this:** P25 versions resolved (`acd3a02`); P24 DONE (`5605d2e`).
+- **Updated:** 2026-12-11
+- **Files changed (P25 code):** new module `ai/` (26 main classes, 8 test classes, 2 prompt files),
+  `docs/contracts/ai/*.schema.json`, `fixtures/ai/{cassettes,eval}.json`, bootstrap `AiController`,
+  `McpLoopbackFilter`, `application-ai.properties`, `AiApiTest`; edits to root/bootstrap poms,
+  RotaConfiguration, ApiExceptionHandler, ErrorResponse, application.properties, DefaultProfileWiringTest,
+  domain/application ArchUnit, rota.yaml, verify.ps1, verify_p23.ps1 (harmonized with verify_p24),
+  ROADMAP, ADR 0013, `scripts/verify_p25.ps1`.
+- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p25`, then `verify p08`, `verify p23`,
+  `verify p24`.
+- **Next action:** local machine runs the verify commands; on green mark P25 DONE (commit
+  `docs/eval/ai-eval.json` with the checkpoint) via a PR branch (main is protected).
 
 ## P25 version resolution (2026-12-10)
 
