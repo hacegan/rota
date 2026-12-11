@@ -4,44 +4,50 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P25 - Spring AI layer without an external LLM (cassette / mcp-host, advisors, guardrails,
-  structured output, MCP server, eval)
-- **Status:** **DONE** (2026-12-11, local Windows `role: local`). **Attempt 2 of 3, all zero:**
-  `verify p08` **exit 0** (`10 OK / 0 WARN / 0 FAIL`), `verify p24` **exit 0**
-  (`17 OK / 0 WARN / 0 FAIL`) and `verify p25` **exit 0** (`17 OK / 0 WARN / 0 FAIL`; gates:
-  injection 1.0, schema 1.0, citation precision 1.0 over 17 cases, gate 0.9 untouched). Attempt 1
-  failed only `p24/nokey` (stale p24 scan vs sanctioned P25 starter/kill-switch), harmonized
-  mechanically in `verify_p24.ps1`. See "P25 DONE (2026-12-11)" below.
-- **Before this:** P25 code merged (`f6cfcbc`, PR #6 `feat/p25-spring-ai`: `f3710a9` feat,
-  `d2abb14` test fix). P25 versions resolved (`acd3a02`). P24 DONE (`5605d2e`).
+- **Phase:** P26 - Langfuse (self-hosted) + ClickHouse (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-11, local Windows `role: local`).
+  `langfuse/langfuse` **4.97.0** and `langfuse/langfuse-worker` **4.97.0** (identical highest
+  stable, must-match satisfied); `clickhouse/clickhouse-server` **26.8.61.11** (LTS line, chosen
+  by Samet over highest regular tag 26.11.16.15 - see decision below). Recorded in `VERSIONS.md`
+  ("P26"). No feature code.
+- **ClickHouse decision (2026-12-11, Samet):** no tag in the first 100 is literally marked `-lts`;
+  upstream ClickHouse docs designate `YY.3`/`YY.8` lines as LTS (26.8 LTS supported to Aug 2027).
+  Highest plain stable (26.11.16.15, regular line) vs LTS line (26.8.61.11) diverged, so it stopped
+  and asked; Samet chose the LTS line. Evidence + both candidates recorded in VERSIONS.md P26(c).
+- **Before this:** P25 DONE (2026-12-11, attempt 2 all-zero; commit `4372845`). P24 DONE (`5605d2e`).
 - **Updated:** 2026-12-11
-- **Files changed (P25, local):** `scripts/verify_p24.ps1` (nokey harmonization only, see below),
-  `docs/eval/ai-eval.json` (written by the p25 run, committed per HANDOFF), this file. No product
-  code, contract, solver semantics, fixture meaning or test intent changed; eval gates and
-  guardrails unchanged (external-model/API-key bans preserved verbatim from verify_p25).
-- **Verify commands (exact, this session):**
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> attempts 1+2 **exit 0**
-    (`.agent/verify_p08.out.txt` 1817 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p24` -> attempt 1 **exit 1** (`16 OK / 1 FAIL`,
-    `.agent/verify_p24_attempt1.out.txt` 475862 bytes), attempt 2 **exit 0**
-    (`.agent/verify_p24.out.txt` 477662 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p25` -> attempts 1+2 **exit 0**
-    (`.agent/verify_p25.out.txt` 478932 bytes + `.exit.txt` = 0; attempt-2 capture on disk).
-    Eval artifact: `docs/eval/ai-eval.json` (4254 bytes): gates 1.0/1.0/0.9, actual
-    injectionBlockRate 1.0, schemaValidity 1.0, citationPrecision 1.0, cases 17, allCasesMet true.
-- **Mechanical fix (only code change):** `scripts/verify_p24.ps1` "nokey" harmonized to the P25
-  shape, mirroring Opus's verify_p23 harmonization in `f3710a9` and verify_p25's own patterns:
-  (1) starter scan now bans `spring-ai-(starter-model|openai|anthropic|azure|bedrock|vertex|ollama|
-  mistral|huggingface|deepseek|minimax|zhipu|qianfan|watsonx|google)` instead of any
-  `spring-ai-starter` (the BOM-managed MCP starter is sanctioned since P25/ADR 0013);
-  (2) base-properties scan strips only the required kill-switch line
-  `spring.ai.mcp.server.enabled=false` (verify_p25 "profile" mandates it in base properties) and
-  still fails on any other `rota.knowledge.*` / `spring.ai.*` line. Controls checked: current
-  poms/base -> no match; synthetic openai/starter-model/vectorstore/knowledge lines -> still match.
-  Flag for Opus: this aligns the older regression verifier with ADR 0013; revert if P25's allowlist
-  was not intended to extend to p24's check.
-- **Next action:** commit + push this checkpoint + `scripts/verify_p24.ps1` + `docs/eval/ai-eval.json`
-  (`chore: local verify P25 [P25]`), no force push. Then the next roadmap phase (P26).
+- **Files changed (P26, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve langfuse and clickhouse versions [P26]`). Then P26 implementation (Opus).
+
+  Notes recorded: Langfuse is self-hosted, no external account; LangSmith adapter stays disabled by
+  default and requires an explicit opt-in key - no signup forced.
+
+## P26 version resolution (2026-12-11)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `4372845`.
+
+```text
+[langfuse]         count=100 stable3_count=33 highest=4.97.0
+[langfuse-worker]  count=100 stable3_count=33 highest=4.97.0   (identical top-8 -> match rule OK)
+[clickhouse]       count=100 lts_marked_tags=0 plain_count=21
+                   highest_plain=26.11.16.15 ...   lts_26.8 highest=26.8.61.11, 26.8.61, 26.8.60.11, 26.8.60
+```
+
+- **Langfuse app+worker = 4.97.0 / 4.97.0** - filter `^v?\d+\.\d+\.\d+$` drops `latest`, floating
+  `4.97`/`4`, `sha-*` and any rc/beta/alpha/dev; 33 stable each, identical lists, so the
+  must-match rule is satisfied without asking (next: 4.96.0).
+- **ClickHouse = 26.8.61.11 (LTS line)** - zero `-lts`-marked tags in the window; upstream docs
+  designate `YY.3`/`YY.8` as LTS (26.8 supported to Aug 2027). Highest plain (26.11.16.15, regular)
+  vs LTS line diverged -> STOP-and-ask triggered; Samet chose LTS on 2026-12-11. Plain filter drops
+  `head*`/`latest*`/`-alpine`/`-distroless`/`-ubuntu` variants (21 plain remain).
+
+Notes recorded: Langfuse self-hosted, no external account; LangSmith disabled by default, explicit
+opt-in key only, no signup forced.
+
+Full commands and outputs: `VERSIONS.md` section "P26 - Langfuse and ClickHouse versions (resolved
+2026-12-11)". No feature code; no build, test or cluster command.
 
 ## P25 DONE (2026-12-11, local Windows `role: local`)
 
