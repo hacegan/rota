@@ -4,8 +4,9 @@
 - Date: 2026-12-11
 - Context phase: P26
 - Related: ADR 0013 (AI layer, cassette / mcp-host, guardrails, audit log), ADR 0004 (P17 obs2),
-  ADR 0011 (MinIO), `VERSIONS.md` P26 (langfuse / langfuse-worker 4.97.0, clickhouse-server 26.8.61.11
-  LTS), `platform/compose/llmobs.yml`, profile `llmobs`, `scripts/llm-eval-export.ps1`.
+  ADR 0011 (MinIO), ADR 0015 (ClickHouse pin follows Langfuse), `VERSIONS.md` P26 (langfuse /
+  langfuse-worker 4.97.0, clickhouse-server 26.3.62.3; 26.8.61.11 superseded), `platform/compose/llmobs.yml`,
+  profile `llmobs`, `scripts/llm-eval-export.ps1`.
 
 ## Context
 
@@ -65,3 +66,7 @@ Langfuse does.
 - Langfuse 4.x configuration names come from the v3 self-hosting docs and are UNVERIFIED until the first
   local run (QUESTIONS.md P26).
 - The REST AI endpoints gain an `X-Rota-Trace-Id` header in every profile (harmless without llmobs).
+- Langfuse v4 runs in events_only mode: data is written with POST /api/public/scores, POST
+  /api/public/ingestion and OTLP, but read back only through GET /api/public/v2/observations and
+  GET /api/public/v3/scores (the legacy trace / observation / score reads answer 404). Tooling in this
+  repository uses only those v4 reads (verify_p26).

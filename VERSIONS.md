@@ -1596,7 +1596,37 @@ top-8 lists. Both images therefore resolve to the **same** version, as required 
 
 **Versions: 4.97.0 / 4.97.0**
 
-### c. ClickHouse (`clickhouse/clickhouse-server`) — LTS line chosen by Samet
+### c. ClickHouse (`clickhouse/clickhouse-server`) — active pin **26.3.62.3** (amended 2026-12-11, ADR 0015)
+
+#### c1. Active pin: 26.3.62.3 (Langfuse-tested LTS line)
+
+**Version: 26.3.62.3** — this is the tag in the table below and in `platform/compose/llmobs.yml`.
+Policy (ADR 0015): ClickHouse is pinned to the line the pinned Langfuse release is tested with, not to
+the newest tag.
+
+Evidence (local Windows, 2026-12-11; full record in `.agent/STATE.md` "P26 BLOCKED after 3 attempts"):
+
+- **Upstream pin:** 26.3.62.3 is the exact `clickhouse/clickhouse-server` tag in the official
+  `docker-compose.yml` of Langfuse v4.97.0, i.e. the line Langfuse tests that release against.
+- **Migration accepted:** Langfuse ClickHouse migration 0048
+  (`ALTER TABLE scores / dataset_run_items_rmt MODIFY SETTING enable_block_number_column = 1,
+  enable_block_offset_column = 1`) succeeds on 26.3.62.3 (ephemeral probe container `ch-probe-263`,
+  empty and non-empty table; container removed afterwards).
+- **Requirement met:** Langfuse v4 self-hosting docs require ClickHouse >= 25.12; 26.3 satisfies it.
+- **LTS:** `YY.3` is an LTS line per the ClickHouse version-numbering page cited in c2 (26.3 LTS
+  supported until March 2027).
+- **Tag exists:** https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags/26.3.62.3
+  (HTTP 200).
+- **End to end:** with 26.3.62.3 the Langfuse web container is healthy (`GET /api/public/health` 200),
+  migrations complete, and verify p26 attempt 4 ingested trace `b3f67a7971bc53ccde367644207dd984`
+  (4 events incl. `rota.ai.guardrail`) and stored 21 eval scores.
+- **Approval:** Samet approved the repin on 2026-12-11, including removal of only the attempt-created,
+  dirty `rota-clickhousedata` volume (test data only; every other volume kept).
+
+#### c2. History: original resolution 26.8.61.11 (SUPERSEDED, kept as record)
+
+This was the first resolution (highest tag of the 26.8 LTS line). It is no longer pinned anywhere.
+
 
 Source URL: https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags?page_size=100&ordering=last_updated
 
@@ -1633,18 +1663,18 @@ Filter: keep only plain `^\d+(\.\d+)+$` - this drops `head*`, `latest*` and ever
 26.11.16.15 (regular line, **not** chosen); in the 26.8 LTS line there are 4 plain tags, highest
 **26.8.61.11** (next: 26.8.61, 26.8.60.11, 26.8.60).
 
-**Version (amended 2026-12-11): 26.3.62.3** — supersedes 26.8.61.11 above. Evidence from the first
-local `verify p26` run: Langfuse 4.97.0 ClickHouse migration 0048
-(`ALTER TABLE scores / dataset_run_items_rmt MODIFY SETTING enable_block_number_column = 1,
-enable_block_offset_column = 1`) is rejected by clickhouse-server **26.8.61.11** (Code 36
-BAD_ARGUMENTS: "these settings can be set only when the table is created", reproduced via
-clickhouse-client), leaving `schema_migrations` dirty at 48 so langfuse-web exits on every start.
-The same ALTER succeeds on **26.3.62.3** (ephemeral probe container, empty and non-empty table),
-which is the exact pin in Langfuse v4.97.0's official `docker-compose.yml` and is also an LTS
-`YY.3` line (supported until March 2027). Samet approved the repin on 2026-12-11, including removal
-of only the attempt-created `rota-clickhousedata` volume (dirty, test data only; every other
-volume kept). Tag existence checked at
-https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags/26.3.62.3 (HTTP 200).
+**Why it was superseded (failure evidence, first local `verify p26` run, 2026-12-11):**
+
+- Langfuse 4.97.0 runs ClickHouse migration **0048**:
+  `ALTER TABLE scores / dataset_run_items_rmt MODIFY SETTING enable_block_number_column = 1,
+  enable_block_offset_column = 1`.
+- clickhouse-server **26.8.61.11** rejects it with **Code 36 (BAD_ARGUMENTS)**: "these settings can be
+  set only when the table is created" (reproduced with clickhouse-client inside the project's own
+  container).
+- Result: `schema_migrations` stays **dirty at version 48**; langfuse-web logs
+  `Applying clickhouse migrations failed ... Dirty database version 48` and exits on every start
+  (verify p26 attempt 1: smoke "web unreachable"; attempt 2: web HTTP 500).
+- Conclusion: the newest LTS tag is not compatible with this Langfuse release; see c1 and ADR 0015.
 
 ### Note: self-hosted, no account
 

@@ -1797,3 +1797,42 @@ as strict as P24's original).
   Compose files keep `${VAR:-placeholder}` defaults like minio.yml so other stacks still parse.
 - **M7** verify_p26 smoke starts only the stacks that were not already running and stops only those.
 - **M8** ROADMAP: proposed "Web image + ingress" renumbered P26 -> P30.
+
+### P26 follow-up (2026-12-11, company Claude sandbox): read-back endpoints + review of the local fixes
+
+- **L4 RESOLVED — Langfuse v4 public API.** Proven live by local Windows (trace
+  `b3f67a7971bc53ccde367644207dd984`): Langfuse 4.97.0 runs in events_only mode; the legacy READ
+  endpoints `GET /api/public/traces/{id}`, `GET /api/public/observations?traceId=`,
+  `GET /api/public/scores?traceId=` and `GET /api/public/v2/scores?traceId=` answer 404. The working reads
+  are `GET /api/public/v2/observations?traceId=` (4 observations incl. `rota.ai.guardrail`) and
+  `GET /api/public/v3/scores?traceId=` (21 scores incl. `rota.eval.passed`).
+  Repo audit (every tracked file, `api/public/`): the only legacy reads were in `scripts/verify_p26.ps1`
+  (smoke read-back); replaced by the two v4 reads, legacy calls removed (no fallback to known 404s).
+  Assertions unchanged: trace exists (observations stored under exactly that trace id; an item with a
+  different traceId is ignored, which is stricter), guardrail span present, eval score
+  `rota.eval.passed` attached; bounded polling kept (180 s / 120 s).
+  Kept on purpose: `POST /api/public/scores` and `POST /api/public/ingestion` in llm-eval-export.ps1 —
+  these are the v4 WRITE endpoints (proven: the 21 scores were stored through POST /api/public/scores);
+  `/api/public/otel/v1/traces` (OTLP, proven) and `/api/public/health` (proven, HTTP 200). Docs updated:
+  llm-eval-export.ps1 header, verify_p26.ps1 header, ADR 0014 consequences.
+  Still unexercised: the `trace-create` ingestion path of llm-eval-export.ps1 (only used without
+  -TraceId; verify always passes -TraceId).
+- **F1 RESOLVED — VERSIONS row format** (local fix in 9452c87). `(LTS line)` moved from the version cell
+  to the artifact cell, so `Get-VersionsValue 'clickhouse/clickhouse-server'` captures the bare tag.
+  Confirmed: the row reads `| \`clickhouse/clickhouse-server\` (Docker image, LTS line) | 26.3.62.3 | ...|`
+  and the parser regex (artifact cell `[^|]*`, then `([^|\s]+)`) captures `26.3.62.3`. Correct, mechanical.
+- **F2 RESOLVED — ClickHouse repin 26.8.61.11 -> 26.3.62.3** (Samet decision). Confirmed consistent:
+  llmobs.yml image, VERSIONS.md row and the verify_p26 "pins" check agree. Now documented properly:
+  VERSIONS.md P26 c1 (active, evidence) / c2 (history, Code 36 / migration 48 evidence) and ADR 0015.
+- **F3 RESOLVED — `sk-lf-` secret-key placeholder** (Langfuse init: "Secret keys must start with
+  'sk-lf-'"). Confirmed: `.env.example` and the llmobs.yml default hold `sk-lf-rota-local-change-me`,
+  an obvious placeholder (literal "rota-local-change-me", same value in both, not a generated secret);
+  application-llmobs.properties still has no default for the key (environment only); the public key
+  placeholder `pk-lf-rota-local` is unchanged. Real values belong only in the untracked `.env`.
+  Watch: gitleaks runs on the PR; if it flags the placeholder, allowlist exactly that literal (ADR 0006),
+  never a pattern.
+- **F4 RESOLVED — `Get-EnvFileValues` per-key fallback** (verify_p26). Confirmed: `.env.example` is read
+  first and `.env` overlays it, so a `.env` without the newer VECTOR_DB_* / LANGFUSE_* keys no longer
+  starves the API process (attempt 3 root cause: empty VECTOR_DB_PASSWORD -> SCRAM error). Refined in this
+  pass: an EMPTY value in `.env` no longer overlays a non-empty example value, matching how compose reads
+  `${VAR:-default}`, so the API always gets the value the containers started with. Values are never printed.
