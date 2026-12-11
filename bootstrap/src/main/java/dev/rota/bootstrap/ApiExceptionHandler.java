@@ -6,6 +6,8 @@ import dev.rota.ai.AiRequestException;
 import dev.rota.ai.CassetteMissException;
 import dev.rota.ai.GuardrailViolationException;
 import dev.rota.application.ArtifactStoreException;
+import dev.rota.application.SolverBusyException;
+import dev.rota.application.StorageUnavailableException;
 import dev.rota.application.InvalidKnowledgeQueryException;
 import dev.rota.application.RosterNotFoundException;
 import dev.rota.application.UnknownFixtureException;
@@ -97,6 +99,21 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> cassetteMiss(CassetteMissException e) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ErrorResponse(ErrorResponse.AI_CASSETTE_MISS, "no recorded answer for prompt hash " + e.hash()));
+    }
+
+    /** P27 (profile resilience): solver pool full or result not ready in time. Nothing was stored. */
+    @ExceptionHandler(SolverBusyException.class)
+    public ResponseEntity<ErrorResponse> solverBusy(SolverBusyException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "5")
+                .body(new ErrorResponse(ErrorResponse.SOLVER_BUSY, "solver busy; nothing was stored, try again later"));
+    }
+
+    /** P27 (profiles postgres,resilience): roster store down or its circuit breaker open. Fixed message, no driver text. */
+    @ExceptionHandler(StorageUnavailableException.class)
+    public ResponseEntity<ErrorResponse> storageUnavailable(StorageUnavailableException e) {
+        LOG.warn("roster store unavailable: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "30")
+                .body(new ErrorResponse(ErrorResponse.STORAGE_UNAVAILABLE, "roster store unavailable; try again later"));
     }
 
     /** Catch-all; the specific handlers above win for their types. Spring's own web errors keep their status. */

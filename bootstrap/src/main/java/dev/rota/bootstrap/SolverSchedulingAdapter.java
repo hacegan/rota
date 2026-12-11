@@ -2,6 +2,7 @@ package dev.rota.bootstrap;
 
 import dev.rota.application.RosterPlan;
 import dev.rota.application.SchedulingPort;
+import dev.rota.application.SolverPool;
 import dev.rota.domain.RosterAssignment;
 import dev.rota.domain.SchedulingProblem;
 import dev.rota.domain.SickCall;
@@ -22,19 +23,30 @@ public final class SolverSchedulingAdapter implements SchedulingPort {
 
     private final RosterSolver solver;
     private final RosterRepairer repairer;
+    private final SolverPool pool;
 
     public SolverSchedulingAdapter(RosterSolver solver, RosterRepairer repairer) {
+        this(solver, repairer, SolverPool.direct());
+    }
+
+    /** P27: {@code pool} decides where the CPU-bound solver work runs (bounded platform pool under profile resilience). */
+    public SolverSchedulingAdapter(RosterSolver solver, RosterRepairer repairer, SolverPool pool) {
         this.solver = Objects.requireNonNull(solver, "solver");
         this.repairer = Objects.requireNonNull(repairer, "repairer");
+        this.pool = Objects.requireNonNull(pool, "pool");
     }
 
     @Override
     public RosterPlan solve(SchedulingProblem problem) {
-        return plan(solver.solve(problem), List.of(), List.of());
+        return pool.run(() -> plan(solver.solve(problem), List.of(), List.of()));
     }
 
     @Override
     public RosterPlan repair(SchedulingProblem problem, List<RosterAssignment> published, SickCall sickCall) {
+        return pool.run(() -> repairOnThisThread(problem, published, sickCall));
+    }
+
+    private RosterPlan repairOnThisThread(SchedulingProblem problem, List<RosterAssignment> published, SickCall sickCall) {
         RepairResult repair = repairer.repair(problem, published, sickCall);
         List<RosterPlan.Change> changes = repair.changes().stream()
                 .map(change -> new RosterPlan.Change(change.seatId(), change.before(), change.after(),

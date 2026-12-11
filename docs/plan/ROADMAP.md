@@ -1153,7 +1153,27 @@ time, without an account and without exporting text. ADR 0014.
   `/api` to the API. This also removes the CORS split.
 - **Verify:** the P08 Playwright E2E runs against the in-cluster web and API.
 
-## P27 — Event-driven profiles in Kubernetes (proposed; was P23 until 2026-12-08)
+## P27 — Close the stack gaps and prove the depth
+
+**Goal:** an edge gateway, an anti-corruption layer, explicit concurrency, a performance gate and chaos
+drills, plus one page that names the hard problems and their proofs. ADR 0016, ADR 0017.
+
+- **A. Gateway** (`gateway/`, own main, profile `gateway`, 127.0.0.1:8088): Spring Cloud Gateway Server
+  WebMVC (train 2025.1.5), Redis rate limit, size limit, security headers, circuit breaker without retry,
+  correlation id. `scripts/run-gateway.ps1`.
+- **B. ACL** (`acl/`): legacy HRX export (`fixtures/legacy/hr-roster.json`) -> domain; contract tests; the
+  legacy model sealed by ArchUnit.
+- **C. Concurrency** (profile `resilience` + BFF): virtual-thread fan-out (`rosters(ids)`), bounded
+  platform-thread solver pool, ScopedValue request context, storage circuit breaker. No preview APIs
+  (StructuredTaskScope is preview in JDK 27).
+- **D. Perf** (`perf/`, Gatling, outside the reactor): solve, repair, read; `scripts/perf-test.ps1` ->
+  `docs/perf/results.json`, p95 gate.
+- **E. Chaos**: Kafka down mid-solve, Postgres down + breaker, duplicate storm, retry amplification 1
+  (`scripts/chaos-*.ps1`).
+- **F.** `docs/HARD-PROBLEMS.md`: ten problems, each with its proof path.
+- **Verify (`verify p27`)**: build + tests + ArchUnit + gateway live smoke + perf gate + chaos drills.
+
+## P31 — Event-driven profiles in Kubernetes (proposed; was P27 until 2026-12-11, P23 until 2026-12-08)
 
 **Goal:** decide and implement how the events, projection, search, jobs and saga profiles run in a
 cluster (ADR 0007 kept them in compose).

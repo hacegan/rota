@@ -123,4 +123,13 @@ class ArchitectureTest {
                         "dev.rota.knowledge..", "dev.rota.ai..", "io.modelcontextprotocol..", "com.networknt..");
         rule.check(domainClasses);
     }
+
+    /** P27: the domain knows nothing of the legacy HR export (ACL) or of the edge gateway. */
+    @Test
+    void domainMustNotDependOnAclOrGateway() {
+        JavaClasses domainClasses = new ClassFileImporter().importPackages("dev.rota.domain");
+        ArchRule rule = noClasses().should().dependOnClassesThat()
+                .resideInAnyPackage("dev.rota.acl..", "dev.rota.gateway..", "org.springframework.cloud..");
+        rule.check(domainClasses);
+    }
 }

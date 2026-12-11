@@ -1836,3 +1836,51 @@ as strict as P24's original).
   starves the API process (attempt 3 root cause: empty VECTOR_DB_PASSWORD -> SCRAM error). Refined in this
   pass: an EMPTY value in `.env` no longer overlays a non-empty example value, matching how compose reads
   `${VAR:-default}`, so the API always gets the value the containers started with. Values are never printed.
+
+## P27 — Gateway, ACL, concurrency, perf, chaos (2026-12-11)
+
+Written by the company Claude sandbox without compiling or running anything. Each item is checked on
+the first local run of `verify p27`; fix the code (never the assertion or the target) if one is wrong.
+
+### G. UNVERIFIED
+
+- **G1 Gateway Server WebMVC API (2025.1.5 train):** `GatewayRouterFunctions.route(String)`,
+  `HandlerFunctions.http()` (no-arg, target taken from `BeforeFilterFunctions.uri(URI)`),
+  `RouterFunctions.Builder.route(RequestPredicate, HandlerFunction).filter(...).build()`
+  (`gateway/.../GatewayConfiguration.java`, `UpstreamFilter.java`). If `http()` needs the URI, pass
+  `apiUri` and drop the `uri(...)` filter.
+- **G2 Proxy behavior:** that an upstream 5xx comes back as a `ServerResponse` with that status (so the
+  breaker counts it) and a connection refusal throws (mapped to 502 `upstream_unreachable`).
+- **G3 Spring Cloud 2025.1.5 with Boot 4.1.2:** declared compatible by start.spring.io; the BOM-managed
+  gateway starter version and its transitive Spring Framework must not clash with Boot's.
+- **G4 Gatling 3.16.1 / plugin 4.22.4 on JDK 27:** runs the Java DSL simulations from `perf/src/test/java`;
+  `stats.json` at `perf/target/gatling/<simulation-lowercase>-<timestamp>/js/stats.json` with
+  `stats.percentiles1` (p50), `stats.percentiles3` (p95), `stats.meanNumberOfRequestsPerSecond.total`,
+  `stats.numberOfRequests.ko` (`scripts/perf-test.ps1`). Check `percentiles3` is p95 under the default
+  `gatling.conf` percentiles (50/75/95/99).
+- **G5 Gatling Java DSL names:** `constantUsersPerSec(double).during(Duration)`,
+  `global().responseTime().percentile(95.0).lt(int)`, `global().successfulRequests().percent().gte(double)`,
+  `Simulation.before()`, `-Dgatling.simulationClass`.
+- **G6 Testcontainers 2.0.5 docker client pause:** `getDockerClient().pauseContainerCmd(id).exec()` /
+  `unpauseContainerCmd` (ChaosKafkaDownTest).
+- **G7 Postgres outage exceptions:** with Hikari `connectionTimeout` PT2S the stopped database surfaces as
+  `CannotCreateTransactionException` (a `TransactionException`) or a `DataAccessException`; both are
+  recorded by `StorageCircuitBreaker`. If another type appears, add it there, not in the test.
+- **G8 `ScopedValue.where(...).call(...)`:** generic inference with a lambda that throws checked
+  exceptions (`RequestContextFilter`, `SolverPool`, `RosterFanOut`); final API since JDK 25.
+- **G9 Redis rate limiter:** `StringRedisTemplate.opsForValue().increment` + `expire` per fixed window.
+
+### D. Decisions (recorded, not questions)
+
+- **D1 Rate limiter fails open** when Redis is down (header `X-RateLimit-Status: degraded`): edge
+  availability beats strict limiting for a loopback-only gateway. `verify p27` gw-smoke fails if the
+  live smoke sees the degraded header.
+- **D2 Profile `resilience`** carries the solver pool, the request-context filter and (with `postgres`)
+  the storage breaker decorators, so the default profile and the existing concrete-bean assertions stay
+  unchanged (DefaultProfileWiringTest).
+- **D3 No retry at the gateway or the storage breaker.** Retry amplification is the product of attempts
+  per layer: gateway 1 x mesh (ambient, L4, no waypoint) 1 x API 1 = 1 (RetryAmplificationTest).
+- **D4 Kafka "killed" = container pause**, because a restarted Testcontainers container gets a new
+  mapped port.
+- **D5 Perf targets** (p95 ms: solve 6000, repair 6000, read 250) are ceilings recorded in ADR 0017 and
+  enforced by verify p27; never raised to pass.
