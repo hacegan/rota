@@ -1633,7 +1633,18 @@ Filter: keep only plain `^\d+(\.\d+)+$` - this drops `head*`, `latest*` and ever
 26.11.16.15 (regular line, **not** chosen); in the 26.8 LTS line there are 4 plain tags, highest
 **26.8.61.11** (next: 26.8.61, 26.8.60.11, 26.8.60).
 
-**Version: 26.8.61.11** (LTS line, chosen by Samet 2026-12-11 over the higher regular-line tag)
+**Version (amended 2026-12-11): 26.3.62.3** — supersedes 26.8.61.11 above. Evidence from the first
+local `verify p26` run: Langfuse 4.97.0 ClickHouse migration 0048
+(`ALTER TABLE scores / dataset_run_items_rmt MODIFY SETTING enable_block_number_column = 1,
+enable_block_offset_column = 1`) is rejected by clickhouse-server **26.8.61.11** (Code 36
+BAD_ARGUMENTS: "these settings can be set only when the table is created", reproduced via
+clickhouse-client), leaving `schema_migrations` dirty at 48 so langfuse-web exits on every start.
+The same ALTER succeeds on **26.3.62.3** (ephemeral probe container, empty and non-empty table),
+which is the exact pin in Langfuse v4.97.0's official `docker-compose.yml` and is also an LTS
+`YY.3` line (supported until March 2027). Samet approved the repin on 2026-12-11, including removal
+of only the attempt-created `rota-clickhousedata` volume (dirty, test data only; every other
+volume kept). Tag existence checked at
+https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags/26.3.62.3 (HTTP 200).
 
 ### Note: self-hosted, no account
 
@@ -1644,4 +1655,4 @@ requires an explicit opt-in key; no signup is forced.
 | --- | --- | --- |
 | `langfuse/langfuse` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse/tags |
 | `langfuse/langfuse-worker` (Docker image) | 4.97.0 | https://hub.docker.com/v2/repositories/langfuse/langfuse-worker/tags |
-| `clickhouse/clickhouse-server` (Docker image) | 26.8.61.11 (LTS line) | https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags |
+| `clickhouse/clickhouse-server` (Docker image, LTS line) | 26.3.62.3 | https://hub.docker.com/v2/repositories/clickhouse/clickhouse-server/tags |

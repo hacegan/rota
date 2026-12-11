@@ -5,23 +5,114 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P26 - LLM observability: self-hosted Langfuse, GenAI spans (profile llmobs), eval export
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Not compiled, not run,
-  not committed. ADR 0014. Details: `.agent/HANDOFF.md`, `.agent/QUESTIONS.md` "P26".
+- **Status:** **BLOCKED_AFTER_3_ATTEMPTS+ATTEMPT4** (2026-12-11, local Windows `role: local`).
+  Attempts 1-3 as in the detail section below. Attempt 4 (authorized by Samet after the
+  `Get-EnvFileValues` per-key-fallback fix): `p08`/`p25` exit 0, `p26` exit 1 (`14 OK, 1 FAIL`)
+  - smoke progressed past API startup (credentials fixed) and Langfuse ingestion is **proven**
+  (trace `b3f67a79...` has 4 events incl. `rota.ai.guardrail` in ClickHouse `events_full`; 21
+  eval scores stored), but the smoke read-back uses legacy endpoints that 404 in Langfuse v4
+  `events_only` mode. Correct v4 endpoints proven live: `GET /api/public/v2/observations?traceId=`
+  and `GET /api/public/v3/scores?traceId=` (21 scores incl. `rota.eval.passed`). Smoke probe
+  patch ready but **not applied**: Samet decided 2026-12-11 to stay BLOCKED and hand to Opus
+  (no attempt 5).
 - **Also:** opencode's verify_p24 "nokey" harmonization reviewed: base-properties part confirmed; POM
   pattern tightened back to "no starter except mcp-server-webmvc" in verify_p24 and verify_p25
   (QUESTIONS.md P26 R0, resolved).
-- **Before this:** P26 versions resolved (`1613c78`); P25 DONE (`4372845`).
+- **Before this:** P26 code merged (`e1b26e5`, PR #7). P26 versions resolved (`1613c78`); P25 DONE
+  (`4372845`).
 - **Updated:** 2026-12-11
-- **Files changed (P26 code):** platform/compose/llmobs.yml; ai `AiTrace`, `AiTelemetry` (+ AiService,
-  AgentLoop, AuditAdvisor, AiEngine, AiConfiguration, CassetteChatModel edits); bootstrap
-  `LlmObsTelemetry`, `LlmObservabilityConfiguration`, `LangSmithExporter`, application-llmobs.properties,
-  AiController (X-Rota-Trace-Id), RotaConfiguration (doc); tests AiTraceTest, LlmObsTelemetryTest,
-  AiTestKit, DefaultProfileWiringTest, AiArchitectureTest; scripts llm-eval-export.ps1, verify_p26.ps1,
-  verify.ps1, dev-up.ps1, dev-down.ps1, verify_p24.ps1, verify_p25.ps1; bootstrap/pom.xml (sdk-testing);
-  .env.example; rota.yaml; ADR 0014; ROADMAP.
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p26`, then `verify p08`, `verify p24`,
-  `verify p25`. Stop obs2 / quality / kind first (dev-up refuses llmobs next to them).
-- **Next action:** local machine runs the verify commands; on green mark P26 DONE via a PR branch.
+- **Files changed (P26, local so far):** `VERSIONS.md` (clickhouse row format only: `(LTS line)` moved
+  from version cell to artifact cell so verify_p26's row parser captures `26.8.61.11`; verified
+  `captured=26.8.61.11`), this file. Diagnostic llmobs/minio stacks were started and stopped again
+  (volumes kept, now 130); an ephemeral `ch-probe-263` container was created and removed.
+- **Verify commands (attempt 1):** obs2/quality stopped first (both exit 0, volumes kept, no kind);
+  `verify p08` exit 0 (`.agent/verify_p08.out.txt` + `.exit.txt` = 0); `verify p25` exit 0
+  (`.agent/verify_p25.out.txt` + `.exit.txt` = 0); `verify p26` exit 1
+  (`.agent/verify_p26.out.txt` + `.exit.txt` = 1: `13 OK, 0 WARN, 2 FAIL`).
+- **Diagnosis (proved):** Langfuse web log: `Applying clickhouse migrations failed ... Dirty
+  database version 48`. Migration 48 (unclustered) is
+  `ALTER TABLE scores/dataset_run_items_rmt MODIFY SETTING enable_block_number_column=1,...`.
+  On 26.8.61.11 the server rejects it: Code 36 "these settings can be set only when the table is
+  created" (reproduced via clickhouse-client on the project's own container). On 26.3.62.3 (the
+  exact pin in Langfuse v4.97.0's official compose; also an LTS `YY.3` line) the same ALTER
+  succeeds (probe container, empty and non-empty table). Docs require CH >=25.12 for Langfuse v4.
+  The dirty DB state persists in `rota-clickhousedata` (created by attempt 1; test data only).
+- **Diagnosis (attempt 3, proved):** smoke API log
+  (`bootstrap/target/llmobs-smoke.out.txt`): profiles `ai,rag,llmobs` active, then
+  `KnowledgeConfiguration.knowledgeDatabase` fails - `The server requested SCRAM-based
+  authentication, but the password is an empty string`. Chain: `application-rag.properties` has
+  `password=${VECTOR_DB_PASSWORD:}` (empty by design, no stored password); `verify_p26.ps1`
+  smoke injection (lines 307-313) fills `VECTOR_DB_*`/`LANGFUSE_*` from `Get-EnvFileValues`
+  (lines 106-114), which reads `.env` if the file exists else `.env.example` - **no per-key
+  fallback**. Local `.env` exists without `VECTOR_DB_*`/`LANGFUSE_*` keys, so nothing is injected
+  (vector container itself uses compose default `change-me`, matching `.env.example`).
+  Fix ready (not applied, attempts exhausted): per-key fallback in `Get-EnvFileValues` - read
+  `.env.example` first, overlay `.env` keys - aligning the function with its own call-site comment
+  ("from .env (else .env.example)", line 306). Same latent gap affects the LANGFUSE keys the API
+  exporter needs later in the smoke.
+- **Next action:** BLOCKED, handed to Opus (Samet decision 2026-12-11: no attempt 5). Opus applies
+  the smoke read-back patch in verify_p26 (trace probe via `v2/observations?traceId=`, scores
+  probe via `v3/scores?traceId=`; legacy calls kept as fallback, assertions unchanged) in the next
+  code pass; local verify reruns afterward. Manual evidence (no verify rerun consumed): ingestion
+  + export + both v4 read endpoints proven against the live stack for trace
+  `b3f67a7971bc53ccde367644207dd984`. On all-zero: mark P26 DONE, commit + push
+  `chore: local verify P26 [P26]` (STATE + VERSIONS.md + llmobs.yml + .env.example +
+  verify_p26.ps1).
+
+## P26 BLOCKED after 3 attempts (2026-12-11, local Windows `role: local`)
+
+Stop stacks first (brief step 1): `dev-down -Stack obs2` exit 0, `-Stack quality` exit 0 (both
+already down, idempotent), volumes 121 kept, `kind get clusters` -> none. Pull: fast-forward
+`1613c78..e1b26e5` (PR #7), `PULL_EXIT=0`.
+
+| Attempt | p08 | p25 | p26 | p26 failures |
+|---|---|---|---|---|
+| 1 | exit 0 (10 OK) | exit 0 (17 OK) | exit 1 (13 OK) | `pins`, `smoke` (web unreachable) |
+| 2 | exit 0 | exit 0 | exit 1 (14 OK) | `smoke` (web HTTP 500) |
+| 3 | exit 0 | exit 0 | exit 1 (14 OK) | `smoke` (API ai,llmobs unhealthy 240 s) |
+
+Fixes applied between attempts (all mechanical, uncommitted - commit is gated on all-zero):
+1. **pins format** (before attempt 2): VERSIONS.md clickhouse row - `(LTS line)` moved from the
+   version cell to the artifact cell so verify_p26's parser captures the tag (`captured=26.8.61.11`,
+   later `26.3.62.3`).
+2. **ClickHouse repin** (Samet decision after stop-and-ask): Langfuse 4.97.0 migration 48
+   (`ALTER ... MODIFY SETTING enable_block_number_column`) is rejected by 26.8.61.11 (Code 36,
+   reproduced via clickhouse-client) and accepted by 26.3.62.3 (probe container; also the exact pin
+   in Langfuse's official v4.97.0 compose, LTS YY.3 line). `llmobs.yml` + VERSIONS.md pin changed;
+   only the attempt-created dirty `rota-clickhousedata` volume was removed (130->129 at the time;
+   every other volume kept; approval recorded in VERSIONS.md P26 amendment).
+3. **Secret-key format** (before attempt 3): web log `LANGFUSE_INIT_PROJECT_SECRET_KEY: Secret keys
+   must start with 'sk-lf-'.` Placeholders changed in `llmobs.yml` default and `.env.example` to
+   `sk-lf-rota-local-change-me` (parallel to existing `pk-lf-rota-local`). Manual check afterwards:
+   web healthy, `GET /api/public/health` HTTP 200, init scripts ran.
+
+Attempt 3 smoke progressed furthest: Langfuse web healthy via dev-up, then the API process
+(`--spring.profiles.active=ai,llmobs`, log `bootstrap/target/llmobs-smoke.out.txt`) failed:
+profiles `ai,rag,llmobs` active, then `knowledgeDatabase` - `The server requested SCRAM-based
+authentication, but the password is an empty string`. Chain: `application-rag.properties` uses
+`${VECTOR_DB_PASSWORD:}` (empty by design); verify_p26 smoke injection relies on
+`Get-EnvFileValues` (verify_p26.ps1:106-114), which selects ONE file (`.env` if present, else
+`.env.example`) with no per-key fallback. Local `.env` exists without `VECTOR_DB_*`/`LANGFUSE_*`
+keys (0 matches), so nothing is injected for the API process, while the vector container itself
+initializes from the compose default `change-me` (matching `.env.example`). The same gap would
+also starve the API's Langfuse exporter keys later in the smoke. Ready fix (not applied - attempt
+cap): per-key fallback in `Get-EnvFileValues` (read `.env.example`, overlay `.env`), matching its
+call-site comment at line 306. Writing keys into the local `.env` was not used (agent never writes
+`.env`); `application-rag.properties` was not given a default password (would store one in tracked
+properties against its stated design).
+
+Cleanup after attempt 3 (verifier's own teardown + verified): llmobs/vector/minio stopped by the
+verifier, `docker ps -a` empty, no kind clusters, volumes **133 kept** (121 baseline + llmobs
+volumes created by the smoke runs, minus the one approved `rota-clickhousedata` reset; the
+recreated ClickHouse data volume from attempt 2/3 remains). obs2/quality remain stopped.
+
+Captures: `.agent/verify_p08.out.txt` + `.exit.txt` = 0; `.agent/verify_p25.out.txt` + `.exit.txt`
+= 0; `.agent/verify_p26.out.txt` (attempt 3, 14 OK/1 FAIL) + `.exit.txt` = 1;
+`.agent/verify_p26_attempt1.out.txt` = 1, `.agent/verify_p26_attempt2.out.txt` = 1.
+Uncommitted changes: `.agent/STATE.md`, `VERSIONS.md`, `platform/compose/llmobs.yml`,
+`.env.example`. **P26 is BLOCKED, not DONE.** Next: Samet authorizes attempt 4 with the
+`Get-EnvFileValues` fix, or Opus takes the fix (QUESTIONS.md P26 L1/L3 already flagged this area
+UNVERIFIED).
 
 ## P26 version resolution (2026-12-11)
 
