@@ -1,6 +1,7 @@
 package dev.rota.ai;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -35,11 +36,11 @@ class CassetteChatModelTest {
 
     @Test
     void keyLeavesOutContextButNotTheQuestion() {
-        var base = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: q"));
-        var withContext = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: q"),
+        List<Message> base = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: q"));
+        List<Message> withContext = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: q"),
                 Prompts.context("Roster in scope: r42"));
-        var crlf = List.of(new SystemMessage("s\r\n"), new UserMessage("task: explain\r\nquestion: q"));
-        var other = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: other"));
+        List<Message> crlf = List.of(new SystemMessage("s\r\n"), new UserMessage("task: explain\r\nquestion: q"));
+        List<Message> other = List.of(new SystemMessage("s"), new UserMessage("task: explain\nquestion: other"));
 
         assertEquals(CassetteChatModel.promptHash(base), CassetteChatModel.promptHash(withContext));
         assertEquals(CassetteChatModel.promptHash(base), CassetteChatModel.promptHash(crlf));
