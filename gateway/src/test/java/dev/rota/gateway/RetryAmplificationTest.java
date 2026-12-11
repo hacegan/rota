@@ -35,14 +35,14 @@ class RetryAmplificationTest {
     void gatewayLayerMakesOneAttempt() throws IOException {
         for (Path source : javaFiles(ROOT.resolve("gateway/src/main/java"))) {
             String text = Files.readString(source);
-            assertTrue(!text.contains("RetryFilterFunctions") && !text.matches("(?s).*\\.retry\\(.*"), "retry in " + source);
+            assertTrue(!text.contains("RetryFilterFunctions") && !text.contains(".retry("), "retry in " + source);
         }
     }
 
     @Test
     void meshLayerMakesOneAttempt() throws IOException {
         List<String> problems = new ArrayList<>();
-        Pattern attempts = Pattern.compile("(?s)retries:\\s*\\n\\s*attempts:\\s*(\\d+)");
+        Pattern attempts = Pattern.compile("retries:[ \\t]*\\r?\\n[ \\t]*attempts:[ \\t]*(\\d+)");
         for (Path file : yamlFiles(ROOT.resolve("deploy"))) {
             String text = Files.readString(file);
             if (text.contains("istio.io/use-waypoint") || text.contains("istio.io/waypoint-for")) {
@@ -54,7 +54,7 @@ class RetryAmplificationTest {
                     problems.add(file + ": mesh retries.attempts " + m.group(1));
                 }
             }
-            if (text.matches("(?s).*kind:\\s*VirtualService.*") && !text.contains("retries:")) {
+            if (Pattern.compile("kind:[ \\t]*VirtualService").matcher(text).find() && !text.contains("retries:")) {
                 problems.add(file + ": VirtualService without explicit retries.attempts: 0 (Istio default retries 2)");
             }
         }
