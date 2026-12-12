@@ -10,11 +10,12 @@
   2. Starts the API: profile resilience, solver pool 2 platform threads, queue 16 (in-memory store).
   3. Runs perf/ (mvnw -f perf/pom.xml gatling:test) once per simulation. A failed Gatling assertion
      (p95 or success rate) fails that run.
-  4. Reads each run's js/stats.json (p50 = percentiles1, p95 = percentiles3, throughput =
-     meanNumberOfRequestsPerSecond), compares p95 with perf/src/test/resources/perf-targets.properties,
+  4. Reads each run's stats table (ROOT row of the generated index.html: p50/p95/throughput),
+     compares p95 with perf/src/test/resources/perf-targets.properties,
      writes docs/perf/results.json, stops the API it started.
-  Targets are never changed by this script. UNVERIFIED (QUESTIONS.md P27 P2): stats.json location and
-  field names in Gatling 3.16.
+  Targets are never changed by this script. Gatling 4.22 / charts 3.16 report format verified on
+  the first local run: no js/stats.json exists; statistics are the index.html table cells
+  (col-8 = p50, col-10 = p95, col-6 = requests/sec).
 
 .PARAMETER BaseUrl
   API to test. Default: start one on http://127.0.0.1:8080.
@@ -38,7 +39,7 @@ $simulations = [ordered]@{ solve = 'SolveSimulation'; repair = 'RepairSimulation
 
 $targets = @{}
 foreach ($line in Get-Content $targetsFile) {
-    if ($line -match '^\s*([a-z.-]+)\s*=\s*(\S+)\s*$') { $targets[$Matches[1]] = $Matches[2] }
+    if ($line -match '^\s*([a-z0-9.-]+)\s*=\s*(\S+)\s*$') { $targets[$Matches[1]] = $Matches[2] }
 }
 
 $api = $null
@@ -81,33 +82,46 @@ try {
         $report = Get-ChildItem (Join-Path $repoRoot 'perf/target/gatling') -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -like "$($class.ToLowerInvariant())-*" -and $_.LastWriteTime -ge $runStart } |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        $statsFile = if ($report) { Join-Path $report.FullName 'js/stats.json' } else { $null }
+        $indexFile = if ($report) { Join-Path $report.FullName 'index.html' } else { $null }
         $target = [int]$targets["$path.p95.ms"]
-        if (-not $statsFile -or -not (Test-Path $statsFile -PathType Leaf)) {
-            $results.Add([ordered]@{ path = $path; simulation = $class; error = 'no Gatling stats.json for this run'; gatlingExit = $gatlingExit; p95TargetMs = $target; passed = $false })
+        $cells = @{}
+        if ($indexFile -and (Test-Path $indexFile -PathType Leaf)) {
+            # Gatling 4.22 (charts 3.16) report: no js/stats.json; the ROOT row of the stats table
+            # in index.html carries total/ok/ko (col-2/3/4), throughput (col-6) and
+            # min/p50/p75/p95/p99/max/mean/stddev (col-7..14) as plain <td> values.
+            $html = Get-Content $indexFile -Raw
+            $rootIdx = $html.IndexOf('id="ROOT"')
+            if ($rootIdx -ge 0) {
+                foreach ($m in [regex]::Matches($html.Substring($rootIdx), '<td class="value (?:total|ok|ko) col-(\d+)">([0-9.]+)</td>')) {
+                    if (-not $cells.ContainsKey($m.Groups[1].Value)) { $cells[$m.Groups[1].Value] = $m.Groups[2].Value }
+                }
+            }
+        }
+        if ($cells.Count -eq 0) {
+            $results.Add([ordered]@{ path = $path; simulation = $class; error = 'no Gatling index.html stats table for this run'; gatlingExit = $gatlingExit; p95TargetMs = $target; passed = $false })
             $failed = $true
             continue
         }
-        $stats = (Get-Content $statsFile -Raw | ConvertFrom-Json).stats
-        $p95 = [double]$stats.percentiles3.total
-        $passed = ($gatlingExit -eq 0) -and ($p95 -lt $target) -and ([long]$stats.numberOfRequests.ko -eq 0 -or
-            (100.0 * [long]$stats.numberOfRequests.ok / [long]$stats.numberOfRequests.total) -ge [double]$targets['success.min.percent'])
+        $total = [long]$cells['2']; $ok = [long]$cells['3']; $ko = [long]$cells['4']
+        $p50 = [double]$cells['8']; $p95 = [double]$cells['10']; $throughput = [double]$cells['6']
+        $passed = ($gatlingExit -eq 0) -and ($p95 -lt $target) -and ([long]$ko -eq 0 -or
+            (100.0 * [long]$ok / [long]$total) -ge [double]$targets['success.min.percent'])
         if (-not $passed) { $failed = $true }
         $results.Add([ordered]@{
                 path          = $path
                 simulation    = $class
-                requests      = [long]$stats.numberOfRequests.total
-                ok            = [long]$stats.numberOfRequests.ok
-                ko            = [long]$stats.numberOfRequests.ko
-                p50Ms         = [double]$stats.percentiles1.total
+                requests      = $total
+                ok            = $ok
+                ko            = $ko
+                p50Ms         = $p50
                 p95Ms         = $p95
-                throughputRps = [math]::Round([double]$stats.meanNumberOfRequestsPerSecond.total, 3)
+                throughputRps = [math]::Round($throughput, 3)
                 p95TargetMs   = $target
                 gatlingExit   = $gatlingExit
                 passed        = $passed
             })
-        Write-Host ("{0,-7} p50 {1} ms, p95 {2} ms (target < {3}), {4} req/s, ko {5}: {6}" -f $path, $stats.percentiles1.total, $p95, $target,
-            [math]::Round([double]$stats.meanNumberOfRequestsPerSecond.total, 2), $stats.numberOfRequests.ko, $(if ($passed) { 'PASS' } else { 'FAIL' })) `
+        Write-Host ("{0,-7} p50 {1} ms, p95 {2} ms (target < {3}), {4} req/s, ko {5}: {6}" -f $path, $p50, $p95, $target,
+            [math]::Round($throughput, 2), $ko, $(if ($passed) { 'PASS' } else { 'FAIL' })) `
             -ForegroundColor $(if ($passed) { 'Green' } else { 'Red' })
     }
 }

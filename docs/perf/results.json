@@ -1,0 +1,52 @@
+{
+  "generatedAt": "2026-12-12T17:59:16.1070799Z",
+  "api": {
+    "baseUrl": "http://127.0.0.1:8080",
+    "startedByScript": true,
+    "profile": "resilience",
+    "solverPoolThreads": 2
+  },
+  "targetsFile": "perf/src/test/resources/perf-targets.properties",
+  "results": [
+    {
+      "path": "solve",
+      "simulation": "SolveSimulation",
+      "requests": 12,
+      "ok": 12,
+      "ko": 0,
+      "p50Ms": 3016.0,
+      "p95Ms": 3239.0,
+      "throughputRps": 0.2,
+      "p95TargetMs": 6000,
+      "gatlingExit": 0,
+      "passed": true
+    },
+    {
+      "path": "repair",
+      "simulation": "RepairSimulation",
+      "requests": 12,
+      "ok": 12,
+      "ko": 0,
+      "p50Ms": 3013.0,
+      "p95Ms": 3018.0,
+      "throughputRps": 0.2,
+      "p95TargetMs": 6000,
+      "gatlingExit": 0,
+      "passed": true
+    },
+    {
+      "path": "read",
+      "simulation": "ReadSimulation",
+      "requests": 600,
+      "ok": 600,
+      "ko": 0,
+      "p50Ms": 3.0,
+      "p95Ms": 4.0,
+      "throughputRps": 20.0,
+      "p95TargetMs": 250,
+      "gatlingExit": 0,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

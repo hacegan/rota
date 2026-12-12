@@ -6,27 +6,88 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 - **Phase:** P27 - API gateway, anti-corruption layer, explicit concurrency, perf gate, chaos drills,
   HARD-PROBLEMS.md, ADR 0016/0017
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-11, company Claude sandbox). Nothing compiled, run or
-  committed. Not DONE: local Windows runs `verify p27` and marks DONE.
-- **Before this:** P27 versions resolved (`b199f21`); P26 DONE (`22806a4`).
-- **Updated:** 2026-12-11
-- **Files changed (P27):**
-  - new modules `acl/` (translator, legacy model, contract + ArchUnit tests) and `gateway/` (Spring
-    Cloud Gateway Server WebMVC, Redis rate limit, edge filter, breaker, tests); root `pom.xml` modules;
-    `perf/` (Gatling, outside the reactor); `fixtures/legacy/`
-  - application: `RequestContext`, `SolverPool`, `SolverBusyException`, `StorageUnavailableException`,
-    `SolverPoolTest`, ApplicationArchitectureTest
-  - bootstrap: `ResilienceConfiguration`, `RequestContextFilter`, `StorageCircuitBreaker`,
-    `CircuitBreaking*` decorators, `application-resilience.properties`, SolverSchedulingAdapter,
-    RotaConfiguration, ApiExceptionHandler, ErrorResponse, pom; chaos tests; DefaultProfileWiringTest
-  - persistence: `PersistenceConfiguration` (optional connection timeout)
-  - bff: `RosterFanOut`, controller + config, `RosterFanOutTest`; GraphQL + OpenAPI contracts
-  - domain ArchitectureTest
-  - scripts: `verify_p27.ps1`, `verify.ps1` (p27), `run-gateway.ps1`, `perf-test.ps1`, `chaos-*.ps1`
-  - docs: ADR 0016, ADR 0017, `HARD-PROBLEMS.md`, `docs/perf/README.md`, ROADMAP (P27; old P27 -> P31)
-  - `.agent/QUESTIONS.md` (P27 G1-G9, D1-D5), `.agent/HANDOFF.md`, this file
-- **Verify command:** `pwsh -NoProfile -File scripts/verify.ps1 p27` (plus regression p08, p24, p25, p26).
-- **Next action:** PR from the company PC, then local verify (HANDOFF.md).
+- **Status:** **DONE** (2026-12-12, local Windows `role: local`). **Attempt 2 of 3, all zero:**
+  `verify p08` **exit 0** (`10 OK`), `verify p26` **exit 0** (`15 OK`) and `verify p27` **exit 0**
+  (`17 OK`; perf: solve p95 3239/6000 ms, repair 3018/6000, read 4/250). Attempt 1 failed only
+  `p27/perf` on two `perf-test.ps1` parsing bugs, fixed mechanically. See "P27 DONE (2026-12-12)".
+- **Before this:** P27 code merged (`bc180f7`, PR #9: `56fa287` feat, `4725d2f` + `c798e5e` fixes).
+  P27 versions resolved (`b199f21`). P26 DONE (`22806a4`).
+- **Updated:** 2026-12-12
+- **Files changed (P27, local):** `scripts/perf-test.ps1` (targets regex digits + Gatling 4.22
+  index.html stats parsing, see below), `docs/perf/results.json` (written by this run), this file.
+  No assertion, gate, contract, solver semantics or test intent changed; perf ceilings untouched
+  (6000/6000/250), chaos drills all ran, no preview features used.
+- **Verify commands (exact, this session):**
+  - pre-run: Docker started (was off) -> `29.10.1`; obs2/quality/llmobs stopped (all exit 0,
+    already down), no kind clusters, 136 volumes kept;
+  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> attempts 1+2 **exit 0**
+    (`.agent/verify_p08.out.txt` 1820 bytes + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p26` -> attempts 1+2 **exit 0**
+    (`.agent/verify_p26.out.txt` 601819 bytes + `.exit.txt` = 0);
+  - `pwsh -NoProfile -File scripts/verify.ps1 p27` -> attempt 1 **exit 1** (`16 OK / 1 FAIL`,
+    `.agent/verify_p27_attempt1.out.txt` 645345 bytes), attempt 2 **exit 0**
+    (`.agent/verify_p27.out.txt` 643583 bytes + `.exit.txt` = 0). Perf artifact:
+    `docs/perf/results.json` (1168 bytes): solve p95 3239/6000, repair 3018/6000, read 4/250,
+    all `passed: true`.
+- **Mechanical fix (only code change):** `scripts/perf-test.ps1` - (1) targets-file key regex
+  `[a-z.-]+` -> `[a-z0-9.-]+` (the `p95` keys contain digits, so every target parsed as 0);
+  (2) stats source `js/stats.json` (does not exist in Gatling 4.22 / charts 3.16 reports) ->
+  ROOT-row cells of the generated `index.html` (col-2/3/4 total/ok/ko, col-6 throughput,
+  col-8 p50, col-10 p95), validated against the console assertions before rerunning (standalone
+  perf gate passed: solve 3247, repair 3018, read 4). Targets, assertions and gates unchanged.
+- **Next action:** commit + push this checkpoint + `scripts/perf-test.ps1` + `docs/perf/results.json`
+  (`chore: local verify P27 [P27]`), no force push. Then the next roadmap phase (P28/P31 per ROADMAP).
+## P27 DONE (2026-12-12, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `b199f21..bc180f7` (PR #9
+`feat/p27-gateway-acl-perf-chaos`), `PULL_EXIT=0`, tree clean. Docker Desktop was off; started the
+engine only -> `29.10.1`. Stopped before running: obs2 (exit 0), quality (exit 0), llmobs
+(exit 0) - all already down; volumes 136 kept, no kind clusters, ports 8080/3000/3400/3030 free.
+
+### Attempt 1 - p08/p26 green, p27 perf parsing FAIL
+
+```text
+P08 verify: 10 OK / P08_EXIT=0
+P26 verify: 15 OK / P26_EXIT=0
+FAIL  perf          solve: p95  ms vs target 0 ms (no Gatling stats.json for this run); repair: ...; read: ...
+P27 verify: 16 OK, 0 WARN, 1 FAIL / P27_EXIT=1
+```
+
+Gatling's own assertions passed in the same run (repair p95 3017 < 6000, read p95 4 < 250 in the
+console output). Two bugs in `scripts/perf-test.ps1` (both flagged UNVERIFIED in its header):
+targets keys with digits (`solve.p95.ms`) never matched the `[a-z.-]+` key regex, so every target
+parsed as 0; and Gatling 4.22 / charts 3.16 writes **no `js/stats.json`** - statistics live in the
+ROOT row of `index.html` (`col-10` = p95, verified against the console numbers). Fix: digit-aware
+key regex + ROOT-row cell parser. Targets/gates unchanged. Standalone `perf-test.ps1` then passed
+(solve 3247, repair 3018, read 4) before the rerun.
+
+### Attempt 2 - all zero (final tree)
+
+```text
+P08 verify: 10 OK, 0 WARN, 0 FAIL   (3 passed, 24.2s)                     P08_EXIT=0
+P26 verify: 15 OK, 0 WARN, 0 FAIL                                       P26_EXIT=0
+OK    pins          spring-cloud-dependencies 2025.1.5; gatling plugin 4.22.4, charts 3.16.1; resilience4j-bom 2.4.0
+OK    jdk           no preview flag; no StructuredTaskScope; ScopedValue, virtual-thread fan-out, bounded platform pool
+OK    acl           legacy HRX translation rules + legacy model sealed inside the ACL
+OK    gateway       route, correlation id, headers, size limit, Redis rate limit, breaker, isolation
+OK    concurrency   fan-out correctness, pool saturation, no unbounded thread growth, context re-bound
+OK    chaos         drills 1-4: Kafka down, Postgres down + breaker, duplicate storm, retry amplification 1
+OK    gw-smoke      gateway 127.0.0.1:8088 -> API: 200 + correlation id + headers + Redis rate limit; 413; 404 off-route
+OK    perf          solve p95 3239/6000 ms; repair p95 3018/6000 ms; read p95 4/250 ms
+P27 verify: 17 OK, 0 WARN, 0 FAIL
+P27_EXIT=0
+```
+
+`docs/perf/results.json` (1168 bytes, written by this run): solve p50 3016/p95 3239, repair
+p50 3013/p95 3018, read p50 3/p95 4 - all `passed: true`, targets 6000/6000/250 (ceilings
+unchanged; the verifier's `perf-targets` check enforces them). Cleanup after the runs: no running
+containers, no kind clusters, **139 volumes kept** (136 before + smoke-created, none deleted),
+obs2/quality/llmobs still stopped. Captures: `verify_p08.out.txt` (1820 B, =0),
+`verify_p26.out.txt` (601819 B, =0), `verify_p27.out.txt` (643583 B, =0),
+`verify_p27_attempt1.out.txt` (645345 B, =1).
+
+**P27 is DONE.** Attempts used: 2 of 3.
+
 ## P27 version resolution (2026-12-11)
 
 `git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `22806a4`.
