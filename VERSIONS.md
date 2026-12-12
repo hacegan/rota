@@ -1845,3 +1845,53 @@ non-preview javadoc statement, which the JDK 27 page does not give).
 | `org.springframework.cloud:spring-cloud-starter-gateway` | 4.3.5 | https://repo1.maven.org/maven2/org/springframework/cloud/spring-cloud-starter-gateway/maven-metadata.xml |
 | `io.gatling:gatling-maven-plugin` | 4.22.4 | https://repo1.maven.org/maven2/io/gatling/gatling-maven-plugin/maven-metadata.xml |
 | `io.gatling.highcharts:gatling-charts-highcharts` | 3.16.1 | https://repo1.maven.org/maven2/io/gatling/highcharts/gatling-charts-highcharts/maven-metadata.xml |
+
+## P28 — Demo GIF tooling versions (resolved 2026-12-12)
+
+Both packages are **dev-only**, used to build the demo GIF from Playwright screenshots.
+No runtime dependency is added to the web app.
+
+### a. `gifenc`
+
+Source URL: https://www.npmjs.com/package/gifenc
+
+Command (exactly as run):
+
+```powershell
+npm view gifenc version
+```
+
+Output:
+
+```text
+1.0.3
+```
+
+Exit code 0 (npm 11.20.0, node v26.13.1).
+
+**Version: 1.0.3**
+
+### b. `upng-js`
+
+Source URL: https://www.npmjs.com/package/upng-js
+
+Command (exactly as run):
+
+```powershell
+npm view upng-js version
+```
+
+Output:
+
+```text
+2.1.0
+```
+
+Exit code 0 (npm 11.20.0, node v26.13.1).
+
+**Version: 2.1.0**
+
+| Artifact | Version | Source URL |
+| --- | --- | --- |
+| `gifenc` (npm, dev-only) | 1.0.3 | https://www.npmjs.com/package/gifenc |
+| `upng-js` (npm, dev-only) | 2.1.0 | https://www.npmjs.com/package/upng-js |
