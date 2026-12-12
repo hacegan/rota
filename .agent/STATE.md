@@ -4,39 +4,30 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P27 - API gateway, anti-corruption layer, explicit concurrency, perf gate, chaos drills,
-  HARD-PROBLEMS.md, ADR 0016/0017
-- **Status:** **DONE** (2026-12-12, local Windows `role: local`). **Attempt 2 of 3, all zero:**
-  `verify p08` **exit 0** (`10 OK`), `verify p26` **exit 0** (`15 OK`) and `verify p27` **exit 0**
-  (`17 OK`; perf: solve p95 3239/6000 ms, repair 3018/6000, read 4/250). Attempt 1 failed only
-  `p27/perf` on two `perf-test.ps1` parsing bugs, fixed mechanically. See "P27 DONE (2026-12-12)".
-- **Before this:** P27 code merged (`bc180f7`, PR #9: `56fa287` feat, `4725d2f` + `c798e5e` fixes).
-  P27 versions resolved (`b199f21`). P26 DONE (`22806a4`).
+- **Phase:** P28 - Demo GIF tooling (version resolution step)
+- **Status:** **VERSIONS_RESOLVED** (2026-12-12, local Windows `role: local`).
+  `gifenc` **1.0.3** and `upng-js` **2.1.0** via `npm view <pkg> version` (both exit 0).
+  Dev-only: builds the demo GIF from Playwright screenshots; no runtime dependency added to the
+  web app. Recorded in `VERSIONS.md` ("P28"). No feature code.
+- **Before this:** P27 DONE (2026-12-12, attempt 2 all-zero; commit `9b86c39`). P26 DONE (`22806a4`).
 - **Updated:** 2026-12-12
-- **Files changed (P27, local):** `scripts/perf-test.ps1` (targets regex digits + Gatling 4.22
-  index.html stats parsing, see below), `docs/perf/results.json` (written by this run), this file.
-  No assertion, gate, contract, solver semantics or test intent changed; perf ceilings untouched
-  (6000/6000/250), chaos drills all ran, no preview features used.
-- **Verify commands (exact, this session):**
-  - pre-run: Docker started (was off) -> `29.10.1`; obs2/quality/llmobs stopped (all exit 0,
-    already down), no kind clusters, 136 volumes kept;
-  - `pwsh -NoProfile -File scripts/verify.ps1 p08` -> attempts 1+2 **exit 0**
-    (`.agent/verify_p08.out.txt` 1820 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p26` -> attempts 1+2 **exit 0**
-    (`.agent/verify_p26.out.txt` 601819 bytes + `.exit.txt` = 0);
-  - `pwsh -NoProfile -File scripts/verify.ps1 p27` -> attempt 1 **exit 1** (`16 OK / 1 FAIL`,
-    `.agent/verify_p27_attempt1.out.txt` 645345 bytes), attempt 2 **exit 0**
-    (`.agent/verify_p27.out.txt` 643583 bytes + `.exit.txt` = 0). Perf artifact:
-    `docs/perf/results.json` (1168 bytes): solve p95 3239/6000, repair 3018/6000, read 4/250,
-    all `passed: true`.
-- **Mechanical fix (only code change):** `scripts/perf-test.ps1` - (1) targets-file key regex
-  `[a-z.-]+` -> `[a-z0-9.-]+` (the `p95` keys contain digits, so every target parsed as 0);
-  (2) stats source `js/stats.json` (does not exist in Gatling 4.22 / charts 3.16 reports) ->
-  ROOT-row cells of the generated `index.html` (col-2/3/4 total/ok/ko, col-6 throughput,
-  col-8 p50, col-10 p95), validated against the console assertions before rerunning (standalone
-  perf gate passed: solve 3247, repair 3018, read 4). Targets, assertions and gates unchanged.
-- **Next action:** commit + push this checkpoint + `scripts/perf-test.ps1` + `docs/perf/results.json`
-  (`chore: local verify P27 [P27]`), no force push. Then the next roadmap phase (P28/P31 per ROADMAP).
+- **Files changed (P28, local):** `VERSIONS.md`, this file.
+- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
+- **Next action:** commit and push `VERSIONS.md` + this checkpoint
+  (`chore: resolve demo gif tooling [P28]`). Then P28 implementation (Opus).
+## P28 version resolution (2026-12-12)
+
+`git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `9b86c39`.
+
+```text
+npm view gifenc version   -> 1.0.3   (exit 0; npm 11.20.0, node v26.13.1)
+npm view upng-js version  -> 2.1.0   (exit 0)
+```
+
+Both packages are dev-only (demo GIF from Playwright screenshots); no runtime dependency is added
+to the web app. Full commands and outputs: `VERSIONS.md` section "P28 - Demo GIF tooling versions
+(resolved 2026-12-12)". No feature code; no build, test or cluster command.
+
 ## P27 DONE (2026-12-12, local Windows `role: local`)
 
 `git pull --rebase origin main` -> fast-forward `b199f21..bc180f7` (PR #9
