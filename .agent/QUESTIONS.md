@@ -1910,11 +1910,13 @@ Nothing below was compiled, run or rendered. UNVERIFIED items need the local run
   run is still in progress. No `actions/download-artifact` SHA is recorded in VERSIONS.md, so this avoids
   an unpinned action. If it fails on the first tag: resolve a `actions/download-artifact` SHA into
   VERSIONS.md and use it instead.
-- **S2 UNVERIFIED:** `gifenc` 1.0.3 loads with `require("gifenc")` (CommonJS main) and exports
-  `GIFEncoder`, `quantize`, `applyPalette`; `upng-js` 2.1.0 exports `decode` and `toRGBA8`.
-  `scripts/demo-gif/make-gif.cjs` uses only these.
-- **S3 OPEN (size):** the GIF is five 1440x900 viewport frames; whether it fits under 2 MB at full size is
-  unknown. `scripts/make-demo-gif.ps1` halves the frames once if needed and fails if still too big.
+- **S2 RESOLVED (local run 2026-12-14):** YES - `gifenc` 1.0.3 loads with `require("gifenc")`
+  (CommonJS main) and exports `GIFEncoder`, `quantize`, `applyPalette`; `upng-js` 2.1.0 exports
+  `decode` and `toRGBA8`. `scripts/demo-gif/make-gif.cjs` ran unmodified: `5 frames, 1440x900,
+  157010 bytes` (see S3). `verify p28` "demo-gif" check passed on the produced file.
+- **S3 RESOLVED (local run 2026-12-14):** YES - the GIF fits under 2 MB at full size on the first
+  try: `docs/demo/rota-demo.gif` = **157010 bytes** (5 frames, 1440x900, scale 1/1; the halving
+  fallback was not needed). The 2 MB limit was not changed.
 - **D1 Decision: release permissions.** Creating a GitHub Release needs `contents: write`. It is given to a
   new `github-release` job only; the image job keeps `contents: read`, `packages` + `id-token` write.
   `scripts/verify_p19.ps1` "perms" now checks the two jobs separately (same strictness per job, one new

@@ -6,20 +6,51 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 - **Phase:** P28 - Showcase: README, coverage map, interview guide, architecture, demo GIF, changelog,
   GitHub Release, verify-all, ADR 0018
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-14, company Claude sandbox). Nothing compiled, run,
-  rendered or committed. UNVERIFIED items: `.agent/QUESTIONS.md` P28 S1-S3.
-- **Before this:** P28 versions resolved (`3f75a56`: gifenc 1.0.3, upng-js 2.1.0). P27 DONE (`9b86c39`).
+- **Status:** **VERIFIED_NOT_DONE** (2026-12-14, local Windows `role: local`). Exact sequence run:
+  attempt 2 all zero - `p08` **exit 0**, `make-demo-gif` **exit 0** (GIF 157010 bytes, scale 1/1),
+  `p28` **exit 0** (12 OK), `p19` **exit 0** (14 OK). Attempt 1 failed only p28/p19 on
+  `Docker not reachable` (Docker Desktop was off; started, reran). Per brief P28 is **not** marked
+  DONE yet. S2/S3 answered in `.agent/QUESTIONS.md` (both YES, see below).
+- **Before this:** P28 code merged (`ab76a4f`, PR #10). P28 versions resolved (`3f75a56`). P27 DONE
+  (`9b86c39`).
 - **Updated:** 2026-12-14
-- **Files changed (P28):** new `README.md`, `CHANGELOG.md`, `docs/COVERAGE.md`, `docs/coverage.json`,
-  `docs/interview.md`, `docs/architecture.md`, `docs/DEMO.md`, `docs/adr/0018-what-this-project-does-not-do.md`,
-  `scripts/check-coverage.ps1`, `scripts/make-demo-gif.ps1`, `scripts/demo-gif/package.json`,
-  `scripts/demo-gif/make-gif.cjs`, `scripts/verify-all.ps1`, `scripts/verify_p28.ps1`; changed
-  `scripts/verify.ps1` (p28), `scripts/verify_p19.ps1` (perms per release job), `.github/workflows/release.yml`
-  (web SBOM + github-release job), `e2e/tests/demo.spec.ts` (frames only, assertions unchanged), `.gitignore`
-  (`docs/demo/frames/`), `docs/plan/ROADMAP.md` (P28 added, old P28 -> P32), `.agent/QUESTIONS.md`,
-  `.agent/HANDOFF.md`, this file.
-- **Verify command (local):** `.agent/HANDOFF.md` (p08 -> make-demo-gif -> p28, p19 regression).
-- **Next action:** Samet commits on a branch and opens a PR; local Windows runs the HANDOFF steps.
+- **Files changed (P28, local):** `docs/demo/rota-demo.gif` (157010 bytes, built by this run),
+  `scripts/demo-gif/package-lock.json` (written by `npm install`, 1235 bytes), `.agent/QUESTIONS.md`
+  (S2/S3 resolved), this file. Demo frames in `docs/demo/frames/` remain gitignored; no runtime
+  dependency added to the web app (gifenc/upng-js dev-only under `scripts/demo-gif/`).
+- **Verify commands (exact order, attempt 2):**
+  1. `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt`
+     1817 bytes + `.exit.txt` = 0; 3 passed, 36.4 s; writes `docs/demo/frames/` + screenshot);
+  2. `pwsh -NoProfile -File scripts/make-demo-gif.ps1` -> **exit 0**
+     (`.agent/make_demo_gif.out.txt` 161 bytes + `.exit.txt` = 0:
+     `5 frames, 1440x900, 157010 bytes (scale 1/1), under 2 MB`);
+  3. `pwsh -NoProfile -File scripts/verify.ps1 p28` -> **exit 0** (`.agent/verify_p28.out.txt`
+     1240 bytes + `.exit.txt` = 0; `demo-gif ... 157010 bytes, gifenc + upng-js dev-only`;
+     attempt 1 exit 1 preserved as `.agent/verify_p28_attempt1.out.txt`);
+  4. `pwsh -NoProfile -File scripts/verify.ps1 p19` -> **exit 0** (`.agent/verify_p19.out.txt`
+     594511 bytes + `.exit.txt` = 0, 14 OK incl. actionlint + full test; attempt 1 exit 1 preserved
+     as `.agent/verify_p19_attempt1.out.txt`).
+- **Known unknowns settled:** S2 YES - `gifenc` loads via `require("gifenc")` with
+  `GIFEncoder`/`quantize`/`applyPalette` (and `upng-js` `decode`/`toRGBA8`); the encoder script ran
+  unmodified. S3 YES - GIF at full size is 157010 bytes, under the 2 MB limit (halving fallback not
+  needed, limit unchanged). Both recorded in `.agent/QUESTIONS.md` P28 S2/S3.
+- **Next action:** commit + push GIF + lockfile + records
+  (`docs: demo gif, showcase verified [P28]`), no force push. Do NOT mark P28 DONE yet (per brief).
+
+## P28 showcase verified, not DONE (2026-12-14, local Windows `role: local`)
+
+`git pull --rebase origin main` -> fast-forward `3f75a56..ab76a4f` (PR #10), `PULL_EXIT=0`.
+
+Attempt 1: p08 exit 0, GIF exit 0 (`157010 bytes (scale 1/1)`), but p28 exit 1 and p19 exit 1
+solely on `Docker not reachable` (actionlint + skipped tests) - Docker Desktop was off and had not
+been checked before launching. Started the engine (no OS/config change) -> `29.10.1`, no kind
+clusters, 139 volumes. Attempt 2 in the exact brief order, all zero (outputs in Current above;
+p28 `12 OK`, p19 `14 OK` incl. actionlint clean and full test suite green). GIF byte-identical
+across attempts (157010), built by the unmodified encoder - not faked or trimmed.
+
+S2/S3 in `.agent/QUESTIONS.md` updated from UNVERIFIED/OPEN to RESOLVED with this run's evidence.
+No check was weakened, no size limit changed, no phase skipped. Per brief, P28 is **not** marked
+DONE by this step.
 
 ## P28 version resolution (2026-12-12)
 
