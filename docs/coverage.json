@@ -734,25 +734,32 @@
     {
       "name": "Mockito",
       "area": "Testing",
-      "phase": "-",
-      "status": "not-used",
+      "phase": "P28",
+      "status": "used",
       "evidence": [
-        "docs/plan/STACK.md"
+        "application/src/test/java/dev/rota/application/UseCaseInteractionTest.java",
+        "saga/src/test/java/dev/rota/saga/PublishRepairSagaTest.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java",
+        "application/pom.xml"
       ],
-      "verify": "",
-      "note": "Listed in STACK.md, not used: tests run against real objects, fixtures and Testcontainers; the few fakes are hand-written (ScriptedChatModel)."
+      "verify": "p28",
+      "note": "Ports mocked where the collaborator is the point: SolveRoster, RepairSickCall and the publish-repair saga (call order, arguments, failure paths, compensation order); values, fixtures and adapters stay real."
     },
     {
       "name": "Bean Validation",
       "area": "Backend",
-      "phase": "-",
-      "status": "not-used",
+      "phase": "P28",
+      "status": "used",
       "evidence": [
-        "docs/plan/STACK.md",
-        "bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java"
+        "bootstrap/src/main/java/dev/rota/bootstrap/RequestConstraints.java",
+        "bootstrap/src/main/java/dev/rota/bootstrap/RosterController.java",
+        "bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/RequestBodyConstraintsTest.java",
+        "docs/contracts/openapi/rota.yaml"
       ],
-      "verify": "",
-      "note": "Listed in STACK.md, not used: inputs are fixture names validated in the use cases, so REST, gRPC and GraphQL refuse the same input the same way (ADR 0009)."
+      "verify": "p28",
+      "note": "Query parameters, path ids and AI request bodies; 400 invalid_parameter before any use case runs. The fixture allow-list stays in the use cases, so REST, gRPC and GraphQL still refuse unknown names the same way (ADR 0009)."
     }
   ]
 }

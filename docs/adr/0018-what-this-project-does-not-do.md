@@ -49,8 +49,10 @@ Rota does not do the following. Each item says why, and what would change the de
    preferences from real people. Hard rules do not depend on them.
 10. **No manual roster editing, payroll or time tracking.** The UI shows solve, repair and why; it does
     not let a planner drag shifts. Reason: out of scope for the engine.
-11. **No stack items used for show.** Mockito and Bean Validation are in `docs/plan/STACK.md` but not
-    used; `docs/COVERAGE.md` says so instead of adding a token usage.
+11. **No stack items used for show.** Every item in `docs/plan/STACK.md` has a real use and a verify in
+    `docs/COVERAGE.md`. Mockito and Bean Validation were the last two; they were added in P28 only where
+    they are the right tool (mocked ports in use-case and saga orchestration tests; constraints at the REST
+    boundary), not spread across every test and class.
 
 ## Consequences
 
