@@ -3,6 +3,9 @@ package dev.rota.bootstrap;
 import dev.rota.application.Roster;
 import dev.rota.jobs.JobQueue;
 import dev.rota.jobs.Jobs;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,12 +35,12 @@ public class JobsController {
     }
 
     @PostMapping("/solve")
-    public ResponseEntity<JobAccepted> solve(@RequestParam("fixture") String fixture) {
+    public ResponseEntity<JobAccepted> solve(@RequestParam("fixture") @NotBlank @Size(max = RequestConstraints.FIXTURE_MAX) String fixture) {
         return accepted(jobs.submit(Roster.Operation.SOLVE, fixture));
     }
 
     @PostMapping("/repair")
-    public ResponseEntity<JobAccepted> repair(@RequestParam("fixture") String fixture) {
+    public ResponseEntity<JobAccepted> repair(@RequestParam("fixture") @NotBlank @Size(max = RequestConstraints.FIXTURE_MAX) String fixture) {
         return accepted(jobs.submit(Roster.Operation.REPAIR, fixture));
     }
 
@@ -48,7 +51,7 @@ public class JobsController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> get(@PathVariable("id") String id) {
+    public ResponseEntity<?> get(@PathVariable("id") @Pattern(regexp = RequestConstraints.ID) String id) {
         return jobs.dossierJson(id)
                 .<ResponseEntity<?>>map(json -> ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(json))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)

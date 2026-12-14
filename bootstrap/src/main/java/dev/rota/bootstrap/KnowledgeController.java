@@ -3,6 +3,10 @@ package dev.rota.bootstrap;
 import dev.rota.application.IngestKnowledge;
 import dev.rota.application.KnowledgeHit;
 import dev.rota.application.SearchKnowledge;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,7 +40,8 @@ public class KnowledgeController {
     }
 
     @GetMapping("/search")
-    public SearchResults search(@RequestParam("q") String q, @RequestParam(value = "k", defaultValue = "5") int k) {
+    public SearchResults search(@RequestParam("q") @NotBlank @Size(max = SearchKnowledge.MAX_QUERY_CHARS) String q,
+                                @RequestParam(value = "k", defaultValue = "5") @Min(1) @Max(SearchKnowledge.MAX_K) int k) {
         return new SearchResults(q.strip(), k, searchKnowledge.search(q, k));
     }
 
