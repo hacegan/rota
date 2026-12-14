@@ -1900,3 +1900,32 @@ the first local run of `verify p27`; fix the code (never the assertion or the ta
   `RetryAmplificationTest`: `retries:\s*\n\s*attempts:` (overlapping `\s*` around `\n`). Now
   `retries:[ \t]*\r?\n[ \t]*attempts:[ \t]*(\d+)`; the two `(?s).*X.*` whole-text matches became
   `contains(".retry(")` and `Pattern.find()` of `kind:[ \t]*VirtualService`. Same checks, same strictness.
+
+## P28 — Showcase (company Claude sandbox, 2026-12-14)
+
+Nothing below was compiled, run or rendered. UNVERIFIED items need the local run to confirm.
+
+- **S1 UNVERIFIED:** `gh run download <current run id> --name release-sbom` inside the `github-release` job
+  of the same workflow run. Artifacts from upload-artifact v4+ are expected to be downloadable while the
+  run is still in progress. No `actions/download-artifact` SHA is recorded in VERSIONS.md, so this avoids
+  an unpinned action. If it fails on the first tag: resolve a `actions/download-artifact` SHA into
+  VERSIONS.md and use it instead.
+- **S2 UNVERIFIED:** `gifenc` 1.0.3 loads with `require("gifenc")` (CommonJS main) and exports
+  `GIFEncoder`, `quantize`, `applyPalette`; `upng-js` 2.1.0 exports `decode` and `toRGBA8`.
+  `scripts/demo-gif/make-gif.cjs` uses only these.
+- **S3 OPEN (size):** the GIF is five 1440x900 viewport frames; whether it fits under 2 MB at full size is
+  unknown. `scripts/make-demo-gif.ps1` halves the frames once if needed and fails if still too big.
+- **D1 Decision: release permissions.** Creating a GitHub Release needs `contents: write`. It is given to a
+  new `github-release` job only; the image job keeps `contents: read`, `packages` + `id-token` write.
+  `scripts/verify_p19.ps1` "perms" now checks the two jobs separately (same strictness per job, one new
+  scoped grant). Recorded here because it touches a P19 gate.
+- **D2 Decision: release SBOMs.** The image job now builds both SBOMs (`sbom-java, sbom-web`, as the ci.yml
+  `sbom` job does; adds the pinned setup-node). The cosign attestation still uses the Java SBOM only.
+- **D3 Decision: ROADMAP.** The old proposed P28 (supply-chain admission) is renumbered P32. CHANGELOG.md
+  moved from proposed P29 into P28.
+- **D4 Decision: Mockito and Bean Validation** are listed in STACK.md but unused; COVERAGE.md shows them as
+  "not used" with the reason instead of adding token usages.
+- **D5 Honest limit added to README:** the fixtures have 3 employees / 14 seats, while the required hook
+  speaks of 40 people. The README says so plainly.
+- **Q1 (Samet):** CHANGELOG.md dates v1.0.0 as 2026-12-14. Change the date in the same PR as the tag if
+  you tag on another day (the release job matches `## [1.0.0]`, not the date).

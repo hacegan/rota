@@ -1082,7 +1082,7 @@ external AI service. ADR 0011, ADR 0012.
   recall@5 >= 0.8 written to `docs/eval/rag-recall.json`); test 4 ArchUnit (no Spring AI in
   domain/application). Default profile unchanged; `verify p08` and `verify p23` stay green.
 
-## P28 — Supply-chain admission and platform hardening (proposed; was P24 until 2026-12-10)
+## P32 — Supply-chain admission and platform hardening (proposed; was P28 until 2026-12-14, P24 until 2026-12-10)
 
 **Goal:** the cluster only runs what CI signed, and the GitOps controller holds minimal rights.
 
@@ -1172,6 +1172,29 @@ drills, plus one page that names the hard problems and their proofs. ADR 0016, A
   (`scripts/chaos-*.ps1`).
 - **F.** `docs/HARD-PROBLEMS.md`: ten problems, each with its proof path.
 - **Verify (`verify p27`)**: build + tests + ArchUnit + gateway live smoke + perf gate + chaos drills.
+
+## P28 — Showcase: README, coverage map, interview guide, demo, release notes
+
+**Goal:** what a stranger sees first: a short, honest README, and one command that reproduces every claim.
+ADR 0018. (The earlier "P28", supply-chain admission, is now P32. `CHANGELOG.md` moves here from P29.)
+
+- **README.md** rewritten: the sick-call hook, five concrete bullets, three Windows commands with the RAM
+  needed, one Mermaid diagram, a "Where to look" table, honest limits, CI/license/release badges; no
+  version numbers (VERSIONS.md is linked).
+- **Coverage:** `docs/coverage.json` (source) + `docs/COVERAGE.md`: one row per stack technology with phase,
+  evidence paths and the verify that proves it; `scripts/check-coverage.ps1` fails on a missing path.
+- **Docs:** `docs/interview.md` (20 questions, each with a file path), `docs/architecture.md` (context map,
+  outbox to CDC to projections, saga, GitOps, observability), `docs/DEMO.md`, `CHANGELOG.md` (v1.0.0),
+  ADR 0018 (what the project deliberately does not do).
+- **Demo GIF:** the P08 sick-repair test writes frames to `docs/demo/frames/` (gitignored);
+  `scripts/make-demo-gif.ps1` (dev-only, gifenc + upng-js from VERSIONS.md) writes
+  `docs/demo/rota-demo.gif` under 2 MB.
+- **Release:** `release.yml` also creates the GitHub Release with the tag's CHANGELOG section and both SBOMs
+  (separate job, the only one with `contents: write`); cosign signing and SHA pins unchanged.
+- **`scripts/verify-all.ps1`:** every registered phase in order, `dev-down.ps1 -Stack all` between phases
+  (volumes kept), `docs/verify-all.json` + `docs/verify-all.md`.
+- **Verify (`verify p28`)**: coverage check, README and doc link check, demo GIF exists (< 2 MB), changelog,
+  release workflow checks + actionlint.
 
 ## P31 — Event-driven profiles in Kubernetes (proposed; was P27 until 2026-12-11, P23 until 2026-12-08)
 

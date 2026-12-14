@@ -4,17 +4,23 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P28 - Demo GIF tooling (version resolution step)
-- **Status:** **VERSIONS_RESOLVED** (2026-12-12, local Windows `role: local`).
-  `gifenc` **1.0.3** and `upng-js` **2.1.0** via `npm view <pkg> version` (both exit 0).
-  Dev-only: builds the demo GIF from Playwright screenshots; no runtime dependency added to the
-  web app. Recorded in `VERSIONS.md` ("P28"). No feature code.
-- **Before this:** P27 DONE (2026-12-12, attempt 2 all-zero; commit `9b86c39`). P26 DONE (`22806a4`).
-- **Updated:** 2026-12-12
-- **Files changed (P28, local):** `VERSIONS.md`, this file.
-- **Verify command:** none for this step (version resolution only; no build, test or cluster command).
-- **Next action:** commit and push `VERSIONS.md` + this checkpoint
-  (`chore: resolve demo gif tooling [P28]`). Then P28 implementation (Opus).
+- **Phase:** P28 - Showcase: README, coverage map, interview guide, architecture, demo GIF, changelog,
+  GitHub Release, verify-all, ADR 0018
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-14, company Claude sandbox). Nothing compiled, run,
+  rendered or committed. UNVERIFIED items: `.agent/QUESTIONS.md` P28 S1-S3.
+- **Before this:** P28 versions resolved (`3f75a56`: gifenc 1.0.3, upng-js 2.1.0). P27 DONE (`9b86c39`).
+- **Updated:** 2026-12-14
+- **Files changed (P28):** new `README.md`, `CHANGELOG.md`, `docs/COVERAGE.md`, `docs/coverage.json`,
+  `docs/interview.md`, `docs/architecture.md`, `docs/DEMO.md`, `docs/adr/0018-what-this-project-does-not-do.md`,
+  `scripts/check-coverage.ps1`, `scripts/make-demo-gif.ps1`, `scripts/demo-gif/package.json`,
+  `scripts/demo-gif/make-gif.cjs`, `scripts/verify-all.ps1`, `scripts/verify_p28.ps1`; changed
+  `scripts/verify.ps1` (p28), `scripts/verify_p19.ps1` (perms per release job), `.github/workflows/release.yml`
+  (web SBOM + github-release job), `e2e/tests/demo.spec.ts` (frames only, assertions unchanged), `.gitignore`
+  (`docs/demo/frames/`), `docs/plan/ROADMAP.md` (P28 added, old P28 -> P32), `.agent/QUESTIONS.md`,
+  `.agent/HANDOFF.md`, this file.
+- **Verify command (local):** `.agent/HANDOFF.md` (p08 -> make-demo-gif -> p28, p19 regression).
+- **Next action:** Samet commits on a branch and opens a PR; local Windows runs the HANDOFF steps.
+
 ## P28 version resolution (2026-12-12)
 
 `git pull --rebase origin main` -> `Already up to date.` (exit 0), HEAD `9b86c39`.

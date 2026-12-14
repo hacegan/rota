@@ -14,8 +14,9 @@
     pins       every `uses:` in both workflows is owner/repo@<40-hex SHA> and that SHA is the one
                VERSIONS.md records for the action
     runners    every runs-on is a GitHub-hosted ubuntu-* label; no self-hosted anywhere
-    perms      top-level permissions in both workflows; ci.yml grants no write at all; release.yml
-               writes only packages + id-token and reads contents; no write-all/read-all; no
+    perms      top-level permissions in both workflows; ci.yml grants no write at all; release.yml image job
+               writes only packages + id-token and reads contents, the P28 github-release job writes only
+               contents; no write-all/read-all; no
                pull_request_target
     ci         triggers (pull_request, push main), concurrency cancel-in-progress, the job names
                equal the required checks of scripts/apply-branch-protection.ps1, each gate script is
@@ -228,10 +229,18 @@ $ciWrites = @([regex]::Matches($ciText, '(?m)^\s+([a-z-]+):\s*write\s*$') | ForE
 if ($ciWrites.Count -gt 0) { $problems += "ci.yml grants write: $($ciWrites -join ', ')" }
 if ($ciText -notmatch '(?m)^permissions:\s*\n\s+contents:\s*read\s*$') { $problems += 'ci.yml top-level permissions are not contents: read' }
 if ($releaseText -notmatch '(?m)^permissions:\s*\{\}\s*$') { $problems += 'release.yml top-level permissions are not {}' }
-$releaseWrites = @([regex]::Matches($releaseText, '(?m)^\s+([a-z-]+):\s*write\s*$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
-if (($releaseWrites -join ',') -ne 'id-token,packages') { $problems += "release.yml writes '$($releaseWrites -join ',')', expected id-token,packages" }
-if ($releaseText -notmatch '(?m)^\s+contents:\s*read\s*$') { $problems += 'release.yml job does not read contents' }
-Add-Check 'perms' $problems 'ci: contents read only; release: contents read, packages + id-token write'
+# P28: the github-release job (CHANGELOG notes + SBOMs) is the only one that writes contents; the image job
+# keeps contents read, packages + id-token write.
+$releaseParts = [regex]::Split($releaseText, '(?m)^  github-release:')
+$imageWrites = @([regex]::Matches($releaseParts[0], '(?m)^\s+([a-z-]+):\s*write\s*$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+if (($imageWrites -join ',') -ne 'id-token,packages') { $problems += "release.yml image job writes '$($imageWrites -join ',')', expected id-token,packages" }
+if ($releaseParts[0] -notmatch '(?m)^\s+contents:\s*read\s*$') { $problems += 'release.yml image job does not read contents' }
+if ($releaseParts.Count -ne 2) { $problems += 'release.yml has no single github-release job' }
+else {
+    $notesWrites = @([regex]::Matches($releaseParts[1], '(?m)^\s+([a-z-]+):\s*write\s*$') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+    if (($notesWrites -join ',') -ne 'contents') { $problems += "release.yml github-release job writes '$($notesWrites -join ',')', expected contents" }
+}
+Add-Check 'perms' $problems 'ci: contents read only; release image: contents read, packages + id-token write; github-release: contents write'
 
 # --- ci.yml structure ---
 $problems = @()
