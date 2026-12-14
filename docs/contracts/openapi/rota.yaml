@@ -29,6 +29,9 @@ info:
     self-hosted Langfuse as GenAI spans (hashes, counts, rule codes, timings; never text; ADR 0014).
     Fixtures are read from the repository's `fixtures/` folder. Only the names listed per
     endpoint are accepted.
+    P28: every constrained parameter and body field below (minLength, maxLength, pattern, minimum, maximum) is
+    enforced with Bean Validation at the REST boundary; a violation is 400 `invalid_parameter` (response
+    `InvalidParameter`) and never reaches a use case or the solver.
 
     Browser access (web demo): CORS on `/api/**` for GET/POST from the origin in
     `rota.web.origin` (default `http://localhost:3000`); `Location` is exposed.
@@ -59,6 +62,8 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 32
             enum: [mini, tight]
       responses:
         '201':
@@ -88,6 +93,8 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 32
             enum: [sick]
       responses:
         '201':
@@ -113,6 +120,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9._~-]{1,64}$'
       responses:
         '200':
           description: The stored roster.
@@ -120,6 +128,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Roster'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
         '404':
           description: No roster with this id (rosters are in memory and lost on restart).
           content:
@@ -231,6 +241,8 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 32
             enum: [mini, tight]
       responses:
         '202':
@@ -256,6 +268,8 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 32
             enum: [sick]
       responses:
         '202':
@@ -284,6 +298,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9._~-]{1,64}$'
       responses:
         '200':
           description: The job dossier.
@@ -291,6 +306,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Job'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
         '404':
           description: '`job_not_found`: no job with this id.'
           content:
@@ -322,6 +339,8 @@ paths:
           required: true
           schema:
             type: string
+            minLength: 1
+            maxLength: 32
             enum: [sick]
       responses:
         '202':
@@ -347,6 +366,7 @@ paths:
           required: true
           schema:
             type: string
+            pattern: '^[A-Za-z0-9._~-]{1,64}$'
       responses:
         '200':
           description: The saga with its steps in execution order (steps never started are absent).
@@ -354,6 +374,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Saga'
+        '400':
+          $ref: '#/components/responses/InvalidParameter'
         '404':
           description: '`saga_not_found`: no saga with this id.'
           content:
@@ -553,7 +575,7 @@ components:
         pattern: '^[0-9a-f]{32}$'
   responses:
     AiBadRequest:
-      description: '`invalid_parameter`: blank or too long text (question 500, text 1000), or a bad rosterId.'
+      description: '`invalid_parameter`: blank or too long text (question 500, text 1000), or a bad rosterId. Checked by Bean Validation on the request body first (message `<field>: <rule>`), then again by the AI service.'
       content:
         application/json:
           schema:
@@ -580,6 +602,19 @@ components:
       description: |
         `unknown_fixture`: the fixture name is not accepted by this endpoint.
         `missing_parameter`: the `fixture` query parameter is missing.
+        `invalid_parameter`: the `fixture` value breaks its constraint (blank or longer than 32 characters),
+        checked before anything runs (P28 Bean Validation). Message: `fixture: <rule>`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvalidParameter:
+      description: |
+        `invalid_parameter`: a query parameter, path id or body field breaks the constraint declared in this
+        file. Checked at the REST boundary before any use case runs (P28 Bean Validation), so nothing is
+        solved or stored. Message: `<name>: <rule>` with a fixed English rule (`must not be blank`,
+        `is too long`, `has an invalid format`, `is below the minimum`, `is above the maximum`); the rejected
+        value is never echoed.
       content:
         application/json:
           schema:

@@ -4,9 +4,6 @@ Every technology in the original stack list, the phase that brought it in, the f
 verify that proves it. Generated from `docs/coverage.json`; `scripts/check-coverage.ps1` fails if any
 evidence path is missing, and `verify p28` runs that script.
 
-Two stack items are listed but not used. They are kept here on purpose: a coverage table that only shows
-wins is not a coverage table.
-
 | Technology | Area | Phase | Evidence | Verify | Note |
 | --- | --- | --- | --- | --- | --- |
 | Java 27 | Backend | P02 | [`pom.xml`](../pom.xml)<br>[`env.ps1`](../scripts/env.ps1) | `verify p02` | Temurin 27; no preview features (verify p27 checks for --enable-preview). |
@@ -67,7 +64,7 @@ wins is not a coverage table.
 | Next.js / React / TypeScript | Frontend | P07 | [`roster-demo.tsx`](../web/app/roster-demo.tsx)<br>[`package.json`](../web/package.json) | `verify p07` | Demo UI only, never a backend. |
 | Playwright | Testing | P08 | [`demo.spec.ts`](../e2e/tests/demo.spec.ts)<br>[`playwright.config.ts`](../e2e/playwright.config.ts) | `verify p08` | Real API, real solver, no mocks; demo GIF frames (P28). |
 | Docker Compose | Delivery | P09 | [`dev-up.ps1`](../scripts/dev-up.ps1)<br>[`dev-down.ps1`](../scripts/dev-down.ps1) | `verify p09` | Volumes are never removed. |
-| Mockito | Testing | - | [`STACK.md`](../docs/plan/STACK.md) | not used | Listed in STACK.md, not used: tests run against real objects, fixtures and Testcontainers; the few fakes are hand-written (ScriptedChatModel). |
-| Bean Validation | Backend | - | [`STACK.md`](../docs/plan/STACK.md)<br>[`ApiExceptionHandler.java`](../bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java) | not used | Listed in STACK.md, not used: inputs are fixture names validated in the use cases, so REST, gRPC and GraphQL refuse the same input the same way (ADR 0009). |
+| Mockito | Testing | P28 | [`UseCaseInteractionTest.java`](../application/src/test/java/dev/rota/application/UseCaseInteractionTest.java)<br>[`PublishRepairSagaTest.java`](../saga/src/test/java/dev/rota/saga/PublishRepairSagaTest.java)<br>[`RequestValidationTest.java`](../bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java)<br>[`pom.xml`](../application/pom.xml) | `verify p28` | Ports mocked where the collaborator is the point: SolveRoster, RepairSickCall and the publish-repair saga (call order, arguments, failure paths, compensation order); values, fixtures and adapters stay real. |
+| Bean Validation | Backend | P28 | [`RequestConstraints.java`](../bootstrap/src/main/java/dev/rota/bootstrap/RequestConstraints.java)<br>[`RosterController.java`](../bootstrap/src/main/java/dev/rota/bootstrap/RosterController.java)<br>[`ApiExceptionHandler.java`](../bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java)<br>[`RequestValidationTest.java`](../bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java)<br>[`RequestBodyConstraintsTest.java`](../bootstrap/src/test/java/dev/rota/bootstrap/RequestBodyConstraintsTest.java)<br>[`rota.yaml`](../docs/contracts/openapi/rota.yaml) | `verify p28` | Query parameters, path ids and AI request bodies; 400 invalid_parameter before any use case runs. The fixture allow-list stays in the use cases, so REST, gRPC and GraphQL still refuse unknown names the same way (ADR 0009). |
 
 Run `pwsh -NoProfile -File scripts/check-coverage.ps1` to check this table against the repository.

@@ -2,6 +2,9 @@ package dev.rota.bootstrap;
 
 import dev.rota.saga.PublishRepairSaga;
 import dev.rota.saga.Sagas;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,14 +33,14 @@ public class SagaController {
     }
 
     @PostMapping("/publish-repair")
-    public ResponseEntity<SagaAccepted> publishRepair(@RequestParam("fixture") String fixture) {
+    public ResponseEntity<SagaAccepted> publishRepair(@RequestParam("fixture") @NotBlank @Size(max = RequestConstraints.FIXTURE_MAX) String fixture) {
         String sagaId = sagas.startPublishRepair(fixture);
         return ResponseEntity.accepted().location(URI.create("/api/sagas/" + sagaId))
                 .body(new SagaAccepted(sagaId, PublishRepairSaga.RUNNING));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> get(@PathVariable("id") String id) {
+    public ResponseEntity<?> get(@PathVariable("id") @Pattern(regexp = RequestConstraints.ID) String id) {
         return sagas.find(id)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)

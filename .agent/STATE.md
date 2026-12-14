@@ -4,38 +4,27 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P28 - Showcase: README, coverage map, interview guide, architecture, demo GIF, changelog,
-  GitHub Release, verify-all, ADR 0018
-- **Status:** **VERIFIED_NOT_DONE** (2026-12-14, local Windows `role: local`). Exact sequence run:
-  attempt 2 all zero - `p08` **exit 0**, `make-demo-gif` **exit 0** (GIF 157010 bytes, scale 1/1),
-  `p28` **exit 0** (12 OK), `p19` **exit 0** (14 OK). Attempt 1 failed only p28/p19 on
-  `Docker not reachable` (Docker Desktop was off; started, reran). Per brief P28 is **not** marked
-  DONE yet. S2/S3 answered in `.agent/QUESTIONS.md` (both YES, see below).
-- **Before this:** P28 code merged (`ab76a4f`, PR #10). P28 versions resolved (`3f75a56`). P27 DONE
-  (`9b86c39`).
+- **Phase:** P28 (addendum) - close the two COVERAGE "not used" gaps before v1.0.0: Mockito and Bean
+  Validation
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-14, company Claude sandbox). Nothing compiled, run or
+  committed. The earlier P28 showcase run (VERIFIED_NOT_DONE, entry below) does not cover these files, so
+  P28 needs a new local verify. UNVERIFIED items: `.agent/QUESTIONS.md` P28 M1-M3.
+- **Before this:** P28 showcase verified, not DONE (`a4d7656`). P27 DONE (`9b86c39`).
 - **Updated:** 2026-12-14
-- **Files changed (P28, local):** `docs/demo/rota-demo.gif` (157010 bytes, built by this run),
-  `scripts/demo-gif/package-lock.json` (written by `npm install`, 1235 bytes), `.agent/QUESTIONS.md`
-  (S2/S3 resolved), this file. Demo frames in `docs/demo/frames/` remain gitignored; no runtime
-  dependency added to the web app (gifenc/upng-js dev-only under `scripts/demo-gif/`).
-- **Verify commands (exact order, attempt 2):**
-  1. `pwsh -NoProfile -File scripts/verify.ps1 p08` -> **exit 0** (`.agent/verify_p08.out.txt`
-     1817 bytes + `.exit.txt` = 0; 3 passed, 36.4 s; writes `docs/demo/frames/` + screenshot);
-  2. `pwsh -NoProfile -File scripts/make-demo-gif.ps1` -> **exit 0**
-     (`.agent/make_demo_gif.out.txt` 161 bytes + `.exit.txt` = 0:
-     `5 frames, 1440x900, 157010 bytes (scale 1/1), under 2 MB`);
-  3. `pwsh -NoProfile -File scripts/verify.ps1 p28` -> **exit 0** (`.agent/verify_p28.out.txt`
-     1240 bytes + `.exit.txt` = 0; `demo-gif ... 157010 bytes, gifenc + upng-js dev-only`;
-     attempt 1 exit 1 preserved as `.agent/verify_p28_attempt1.out.txt`);
-  4. `pwsh -NoProfile -File scripts/verify.ps1 p19` -> **exit 0** (`.agent/verify_p19.out.txt`
-     594511 bytes + `.exit.txt` = 0, 14 OK incl. actionlint + full test; attempt 1 exit 1 preserved
-     as `.agent/verify_p19_attempt1.out.txt`).
-- **Known unknowns settled:** S2 YES - `gifenc` loads via `require("gifenc")` with
-  `GIFEncoder`/`quantize`/`applyPalette` (and `upng-js` `decode`/`toRGBA8`); the encoder script ran
-  unmodified. S3 YES - GIF at full size is 157010 bytes, under the 2 MB limit (halving fallback not
-  needed, limit unchanged). Both recorded in `.agent/QUESTIONS.md` P28 S2/S3.
-- **Next action:** commit + push GIF + lockfile + records
-  (`docs: demo gif, showcase verified [P28]`), no force push. Do NOT mark P28 DONE yet (per brief).
+- **Files changed:** `application/pom.xml` (mockito-core + mockito-junit-jupiter, test scope, Boot-managed),
+  new `application/src/test/java/dev/rota/application/UseCaseInteractionTest.java`, new
+  `saga/src/test/java/dev/rota/saga/PublishRepairSagaTest.java`; `bootstrap/pom.xml`
+  (spring-boot-starter-validation), new `bootstrap/src/main/java/dev/rota/bootstrap/RequestConstraints.java`,
+  `RosterController`, `JobsController`, `SagaController`, `KnowledgeController`, `AiController`,
+  `ApiExceptionHandler` (one 400 invalid_parameter for params and bodies), new
+  `bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java` and `RequestBodyConstraintsTest.java`;
+  `docs/contracts/openapi/rota.yaml`; `docs/coverage.json` + `docs/COVERAGE.md` (both rows used, P28);
+  `docs/adr/0018-what-this-project-does-not-do.md` (item 11); `CHANGELOG.md`; `scripts/verify_p28.ps1`
+  (checks `mockito`, `validation`); `.agent/QUESTIONS.md`, `.agent/HANDOFF.md`, this file.
+  Solver, fixtures, existing tests and existing checks unchanged.
+- **Verify command (local):** `.agent/HANDOFF.md` (p28, p06, p08, p23, p25, p15).
+- **Next action:** Samet commits on a branch and opens a PR; local Windows runs the HANDOFF steps. Do not
+  mark P28 DONE before they pass.
 
 ## P28 showcase verified, not DONE (2026-12-14, local Windows `role: local`)
 

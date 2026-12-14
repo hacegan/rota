@@ -1931,3 +1931,31 @@ Nothing below was compiled, run or rendered. UNVERIFIED items need the local run
   speaks of 40 people. The README says so plainly.
 - **Q1 (Samet):** CHANGELOG.md dates v1.0.0 as 2026-12-14. Change the date in the same PR as the tag if
   you tag on another day (the release job matches `## [1.0.0]`, not the date).
+
+### P28 addendum: Mockito + Bean Validation (company Claude sandbox, 2026-12-14)
+
+- **M1 UNVERIFIED (JDK 27 + Mockito):** Mockito's inline mock maker attaches its agent at runtime (JDK
+  21+ prints a warning) and Byte Buddy must know class-file version 71. Versions come from the Spring Boot
+  4.1.2 parent (no new pins). If the tests fail with "Java 27 (71) is not supported" or an agent-attach
+  error: mechanical fix in the surefire config of application, saga and bootstrap, either
+  `-Dnet.bytebuddy.experimental=true` or `-javaagent:${org.mockito:mockito-core:jar}` (via
+  `dependency:properties`). No test change.
+- **M2 UNVERIFIED (Spring Framework 7 API):** `HandlerMethodValidationException.getParameterValidationResults()`,
+  `ParameterValidationResult.getMethodParameter()` / `getResolvableErrors()`, and that `MessageSourceResolvable.getCodes()`
+  ends with the constraint simple name (`NotBlank`, `Size`, `Pattern`, `Min`, `Max`). The rule text is mapped
+  from that code, so a wrong assumption only changes the message to "is invalid" (RequestValidationTest
+  would show it).
+- **M3 UNVERIFIED:** `@MockitoBean SchedulingPort` replaces the default-profile bean `schedulingAdapter`
+  (declared type SolverSchedulingAdapter; only profile `obs` injects that concrete type).
+- **D6 Decision:** validation checks shape only (blank, length, id characters). The fixture allow-list
+  stays in the use cases, so `../fixtures/mini` and `sick` on /solve still answer `unknown_fixture`
+  (RosterApiTest, SecurityHardeningTest unchanged) and gRPC/GraphQL keep refusing the same names (ADR 0009).
+- **D7 Decision:** the 400 message is `<name>: <rule>` with fixed English rule text keyed by the constraint,
+  not the validator's localized message, so Accept-Language cannot change the body and the value is never
+  echoed.
+- **D8 Decision:** Mockito only where the collaborator is the point (ports of SolveRoster/RepairSickCall,
+  the saga's steps and step store, the solver behind the REST boundary). Value objects, fixtures and
+  adapters stay real; the fake-based UseCasesTest/EventEmissionTest are kept as they are.
+- **N1 (pre-existing, not changed):** `docs/contracts/openapi/rota.yaml` line with
+  ``description: One line per employee, `<employeeId>: <why not>`.`` is not strict YAML (": " in a plain
+  scalar); PyYAML rejects the file there. Quote it in a later contract fix if a strict parser is added.
