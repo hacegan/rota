@@ -123,6 +123,13 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
+    <!-- P28: Bean Validation (Hibernate Validator) for REST query parameters, path ids and request bodies;
+         version from the Boot parent. Spring MVC validates constrained handler parameters itself
+         (HandlerMethodValidationException), so controllers carry no @Validated. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
     <!-- P16 observability (profile obs; everything is switched off in application.properties).
          Versions from the Spring Boot BOM (VERSIONS.md P16 note), loki4j from VERSIONS.md.
          UNVERIFIED (QUESTIONS.md P16 O1): spring-boot-starter-opentelemetry is the Boot 4 starter that

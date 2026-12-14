@@ -5,7 +5,8 @@
   changelog, GitHub Release workflow, verify-all, ADR 0018).
 
 .DESCRIPTION
-  Needs Docker for actionlint only. Builds nothing, starts no stack, deletes nothing.
+  Needs Docker for actionlint. Runs one Maven test run for the mockito/validation checks (no Docker needed for
+  those tests); starts no stack, deletes nothing but this run's own surefire reports of those tests.
     layout      every P28 file exists; p28 registered; no absolute machine paths, no token-like strings
     coverage    scripts/check-coverage.ps1 exits 0 (every evidence path exists, every verify registered)
     readme      the opening hook verbatim; sections; CI/license/release badges; one Mermaid diagram;
@@ -22,6 +23,13 @@
     verify-all  reads the registry from verify.ps1, writes docs/verify-all.json + .md, stops stacks with
                 dev-down.ps1 -Stack all, never removes volumes
     adr         ADR 0018 exists and README links it
+    mockito     UseCaseInteractionTest (application), PublishRepairSagaTest (saga), RequestValidationTest
+                (bootstrap) import Mockito, use mocks, stub and verify interactions incl. never/no-interaction
+                failure paths; Mockito is test scope only; the three tests ran in this run and are green
+    validation  spring-boot-starter-validation; constraints on fixture params, path ids, knowledge q/k and the
+                AI bodies (@Valid); no class-level @Validated; one invalid_parameter handler for query and body;
+                rota.yaml declares the limits; RequestValidationTest + RequestBodyConstraintsTest green, and
+                RosterApiTest + SecurityHardeningTest still green (unknown_fixture and hardening unchanged)
     actionlint  docker run rhysd/actionlint (VERSIONS.md) on both workflows
 
   Producing the GIF is not part of this check (docs/DEMO.md): run verify p08, then scripts/make-demo-gif.ps1.
@@ -70,6 +78,17 @@ function Get-VersionsValue {
         if ($line -match $pattern) { return $Matches[1] }
     }
     return $null
+}
+
+function Test-SurefireReport {
+    param([Parameter(Mandatory)][string]$Module, [Parameter(Mandatory)][string]$Pattern)
+    $report = Get-ChildItem (Join-Path $repoRoot "$Module/target/surefire-reports") -Filter $Pattern -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $report) { return "$Module $Pattern surefire report missing" }
+    $text = Get-Content $report.FullName -Raw
+    if ($text -notmatch 'Tests run:\s*([0-9]+)' -or [int]$Matches[1] -lt 1) { return "$Module $($report.Name): no tests ran" }
+    if ($text -match 'Failures:\s*0' -and $text -match 'Errors:\s*0' -and $text -notmatch 'Skipped:\s*[1-9]') { return $null }
+    return "$Module $($report.Name): " + (($text -replace '\r?\n', ' ').Trim())
 }
 
 # Relative markdown link targets of a file that must exist (http(s), mailto and #anchors are skipped).
@@ -234,6 +253,85 @@ $adr = Get-FileText 'docs/adr/0018-what-this-project-does-not-do.md'
 if ($adr -notmatch '(?m)^## Decision') { $problems += 'ADR 0018 has no Decision section' }
 if ($readme -notmatch '0018-what-this-project-does-not-do\.md') { $problems += 'README does not link ADR 0018' }
 Add-Check 'adr' $problems 'ADR 0018'
+
+# --- mockito + validation: one Maven run for the tests both checks need ---
+$mockitoTests = @(
+    @{ M = 'application'; T = 'UseCaseInteractionTest'; F = 'application/src/test/java/dev/rota/application/UseCaseInteractionTest.java' },
+    @{ M = 'saga'; T = 'PublishRepairSagaTest'; F = 'saga/src/test/java/dev/rota/saga/PublishRepairSagaTest.java' },
+    @{ M = 'bootstrap'; T = 'RequestValidationTest'; F = 'bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java' })
+$validationTests = @(
+    @{ M = 'bootstrap'; T = 'RequestValidationTest' }, @{ M = 'bootstrap'; T = 'RequestBodyConstraintsTest' },
+    @{ M = 'bootstrap'; T = 'RosterApiTest' }, @{ M = 'bootstrap'; T = 'SecurityHardeningTest' })
+$allTests = @($mockitoTests + $validationTests)
+foreach ($t in $allTests) {
+    # old reports must not count: a report is only accepted if this run wrote it
+    Get-ChildItem (Join-Path $repoRoot "$($t.M)/target/surefire-reports") -Filter "*$($t.T)*" -ErrorAction SilentlyContinue | Remove-Item
+}
+$testList = (@($allTests | ForEach-Object { $_.T }) | Sort-Object -Unique) -join ','
+Push-Location $repoRoot
+try {
+    # Quoted: PowerShell splits an unquoted -Dname=value token at the dot.
+    Invoke-Mvnw -q -pl bootstrap -am test "-Dtest=$testList" '-Dsurefire.failIfNoSpecifiedTests=false' | Out-Host
+    $unitExit = $LASTEXITCODE
+}
+finally {
+    Pop-Location
+}
+
+# --- mockito ---
+$problems = @()
+if ($unitExit -ne 0) { $problems += "mvnw test exit $unitExit" }
+foreach ($t in $mockitoTests) {
+    $code = Get-FileText $t.F
+    if (-not $code) { $problems += "$($t.F) missing"; continue }
+    if ($code -notmatch 'import (static )?org\.mockito\.|import org\.springframework\.test\.context\.bean\.override\.mockito\.') { $problems += "$($t.T) does not import Mockito" }
+    if ($code -notmatch '@Mock\b|@MockitoBean\b') { $problems += "$($t.T) declares no mock" }
+    if ($code -notmatch '\b(when|doThrow)\(') { $problems += "$($t.T) stubs nothing" }
+    if ($code -notmatch '\bverify\(') { $problems += "$($t.T) verifies no interaction" }
+    if ($code -notmatch 'verifyNoInteractions\(|never\(\)') { $problems += "$($t.T) checks no call that must not happen" }
+    $failure = Test-SurefireReport -Module $t.M -Pattern "*$($t.T).txt"
+    if ($failure) { $problems += $failure }
+}
+foreach ($t in $mockitoTests | Where-Object { $_.M -ne 'bootstrap' }) {
+    if ((Get-FileText "$($t.M)/src/test/java/dev/rota/$($t.M)/$($t.T).java") -notmatch '@ExtendWith\(MockitoExtension\.class\)') { $problems += "$($t.T) does not run with MockitoExtension (strict stubs)" }
+}
+if ((Get-FileText 'application/pom.xml') -notmatch '(?s)<artifactId>mockito-core</artifactId>\s*<scope>test</scope>') { $problems += 'application/pom.xml: mockito-core is not test scope' }
+$mainMockito = @(Get-ChildItem (Join-Path $repoRoot 'application/src/main'), (Join-Path $repoRoot 'saga/src/main'), (Join-Path $repoRoot 'bootstrap/src/main') -Recurse -Filter '*.java' |
+    Where-Object { (Get-Content $_.FullName -Raw) -match 'org\.mockito' })
+if ($mainMockito.Count -gt 0) { $problems += "Mockito in main code: $($mainMockito.Name -join ', ')" }
+Add-Check 'mockito' $problems 'mocked ports: SolveRoster/RepairSickCall, saga orchestration, REST boundary; interactions + failure paths green'
+
+# --- validation ---
+$problems = @()
+if ($unitExit -ne 0) { $problems += "mvnw test exit $unitExit" }
+if ((Get-FileText 'bootstrap/pom.xml') -notmatch '<artifactId>spring-boot-starter-validation</artifactId>') { $problems += 'bootstrap/pom.xml lacks spring-boot-starter-validation' }
+$fixtureConstraint = '@RequestParam\("fixture"\) @NotBlank @Size\(max = RequestConstraints\.FIXTURE_MAX\) String fixture'
+$idConstraint = '@PathVariable\("id"\) @Pattern\(regexp = RequestConstraints\.ID\) String id'
+foreach ($c in @(@{ F = 'RosterController'; N = 2 }, @{ F = 'JobsController'; N = 2 }, @{ F = 'SagaController'; N = 1 })) {
+    $code = Get-FileText "bootstrap/src/main/java/dev/rota/bootstrap/$($c.F).java"
+    $found = @([regex]::Matches($code, $fixtureConstraint)).Count
+    if ($found -ne $c.N) { $problems += "$($c.F): $found constrained fixture parameters, expected $($c.N)" }
+    if (@([regex]::Matches($code, $idConstraint)).Count -ne 1) { $problems += "$($c.F): path id not constrained" }
+    if ($code -match '(?m)^@Validated') { $problems += "$($c.F) has class-level @Validated (switches to AOP method validation)" }
+}
+$knowledge = Get-FileText 'bootstrap/src/main/java/dev/rota/bootstrap/KnowledgeController.java'
+if ($knowledge -notmatch '@NotBlank @Size\(max = SearchKnowledge\.MAX_QUERY_CHARS\)' -or $knowledge -notmatch '@Min\(1\) @Max\(SearchKnowledge\.MAX_K\)') { $problems += 'KnowledgeController q/k not constrained' }
+$ai = Get-FileText 'bootstrap/src/main/java/dev/rota/bootstrap/AiController.java'
+if (@([regex]::Matches($ai, '@Valid @RequestBody')).Count -ne 2) { $problems += 'AiController bodies are not @Valid' }
+if (@([regex]::Matches($ai, '@NotBlank')).Count -lt 3) { $problems += 'AiController request records lack @NotBlank' }
+$handler = Get-FileText 'bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java'
+foreach ($needle in @('@ExceptionHandler(HandlerMethodValidationException.class)', '@ExceptionHandler(MethodArgumentNotValidException.class)', 'ErrorResponse.INVALID_PARAMETER, detail')) {
+    if (-not $handler.Contains($needle)) { $problems += "ApiExceptionHandler lacks $needle" }
+}
+$contract = Get-FileText 'docs/contracts/openapi/rota.yaml'
+if ($contract -notmatch '(?m)^    InvalidParameter:') { $problems += 'rota.yaml has no InvalidParameter response' }
+if (@([regex]::Matches($contract, '(?m)^\s+maxLength: 32\s*$')).Count -lt 5) { $problems += 'rota.yaml fixture parameters lack maxLength 32' }
+if (@([regex]::Matches($contract, '\$ref: ''#/components/responses/InvalidParameter''')).Count -lt 3) { $problems += 'rota.yaml id endpoints lack the 400 InvalidParameter' }
+foreach ($t in $validationTests) {
+    $failure = Test-SurefireReport -Module $t.M -Pattern "*$($t.T).txt"
+    if ($failure) { $problems += $failure }
+}
+Add-Check 'validation' $problems 'constraints on params, ids, bodies; one 400 invalid_parameter; never reaches the solver; existing errors unchanged'
 
 # --- actionlint ---
 $actionlintTag = Get-VersionsValue 'rhysd/actionlint'

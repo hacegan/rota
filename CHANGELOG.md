@@ -18,6 +18,8 @@ verifier in `scripts/verify_pNN.ps1`; `scripts/verify-all.ps1` runs them all.
 - Sick-call repair: past seats pinned, published roster as warm start, change list, never more changes
   than a full re-solve (P05).
 - Unassigned seats explained per employee and per blocking rule.
+- Use-case and saga orchestration tests with Mockito-mocked ports: call order, exact arguments and every
+  failure path, including which compensations run (P28).
 
 ### API and UI
 
@@ -27,6 +29,8 @@ verifier in `scripts/verify_pNN.ps1`; `scripts/verify-all.ps1` runs them all.
 - API gateway with Redis rate limit, size limit, security headers, correlation id and a breaker without
   retry (P27).
 - Anti-corruption layer for a legacy HR roster export (P27).
+- Bean Validation on REST query parameters, path ids and AI request bodies: one 400 `invalid_parameter`
+  body, checked before any use case or the solver runs; constraints mirrored in the OpenAPI contract (P28).
 
 ### Data and events
 
