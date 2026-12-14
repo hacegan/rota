@@ -1,0 +1,758 @@
+{
+  "description": "One row per technology in the original stack list: phase, evidence paths and the verify that proves it. scripts/check-coverage.ps1 fails if any evidence path is missing.",
+  "items": [
+    {
+      "name": "Java 27",
+      "area": "Backend",
+      "phase": "P02",
+      "status": "used",
+      "evidence": [
+        "pom.xml",
+        "scripts/env.ps1"
+      ],
+      "verify": "p02",
+      "note": "Temurin 27; no preview features (verify p27 checks for --enable-preview)."
+    },
+    {
+      "name": "Maven wrapper",
+      "area": "Backend",
+      "phase": "P02",
+      "status": "used",
+      "evidence": [
+        "mvnw",
+        "mvnw.cmd",
+        ".mvn/wrapper/maven-wrapper.properties"
+      ],
+      "verify": "p02",
+      "note": "Every script calls Invoke-Mvnw; nothing global."
+    },
+    {
+      "name": "Spring Boot",
+      "area": "Backend",
+      "phase": "P06",
+      "status": "used",
+      "evidence": [
+        "bootstrap/src/main/java/dev/rota/bootstrap/RotaApplication.java",
+        "bootstrap/src/main/resources/application.properties"
+      ],
+      "verify": "p06",
+      "note": "One deployable API; capabilities switched on by profile."
+    },
+    {
+      "name": "Spring Web (REST)",
+      "area": "Backend",
+      "phase": "P06",
+      "status": "used",
+      "evidence": [
+        "bootstrap/src/main/java/dev/rota/bootstrap/RosterController.java",
+        "docs/contracts/openapi/rota.yaml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/RosterApiTest.java"
+      ],
+      "verify": "p06",
+      "note": "Contract-first OpenAPI."
+    },
+    {
+      "name": "Spring Data JPA / Hibernate",
+      "area": "Backend",
+      "phase": "P09",
+      "status": "used",
+      "evidence": [
+        "persistence/src/main/java/dev/rota/persistence/RosterJpaRepository.java",
+        "persistence/src/test/java/dev/rota/persistence/PostgresRosterRepositoryTest.java"
+      ],
+      "verify": "p09",
+      "note": "Profile postgres."
+    },
+    {
+      "name": "Flyway",
+      "area": "Backend",
+      "phase": "P09",
+      "status": "used",
+      "evidence": [
+        "persistence/src/main/resources/db/migration/V1__create_roster.sql",
+        "persistence/src/main/resources/db/migration/V7__create_saga.sql"
+      ],
+      "verify": "p09",
+      "note": "V1-V7."
+    },
+    {
+      "name": "PostgreSQL",
+      "area": "Data",
+      "phase": "P09",
+      "status": "used",
+      "evidence": [
+        "platform/compose/postgres.yml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/PostgresProfileApiTest.java"
+      ],
+      "verify": "p09",
+      "note": ""
+    },
+    {
+      "name": "Timefold Solver",
+      "area": "Solver",
+      "phase": "P03",
+      "status": "used",
+      "evidence": [
+        "solver/src/main/java/dev/rota/solver/RotaConstraintProvider.java",
+        "solver/src/test/java/dev/rota/solver/SickRepairTest.java"
+      ],
+      "verify": "p05",
+      "note": "HardMediumSoft score; repair pins past seats."
+    },
+    {
+      "name": "Kafka",
+      "area": "Messaging",
+      "phase": "P10",
+      "status": "used",
+      "evidence": [
+        "platform/compose/kafka.yml",
+        "messaging/src/main/java/dev/rota/messaging/KafkaEventSender.java",
+        "messaging/src/test/java/dev/rota/messaging/OutboxRelayKafkaTest.java"
+      ],
+      "verify": "p10",
+      "note": "Domain events, per-roster ordering."
+    },
+    {
+      "name": "Transactional outbox",
+      "area": "Messaging",
+      "phase": "P10",
+      "status": "used",
+      "evidence": [
+        "persistence/src/main/java/dev/rota/persistence/OutboxEventWriter.java",
+        "persistence/src/test/java/dev/rota/persistence/OutboxTransactionTest.java",
+        "docs/adr/0002-transactional-outbox-polling.md"
+      ],
+      "verify": "p10",
+      "note": "Roster and event in one transaction."
+    },
+    {
+      "name": "Debezium (CDC)",
+      "area": "Messaging",
+      "phase": "P11",
+      "status": "used",
+      "evidence": [
+        "platform/connect/outbox-connector.json",
+        "platform/compose/connect.yml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/CdcOutboxApiTest.java",
+        "docs/adr/0003-debezium-cdc-outbox.md"
+      ],
+      "verify": "p11",
+      "note": "Reads the same outbox from the WAL; poller stays as fallback."
+    },
+    {
+      "name": "CQRS read model",
+      "area": "Data",
+      "phase": "P12",
+      "status": "used",
+      "evidence": [
+        "projection/src/main/java/dev/rota/projection/ProjectionListener.java",
+        "bootstrap/src/main/java/dev/rota/bootstrap/ReadRosterController.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/ProjectionApiTest.java"
+      ],
+      "verify": "p12",
+      "note": "Idempotent consumer (processed_event)."
+    },
+    {
+      "name": "Redis",
+      "area": "Data",
+      "phase": "P12",
+      "status": "used",
+      "evidence": [
+        "platform/compose/redis.yml",
+        "projection/src/main/java/dev/rota/projection/ReadRosterCache.java",
+        "gateway/src/main/java/dev/rota/gateway/RedisRateLimiter.java"
+      ],
+      "verify": "p12",
+      "note": "Cache-aside for the read model; gateway rate limit (P27)."
+    },
+    {
+      "name": "Elasticsearch",
+      "area": "Data",
+      "phase": "P13",
+      "status": "used",
+      "evidence": [
+        "platform/compose/elasticsearch.yml",
+        "search/src/main/java/dev/rota/search/SearchIndex.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/SearchApiTest.java"
+      ],
+      "verify": "p13",
+      "note": "Own consumer group."
+    },
+    {
+      "name": "RabbitMQ",
+      "area": "Messaging",
+      "phase": "P14",
+      "status": "used",
+      "evidence": [
+        "platform/compose/rabbitmq.yml",
+        "jobs/src/main/java/dev/rota/jobs/JobQueue.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/JobsApiTest.java"
+      ],
+      "verify": "p14",
+      "note": "Work queue with DLQ after 3 attempts."
+    },
+    {
+      "name": "MongoDB",
+      "area": "Data",
+      "phase": "P14",
+      "status": "used",
+      "evidence": [
+        "platform/compose/mongodb.yml",
+        "jobs/src/main/java/dev/rota/jobs/JobStore.java"
+      ],
+      "verify": "p14",
+      "note": "Job dossiers."
+    },
+    {
+      "name": "Saga with compensation",
+      "area": "Messaging",
+      "phase": "P15",
+      "status": "used",
+      "evidence": [
+        "saga/src/main/java/dev/rota/saga/PublishRepairSaga.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/SagaApiTest.java"
+      ],
+      "verify": "p15",
+      "note": "Five persisted steps, compensated newest first."
+    },
+    {
+      "name": "Resilience4j",
+      "area": "Resilience",
+      "phase": "P15",
+      "status": "used",
+      "evidence": [
+        "saga/src/main/java/dev/rota/saga/SagaResilience.java",
+        "saga/src/test/java/dev/rota/saga/SagaResilienceTest.java",
+        "bootstrap/src/main/java/dev/rota/bootstrap/StorageCircuitBreaker.java"
+      ],
+      "verify": "p15",
+      "note": "Bulkhead, breaker, retry; storage breaker in P27."
+    },
+    {
+      "name": "Prometheus + Grafana",
+      "area": "Observability",
+      "phase": "P16",
+      "status": "used",
+      "evidence": [
+        "platform/obs/prometheus.yml",
+        "platform/obs/grafana/dashboards/rota-overview.json",
+        "docs/obs/SLO.md"
+      ],
+      "verify": "p16",
+      "note": "SLOs defined in PromQL."
+    },
+    {
+      "name": "Loki",
+      "area": "Observability",
+      "phase": "P16",
+      "status": "used",
+      "evidence": [
+        "platform/obs/loki-config.yaml",
+        "bootstrap/src/main/resources/logback-spring.xml"
+      ],
+      "verify": "p16",
+      "note": ""
+    },
+    {
+      "name": "Tempo",
+      "area": "Observability",
+      "phase": "P16",
+      "status": "used",
+      "evidence": [
+        "platform/obs/tempo.yaml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/ObservabilityProfileTest.java"
+      ],
+      "verify": "p16",
+      "note": "OTLP traces."
+    },
+    {
+      "name": "OpenTelemetry Collector",
+      "area": "Observability",
+      "phase": "P17",
+      "status": "used",
+      "evidence": [
+        "platform/obs2/collector-config.yaml",
+        "docs/adr/0004-single-collector-dual-backends.md"
+      ],
+      "verify": "p17",
+      "note": "One pipeline, two backends per signal."
+    },
+    {
+      "name": "Mimir",
+      "area": "Observability",
+      "phase": "P17",
+      "status": "used",
+      "evidence": [
+        "platform/obs2/mimir.yaml",
+        "platform/compose/obs2.yml"
+      ],
+      "verify": "p17",
+      "note": "Prometheus remote-writes every sample."
+    },
+    {
+      "name": "Jaeger",
+      "area": "Observability",
+      "phase": "P17",
+      "status": "used",
+      "evidence": [
+        "platform/compose/obs2.yml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/ObservabilityObs2ProfileTest.java"
+      ],
+      "verify": "p17",
+      "note": "Second trace backend."
+    },
+    {
+      "name": "ELK (Elasticsearch, Logstash, Kibana)",
+      "area": "Observability",
+      "phase": "P17",
+      "status": "used",
+      "evidence": [
+        "platform/obs2/logstash.conf",
+        "platform/obs2/kibana/rota-logs-data-view.json"
+      ],
+      "verify": "p17",
+      "note": "Second log backend."
+    },
+    {
+      "name": "Trivy",
+      "area": "Security",
+      "phase": "P18",
+      "status": "used",
+      "evidence": [
+        "scripts/security-scan.ps1",
+        ".trivyignore",
+        ".github/workflows/ci.yml"
+      ],
+      "verify": "p18",
+      "note": "0 CRITICAL, blocking in CI."
+    },
+    {
+      "name": "gitleaks",
+      "area": "Security",
+      "phase": "P18",
+      "status": "used",
+      "evidence": [
+        ".gitleaks.toml",
+        "scripts/security-scan.ps1"
+      ],
+      "verify": "p18",
+      "note": "Full history, 0 findings."
+    },
+    {
+      "name": "SBOM (CycloneDX)",
+      "area": "Security",
+      "phase": "P18",
+      "status": "used",
+      "evidence": [
+        "scripts/security-scan.ps1",
+        ".github/workflows/release.yml"
+      ],
+      "verify": "p18",
+      "note": "Java + web; attached to each release (P28)."
+    },
+    {
+      "name": "SonarQube",
+      "area": "Security",
+      "phase": "P18",
+      "status": "used",
+      "evidence": [
+        "scripts/sonar-scan.ps1",
+        "platform/compose/quality.yml",
+        "docs/adr/0005-security-quality-gates.md"
+      ],
+      "verify": "p19",
+      "note": "Gate rota-ci, blocking in CI."
+    },
+    {
+      "name": "OWASP ZAP",
+      "area": "Security",
+      "phase": "P18",
+      "status": "used",
+      "evidence": [
+        "scripts/zap-baseline.ps1",
+        "docs/security/zap-rules.tsv"
+      ],
+      "verify": "p18",
+      "note": "Baseline scan; FAIL rules block."
+    },
+    {
+      "name": "GitHub Actions + cosign",
+      "area": "Delivery",
+      "phase": "P19",
+      "status": "used",
+      "evidence": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml"
+      ],
+      "verify": "p19",
+      "note": "SHA-pinned actions; keyless signing."
+    },
+    {
+      "name": "Kubernetes (kind)",
+      "area": "Delivery",
+      "phase": "P20",
+      "status": "used",
+      "evidence": [
+        "deploy/kind/kind-config.yaml",
+        "scripts/k8s-up.ps1"
+      ],
+      "verify": "p20",
+      "note": "Local cluster only."
+    },
+    {
+      "name": "Helm",
+      "area": "Delivery",
+      "phase": "P20",
+      "status": "used",
+      "evidence": [
+        "deploy/helm/rota/Chart.yaml",
+        "deploy/helm/rota/values.yaml"
+      ],
+      "verify": "p20",
+      "note": ""
+    },
+    {
+      "name": "Argo CD (GitOps)",
+      "area": "Delivery",
+      "phase": "P20",
+      "status": "used",
+      "evidence": [
+        "deploy/argocd/application.yaml",
+        "deploy/argocd/appproject.yaml",
+        "docs/adr/0007-gitops-kind-in-cluster-scope.md"
+      ],
+      "verify": "p20",
+      "note": "Path-based monorepo GitOps."
+    },
+    {
+      "name": "Kubernetes RBAC",
+      "area": "Delivery",
+      "phase": "P20",
+      "status": "used",
+      "evidence": [
+        "deploy/helm/rota/templates/rbac.yaml",
+        "deploy/helm/rota/templates/serviceaccounts.yaml"
+      ],
+      "verify": "p20",
+      "note": "Least-privilege service accounts."
+    },
+    {
+      "name": "Istio (ambient, mTLS)",
+      "area": "Delivery",
+      "phase": "P21",
+      "status": "used",
+      "evidence": [
+        "deploy/helm/rota/templates/istio-test.yaml",
+        "scripts/istio-up.ps1",
+        "docs/adr/0008-istio-ambient-l4-authorization.md"
+      ],
+      "verify": "p21",
+      "note": "L4 authorization, no sidecars."
+    },
+    {
+      "name": "gRPC",
+      "area": "API",
+      "phase": "P22",
+      "status": "used",
+      "evidence": [
+        "docs/contracts/proto/rota.proto",
+        "grpc/src/main/java/dev/rota/grpc/SolverGrpcService.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/GrpcProfileTest.java"
+      ],
+      "verify": "p22",
+      "note": "Internal, loopback only."
+    },
+    {
+      "name": "GraphQL",
+      "area": "API",
+      "phase": "P22",
+      "status": "used",
+      "evidence": [
+        "docs/contracts/graphql/rota.graphqls",
+        "bff/src/main/java/dev/rota/bff/RosterGraphQlController.java",
+        "e2e/tests-graphql/graphql.spec.ts"
+      ],
+      "verify": "p22",
+      "note": ""
+    },
+    {
+      "name": "BFF",
+      "area": "API",
+      "phase": "P22",
+      "status": "used",
+      "evidence": [
+        "bff/src/main/java/dev/rota/bff/RosterFanOut.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/BffProfileTest.java",
+        "docs/adr/0009-grpc-internal-graphql-bff-rest-stays.md"
+      ],
+      "verify": "p22",
+      "note": "Virtual-thread fan-out added in P27."
+    },
+    {
+      "name": "LocalStack + AWS SDK (S3)",
+      "area": "Cloud",
+      "phase": "P23",
+      "status": "used",
+      "evidence": [
+        "platform/compose/localstack.yml",
+        "aws/src/main/java/dev/rota/aws/S3ArtifactStore.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/LocalStackArtifactApiTest.java"
+      ],
+      "verify": "p23",
+      "note": "No real AWS account."
+    },
+    {
+      "name": "MinIO",
+      "area": "Cloud",
+      "phase": "P24",
+      "status": "used",
+      "evidence": [
+        "platform/compose/minio.yml",
+        "bootstrap/src/test/java/dev/rota/bootstrap/AwsArtifactApiTest.java",
+        "docs/adr/0011-minio-default-s3-no-account.md"
+      ],
+      "verify": "p24",
+      "note": "Default S3 endpoint."
+    },
+    {
+      "name": "pgvector + local ONNX embeddings (RAG)",
+      "area": "AI",
+      "phase": "P24",
+      "status": "used",
+      "evidence": [
+        "platform/compose/vector.yml",
+        "knowledge/src/main/java/dev/rota/knowledge/PgVectorKnowledgeStore.java",
+        "scripts/fetch-model.ps1",
+        "docs/eval/rag-recall.json"
+      ],
+      "verify": "p24",
+      "note": "Recall@5 gate."
+    },
+    {
+      "name": "Spring AI",
+      "area": "AI",
+      "phase": "P25",
+      "status": "used",
+      "evidence": [
+        "ai/src/main/java/dev/rota/ai/AiService.java",
+        "ai/src/main/java/dev/rota/ai/CassetteChatModel.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/AiApiTest.java"
+      ],
+      "verify": "p25",
+      "note": "Cassette model, no external LLM."
+    },
+    {
+      "name": "MCP server",
+      "area": "AI",
+      "phase": "P25",
+      "status": "used",
+      "evidence": [
+        "ai/src/main/java/dev/rota/ai/RotaMcpTools.java",
+        "bootstrap/src/main/java/dev/rota/bootstrap/McpLoopbackFilter.java"
+      ],
+      "verify": "p25",
+      "note": "Read-only tools, loopback only."
+    },
+    {
+      "name": "Guardrails",
+      "area": "AI",
+      "phase": "P25",
+      "status": "used",
+      "evidence": [
+        "ai/src/main/java/dev/rota/ai/Guardrails.java",
+        "ai/src/test/java/dev/rota/ai/GuardrailsTest.java",
+        "docs/eval/ai-eval.json"
+      ],
+      "verify": "p25",
+      "note": "Fail closed; eval gates."
+    },
+    {
+      "name": "Langfuse",
+      "area": "AI",
+      "phase": "P26",
+      "status": "used",
+      "evidence": [
+        "platform/compose/llmobs.yml",
+        "bootstrap/src/main/java/dev/rota/bootstrap/LlmObsTelemetry.java",
+        "scripts/llm-eval-export.ps1",
+        "docs/adr/0014-llm-observability-self-hosted-langfuse.md"
+      ],
+      "verify": "p26",
+      "note": "Self-hosted."
+    },
+    {
+      "name": "LangSmith",
+      "area": "AI",
+      "phase": "P26",
+      "status": "used",
+      "evidence": [
+        "bootstrap/src/main/java/dev/rota/bootstrap/LangSmithExporter.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/LlmObsTelemetryTest.java"
+      ],
+      "verify": "p26",
+      "note": "Adapter only, off by default; never run against the hosted service."
+    },
+    {
+      "name": "API gateway",
+      "area": "Edge",
+      "phase": "P27",
+      "status": "used",
+      "evidence": [
+        "gateway/src/main/java/dev/rota/gateway/GatewayConfiguration.java",
+        "gateway/src/test/java/dev/rota/gateway/GatewayRouteTest.java",
+        "scripts/run-gateway.ps1"
+      ],
+      "verify": "p27",
+      "note": "Rate limit, size limit, headers, breaker without retry."
+    },
+    {
+      "name": "Anti-corruption layer",
+      "area": "Edge",
+      "phase": "P27",
+      "status": "used",
+      "evidence": [
+        "acl/src/main/java/dev/rota/acl/LegacyHrRosterTranslator.java",
+        "acl/src/test/java/dev/rota/acl/AclContractTest.java",
+        "docs/adr/0016-anti-corruption-layer-legacy-hr.md"
+      ],
+      "verify": "p27",
+      "note": "Legacy model sealed by ArchUnit."
+    },
+    {
+      "name": "Multithreading (virtual threads, bounded pool, ScopedValue)",
+      "area": "Concurrency",
+      "phase": "P27",
+      "status": "used",
+      "evidence": [
+        "application/src/main/java/dev/rota/application/SolverPool.java",
+        "application/src/main/java/dev/rota/application/RequestContext.java",
+        "application/src/test/java/dev/rota/application/SolverPoolTest.java",
+        "bff/src/test/java/dev/rota/bff/RosterFanOutTest.java"
+      ],
+      "verify": "p27",
+      "note": "No preview APIs."
+    },
+    {
+      "name": "Gatling",
+      "area": "Performance",
+      "phase": "P27",
+      "status": "used",
+      "evidence": [
+        "perf/src/test/java/dev/rota/perf/SolveSimulation.java",
+        "scripts/perf-test.ps1",
+        "docs/perf/results.json"
+      ],
+      "verify": "p27",
+      "note": "p95 gate; one machine, not a capacity claim."
+    },
+    {
+      "name": "Chaos drills",
+      "area": "Resilience",
+      "phase": "P27",
+      "status": "used",
+      "evidence": [
+        "scripts/chaos-kafka.ps1",
+        "scripts/chaos-postgres.ps1",
+        "scripts/chaos-duplicates.ps1",
+        "scripts/chaos-retry.ps1"
+      ],
+      "verify": "p27",
+      "note": ""
+    },
+    {
+      "name": "Testcontainers",
+      "area": "Testing",
+      "phase": "P09",
+      "status": "used",
+      "evidence": [
+        "persistence/src/test/java/dev/rota/persistence/PostgresRosterRepositoryTest.java",
+        "bootstrap/src/test/java/dev/rota/bootstrap/ChaosKafkaDownTest.java"
+      ],
+      "verify": "p09",
+      "note": "Real PostgreSQL, Kafka, Redis, ... in tests."
+    },
+    {
+      "name": "JUnit",
+      "area": "Testing",
+      "phase": "P03",
+      "status": "used",
+      "evidence": [
+        "domain/src/test/java/dev/rota/domain/ShiftTest.java",
+        "solver/src/test/java/dev/rota/solver/MiniFixtureSolveTest.java"
+      ],
+      "verify": "p03",
+      "note": ""
+    },
+    {
+      "name": "ArchUnit",
+      "area": "Testing",
+      "phase": "P02",
+      "status": "used",
+      "evidence": [
+        "domain/src/test/java/dev/rota/domain/ArchitectureTest.java",
+        "docs/adr/0017-modular-monolith-enforced-boundaries.md"
+      ],
+      "verify": "p03",
+      "note": "Every module has a boundary test."
+    },
+    {
+      "name": "Next.js / React / TypeScript",
+      "area": "Frontend",
+      "phase": "P07",
+      "status": "used",
+      "evidence": [
+        "web/app/roster-demo.tsx",
+        "web/package.json"
+      ],
+      "verify": "p07",
+      "note": "Demo UI only, never a backend."
+    },
+    {
+      "name": "Playwright",
+      "area": "Testing",
+      "phase": "P08",
+      "status": "used",
+      "evidence": [
+        "e2e/tests/demo.spec.ts",
+        "e2e/playwright.config.ts"
+      ],
+      "verify": "p08",
+      "note": "Real API, real solver, no mocks; demo GIF frames (P28)."
+    },
+    {
+      "name": "Docker Compose",
+      "area": "Delivery",
+      "phase": "P09",
+      "status": "used",
+      "evidence": [
+        "scripts/dev-up.ps1",
+        "scripts/dev-down.ps1"
+      ],
+      "verify": "p09",
+      "note": "Volumes are never removed."
+    },
+    {
+      "name": "Mockito",
+      "area": "Testing",
+      "phase": "-",
+      "status": "not-used",
+      "evidence": [
+        "docs/plan/STACK.md"
+      ],
+      "verify": "",
+      "note": "Listed in STACK.md, not used: tests run against real objects, fixtures and Testcontainers; the few fakes are hand-written (ScriptedChatModel)."
+    },
+    {
+      "name": "Bean Validation",
+      "area": "Backend",
+      "phase": "-",
+      "status": "not-used",
+      "evidence": [
+        "docs/plan/STACK.md",
+        "bootstrap/src/main/java/dev/rota/bootstrap/ApiExceptionHandler.java"
+      ],
+      "verify": "",
+      "note": "Listed in STACK.md, not used: inputs are fixture names validated in the use cases, so REST, gRPC and GraphQL refuse the same input the same way (ADR 0009)."
+    }
+  ]
+}

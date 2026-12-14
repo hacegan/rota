@@ -1,0 +1,10 @@
+{
+  "name": "rota-demo-gif",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dev-only: turns the e2e sick-repair frames into docs/demo/rota-demo.gif (scripts/make-demo-gif.ps1).",
+  "devDependencies": {
+    "gifenc": "1.0.3",
+    "upng-js": "2.1.0"
+  }
+}
