@@ -44,6 +44,9 @@ node_modules/
 test-results/
 playwright-report/
 
+# P28 demo GIF frames (written by e2e, read by scripts/make-demo-gif.ps1); only the GIF is tracked
+docs/demo/frames/
+
 # P18 scan output (may contain findings and paths); only the README is tracked
 docs/security/reports/*
 !docs/security/reports/README.md

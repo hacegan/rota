@@ -8,13 +8,20 @@ import * as path from "node:path";
 //   sick  -> one change, S06#0 E2 -> E3
 
 const SCREENSHOT = path.resolve(__dirname, "..", "..", "docs", "demo", "rota-demo.png");
+// P28: viewport frames of the sick repair, turned into docs/demo/rota-demo.gif by scripts/make-demo-gif.ps1.
+const FRAMES = path.resolve(__dirname, "..", "..", "docs", "demo", "frames");
 
-async function runScenario(page: Page, label: string): Promise<void> {
+type Capture = (name: string) => Promise<void>;
+
+async function runScenario(page: Page, label: string, capture?: Capture): Promise<void> {
   await page.goto("/");
+  await capture?.("01-start");
   await page.getByRole("button", { name: label, exact: true }).click();
+  await capture?.("02-requested");
   // The grid appears only once the solver result has arrived.
   await expect(page.locator("table.week")).toBeVisible();
   await expect(page.locator(".error")).toHaveCount(0);
+  await capture?.("03-repaired");
 }
 
 test("solve mini: grid renders with 14 assigned cells and a feasible score", async ({ page }) => {
@@ -50,7 +57,10 @@ test("solve tight: unassigned seats panel shows reasons", async ({ page }) => {
 });
 
 test("sick repair: changed cells highlighted, change list visible, screenshot", async ({ page }) => {
-  await runScenario(page, "Sick repair");
+  const capture: Capture = async (name) => {
+    await page.screenshot({ path: path.join(FRAMES, `${name}.png`) });
+  };
+  await runScenario(page, "Sick repair", capture);
 
   // Both cells of the move are highlighted: E3 gained S06#0, E2 lost it.
   await expect(page.locator("table.week td.cell.changed")).toHaveCount(2);
@@ -63,6 +73,11 @@ test("sick repair: changed cells highlighted, change list visible, screenshot", 
   await expect(changes).toBeVisible();
   await expect(changes.getByRole("heading")).toHaveText("Changes (1)");
   await expect(changes.getByRole("listitem")).toHaveText(["S06#0: E2 → E3 (reassigned)"]);
+
+  await page.locator("table.week .entry-changed").scrollIntoViewIfNeeded();
+  await capture("04-changed-cell");
+  await changes.scrollIntoViewIfNeeded();
+  await capture("05-changes");
 
   await page.screenshot({ path: SCREENSHOT, fullPage: true });
 });
