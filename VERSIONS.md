@@ -1097,6 +1097,15 @@ cni     version=1.30.9 appVersion=1.30.9 created=2026-12-02T15:06:59.056896037Z
 | `ztunnel` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
 | `cni` | 1.30.9 | 1.30.9 | https://istio-release.storage.googleapis.com/charts/index.yaml |
 
+**Amendment (2026-12-14): helm repository moved.** Istio retired its GCP-hosted release
+infrastructure (charts removed from `istio-release.storage.googleapis.com` on 2026-12-16; access
+already denied during the December scream tests - `403 Forbidden` on `charts/index.yaml`).
+All chart versions are now served from `https://blob.istio.io/istio-release/charts` (verified:
+index lists `base` 1.30.9 and `helm show chart base --repo https://blob.istio.io/istio-release/charts
+--version 1.30.9` succeeds). `scripts/istio-up.ps1` (`$chartRepo`) and the matching needle in
+`scripts/verify_p21.ps1` were updated to the blob URL; chart versions above are unchanged and
+standalone `verify p21` passes (9 OK) against the new repository.
+
 ### curl test image (`curlimages/curl`)
 
 Source URL: https://hub.docker.com/v2/repositories/curlimages/curl/tags?page_size=100&ordering=last_updated

@@ -5,26 +5,62 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 ## Current
 
 - **Phase:** P28 (addendum) - close the two COVERAGE "not used" gaps before v1.0.0: Mockito and Bean
-  Validation
-- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-14, company Claude sandbox). Nothing compiled, run or
-  committed. The earlier P28 showcase run (VERIFIED_NOT_DONE, entry below) does not cover these files, so
-  P28 needs a new local verify. UNVERIFIED items: `.agent/QUESTIONS.md` P28 M1-M3.
-- **Before this:** P28 showcase verified, not DONE (`a4d7656`). P27 DONE (`9b86c39`).
+  Validation; full regression (verify-all)
+- **Status:** **STOPPED_BY_USER_HANDOFF_TO_OPUS** (2026-12-14, local Windows `role: local`).
+  Standalone `verify p28` passed (exit 0, 14 OK incl. mockito+validation). Full `verify-all` was
+  stopped at the user's request during attempt 3, phase p13 (~19:01; attempt-3 p01-p12 all
+  passed). Attempt history: (1) shell died at p05; (2) 4 h shell timeout at p26, with a genuine
+  p21 FAIL (Istio GCP chart repo 403) - fixed mechanically (blob.istio.io) and standalone p21
+  re-verified green (9 OK); (3) stopped by user at p13. P28 is **not DONE**. See
+  "P28 verify-all stopped by user" below.
+- **Before this:** P28 addendum code merged (`2395bca`, PR #11). P28 showcase verified, not DONE
+  (`a4d7656`). P27 DONE (`9b86c39`).
 - **Updated:** 2026-12-14
-- **Files changed:** `application/pom.xml` (mockito-core + mockito-junit-jupiter, test scope, Boot-managed),
-  new `application/src/test/java/dev/rota/application/UseCaseInteractionTest.java`, new
-  `saga/src/test/java/dev/rota/saga/PublishRepairSagaTest.java`; `bootstrap/pom.xml`
-  (spring-boot-starter-validation), new `bootstrap/src/main/java/dev/rota/bootstrap/RequestConstraints.java`,
-  `RosterController`, `JobsController`, `SagaController`, `KnowledgeController`, `AiController`,
-  `ApiExceptionHandler` (one 400 invalid_parameter for params and bodies), new
-  `bootstrap/src/test/java/dev/rota/bootstrap/RequestValidationTest.java` and `RequestBodyConstraintsTest.java`;
-  `docs/contracts/openapi/rota.yaml`; `docs/coverage.json` + `docs/COVERAGE.md` (both rows used, P28);
-  `docs/adr/0018-what-this-project-does-not-do.md` (item 11); `CHANGELOG.md`; `scripts/verify_p28.ps1`
-  (checks `mockito`, `validation`); `.agent/QUESTIONS.md`, `.agent/HANDOFF.md`, this file.
-  Solver, fixtures, existing tests and existing checks unchanged.
-- **Verify command (local):** `.agent/HANDOFF.md` (p28, p06, p08, p23, p25, p15).
-- **Next action:** Samet commits on a branch and opens a PR; local Windows runs the HANDOFF steps. Do not
-  mark P28 DONE before they pass.
+- **Files changed (local, uncommitted until WIP commit):** `scripts/istio-up.ps1` (chart repo ->
+  blob.istio.io), `scripts/verify_p21.ps1` (matching needle), `VERSIONS.md` (P21 amendment note),
+  this file. No gates/assertions weakened; perf ceilings and coverage checks unchanged.
+- **Verify evidence (exact):**
+  - pre-run: obs2/quality/llmobs stopped (all exit 0, already down), no kind, 139 volumes;
+  - `verify p28` standalone -> **exit 0** (14 OK; `.agent/verify_p28.out.txt` + `.exit.txt` = 0);
+  - verify-all attempt 2 per-phase: p01-p20, p22-p25 **passed**; p21 **FAILED** (4 OK, 5 FAIL -
+    `istio-release.storage.googleapis.com/charts/index.yaml 403 Forbidden` on helm install base
+    1.30.9; mesh/argocd/allowed/denied skipped); p26 in progress at 4 h timeout kill.
+  - standalone `verify p21` after blob fix -> **exit 0** (9 OK; kind deleted by its down check;
+    `.agent/verify_p21.out.txt` + `.exit.txt` = 0);
+  - verify-all attempt 3 (stopped by user at p13): p01 (4 OK), p02 (4), p03 (4), p04 (4),
+    p05 (4), p06 (5), p07 (6), p08 (10), p09 (11), p10 (13), p11 (12), p12 (14) all passed;
+    p13 killed mid-suite. Per-phase logs: `.agent/verify-all/p*.out.txt`; attempt-2 capture
+    `.agent/verify_all_run_attempt2.out.txt`, attempt-1 `.agent/verify_all_run_attempt1.out.txt`.
+    `docs/verify-all.json/.md` were NOT written (written only at full-run end).
+- **Next action (Opus/local):** finish a full `verify-all` run in a >5 h window (each full-suite
+  phase ~10 min on this 16 GB machine; 28 phases; shell timeout must exceed the run - the 4 h
+  timeout was too short, 6 h was in use when stopped). On every phase zero: mark P28 DONE, commit
+  `chore: full regression green, coverage complete [P28]` incl. generated docs/verify-all.json/.md.
+  At handoff: stacks stopped, 0 containers, no kind, 141 volumes kept.
+
+## P28 verify-all stopped by user (2026-12-14, local Windows `role: local`)
+
+Brief: stop obs2/quality/llmobs (all exit 0, already down; volumes kept; no kind), run
+`verify p28` then `verify-all` in full. p28 standalone passed (exit 0, 14 OK).
+
+- **Attempt 1:** background shell died (`Shell.NotFoundError`) during p05. p01-p04 had passed.
+  No orphan survived. Partial capture `.agent/verify_all_run_attempt1.out.txt`.
+- **Attempt 2 (4 h shell timeout):** p01-p20 passed, **p21 FAILED** (`up` helm install base 1.30.9:
+  `istio-release.storage.googleapis.com/charts/index.yaml : 403 Forbidden` ->
+  mesh/argocd/allowed/denied skipped; static/tools/render/down OK), p22-p25 passed, killed by the
+  4 h timeout during p26 (orphaned Maven/surefire JVMs verified repo-owned and terminated; Ryuk
+  reaped containers). Root cause of p21: Istio retired GCP chart hosting (scream tests from
+  2026-12-08, removal 2026-12-16); charts moved to `https://blob.istio.io/istio-release/charts`.
+  Mechanical fix: `istio-up.ps1` `$chartRepo` + `verify_p21.ps1` needle -> blob URL, VERSIONS.md
+  P21 amendment note. Standalone `verify p21` then passed **9 OK** (kind up/down, denied-SA test
+  ran for real).
+- **Attempt 3 (6 h timeout set):** stopped at user's request at ~19:01 during p13 (healthy
+  progress; p01-p12 passed, ~10 min/phase). Remaining p13-p28 estimated 2.5-3 h. Tree terminated
+  (verified command lines only), stacks stopped, 0 containers, no kind, 141 volumes kept.
+  `docs/verify-all.json/.md` not written (only written at full-run end).
+
+**P28 is NOT DONE.** Opus/local next step is one full `verify-all` run in a >5 h window on this
+tree (blob fix included), then DONE + `chore: full regression green, coverage complete [P28]`.
 
 ## P28 showcase verified, not DONE (2026-12-14, local Windows `role: local`)
 
