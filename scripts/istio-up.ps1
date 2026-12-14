@@ -8,7 +8,7 @@
      scripts/k8s-up.ps1 first). Every helm and kubectl call is pinned to context kind-rota.
   2. Pins from VERSIONS.md: the Istio charts base, istiod, cni and ztunnel. All four must be the same
      GA version (X.Y.Z); nothing is hardcoded here.
-  3. helm upgrade --install from https://istio-release.storage.googleapis.com/charts (no `helm repo add`,
+  3. helm upgrade --install from https://blob.istio.io/istio-release/charts (no `helm repo add`,
      repo-local Helm config + cache like k8s-up.ps1), namespace istio-system, in the order of the Istio
      ambient Helm guide: base -> istiod (profile ambient) -> cni (profile ambient) -> ztunnel.
      Ambient only: no sidecar injector is used, and no namespace is labelled for sidecar injection.
@@ -34,7 +34,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $ctx = 'kind-rota'
 $istioNamespace = 'istio-system'
 $appNamespace = 'rota'
-$chartRepo = 'https://istio-release.storage.googleapis.com/charts'
+$chartRepo = 'https://blob.istio.io/istio-release/charts'
 
 function Stop-WithError {
     param([string]$Message, [int]$Code = 1)

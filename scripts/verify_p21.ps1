@@ -185,7 +185,7 @@ $curlTag = Get-VersionsValue 'curlimages/curl'
 if (-not $curlTag -or $curlTag -notmatch '^\d+\.\d+\.\d+$') { $problems += "VERSIONS.md has no GA curlimages/curl row ('$curlTag')" }
 
 $istioUp = Get-FileText 'scripts/istio-up.ps1'
-foreach ($needle in @("@('base', 'istiod', 'cni', 'ztunnel')", 'Get-VersionsValue $name', "--repo', `$chartRepo", "'https://istio-release.storage.googleapis.com/charts'",
+foreach ($needle in @("@('base', 'istiod', 'cni', 'ztunnel')", 'Get-VersionsValue $name', "--repo', `$chartRepo", "'https://blob.istio.io/istio-release/charts'",
         "'profile=ambient'", 'HELM_REPOSITORY_CACHE', "'target/helm/repository'", "'--kube-context', `$ctx", 'istio.io/dataplane-mode=ambient',
         'daemonset/ztunnel', 'daemonset/istio-cni-node', 'deployment/istiod')) {
     if (-not $istioUp.Contains($needle)) { $problems += "istio-up.ps1 lacks $needle" }
