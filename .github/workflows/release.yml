@@ -2,6 +2,8 @@
 # sandbox (it cannot write .github/); local moves it with `git mv` (.agent/HANDOFF.md).
 # On a v* tag: build the API image from the repo-root Dockerfile, push it to ghcr.io with GITHUB_TOKEN,
 # sign it keyless with cosign (GitHub OIDC) and attach the Java CycloneDX SBOM as a signed attestation.
+# P28: then create the GitHub Release with the tag's CHANGELOG.md section as notes and both SBOMs (Java +
+# web) attached. Only that job can write contents; the image job keeps packages + id-token.
 # Actions pinned by the commit SHAs in VERSIONS.md. GitHub-hosted runner only.
 name: release
 
@@ -18,6 +20,8 @@ concurrency:
 env:
   # VERSIONS.md: Eclipse Temurin 27 JDK (x64 Linux) 27.0.1+100000004
   JAVA_VERSION: '27.0.1'
+  # same as ci.yml (QUESTIONS.md P19 U2): Node major of the local verify, for the web SBOM
+  NODE_VERSION: '26'
 
 defaults:
   run:
@@ -41,10 +45,17 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
       - name: Build the jar (scripts/build.ps1)
         run: pwsh -NoProfile -File scripts/build.ps1
-      - name: Java SBOM (CycloneDX)
-        run: pwsh -NoProfile -File scripts/security-scan.ps1 -Only sbom-java
+      - name: CycloneDX SBOMs (Java + web)
+        run: |
+          ./scripts/security-scan.ps1 -Only sbom-java, sbom-web
+          exit $LASTEXITCODE
       - name: Image name (ghcr.io needs lower case)
         id: meta
         run: |
@@ -79,5 +90,50 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-sbom
-          path: docs/security/reports/sbom-java.json
+          path: |
+            docs/security/reports/sbom-java.json
+            docs/security/reports/sbom-web.json
+          if-no-files-found: error
           retention-days: 90
+
+  github-release:
+    name: github-release
+    needs: release-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $heading = '## [' + ($env:TAG -replace '^v', '') + ']'
+          $notes = @()
+          $inSection = $false
+          foreach ($line in Get-Content CHANGELOG.md) {
+            if ($line.StartsWith('## [')) { $inSection = $line.StartsWith($heading); continue }
+            if ($inSection) { $notes += $line }
+          }
+          if ($notes.Count -eq 0) { Write-Host "CHANGELOG.md has no section $heading"; exit 1 }
+          $notes | Set-Content release-notes.md
+          exit 0
+      - name: SBOMs from the release-image job (gh run download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name release-sbom --dir sboms
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($f in 'sboms/sbom-java.json', 'sboms/sbom-web.json') { if (-not (Test-Path $f)) { Write-Host "$f missing"; exit 1 } }
+          exit 0
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "Rota $env:TAG" --notes-file release-notes.md sboms/sbom-java.json sboms/sbom-web.json
+          exit $LASTEXITCODE
