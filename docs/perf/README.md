@@ -2,7 +2,9 @@
 
 `scripts/perf-test.ps1` starts the API (bootstrap jar, profile `resilience`, solver pool of 2 platform
 threads, in-memory store) on 127.0.0.1:8080, runs three Gatling simulations (`perf/`), and writes
-`docs/perf/results.json` with p50, p95, throughput, request counts and the gate result per path.
+`target/perf/results.json` (gitignored build output) with p50, p95, throughput, request counts and
+the gate result per path. The committed `docs/perf/results.json` is the curated reference copy,
+refreshed only by deliberately copying a generated result over it.
 
 | Path | Request | Load | p95 target |
 | --- | --- | --- | --- |

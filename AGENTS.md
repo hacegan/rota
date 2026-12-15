@@ -37,6 +37,11 @@ Rules for AI agents working in this repository (project **Rota**, a shift schedu
    byte size. Never claim a file was written without reading it back.
 9. **Scanner reports are CI artifacts.** Never `git add -f` a generated scanner report. Reports are
    CI artifacts. Allowlists must be narrow and justified (ADR 0006).
+10. **Perf artifact policy (option B).** `scripts/perf-test.ps1` writes measurements to
+   `target/perf/results.json` (gitignored build output, never committed), so a perf run leaves the tree
+   clean. `docs/perf/results.json` is a curated committed reference copy: refresh it only by deliberately
+   copying a generated result over it in its own commit. `scripts/verify_p27.ps1` gates on the fresh
+   `target/perf/results.json` written by its own run.
 
 ## Workflow
 
