@@ -41,6 +41,12 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
     unchanged. Pre-rewrite SHAs cited in entries below (e.g. `2ef308d`, `c996fc1`, `b84feb8`) no longer
     exist on the remote - same trees, new SHAs. Annotated `v0.1.0` tagger metadata unchanged (commits
     were in scope).
+  - **Second rewrite (Samet instruction):** strip Claude co-author trailers from commit messages
+    (`Co-Authored-By: Claude...` + `Claude-Session:` lines; verified by grep only P13 had them) via
+    `git filter-branch --msg-filter`, so GitHub stats/contributors no longer lists `claude` (stats
+    showed claude=1, hacegan=120 non-merge). `anatoliadev` was already absent from both the
+    contributors API (only hacegan, 133) and stats - remaining UI traces are cache. Trees and subjects
+    unchanged; protection relaxed/restored around the force push exactly as above.
 - **Before this:** `192b8ba` (P28 verify-all handoff), PR #11 merged (`2395bca`).
 - **Updated:** 2026-12-15
 - **Files changed:** `scripts/verify-all.ps1` (rewrite: -Resume, -Fresh, -From, -Only, -Group,
@@ -55,11 +61,10 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
   amendment is kept as written.
 - **Verify command (local):** `.agent/HANDOFF.md` (p28 first, then verify-all -Background, watched with
   verify-status).
-- **Next action:** execute the authorized rewrite: commit this STATE entry locally (author already
-  `hacegan`) -> save pre-rewrite HEAD/tree under `target/` -> filter-branch rewrite -> verify tree +
-  identities -> relax protection -> `git push --force --all` + `--force --tags` -> restore protection
-  (`enforce_admins=true`, `allow_force_pushes=false`, 8 strict checks intact) -> fetch + verify remote
-  -> cleanup `refs/original` + gc.
+- **Next action:** commit this entry -> save HEAD/tree baseline under `target/` -> msg-filter rewrite
+  -> verify tree/subjects/identities + no claude/anatolia strings in messages -> relax protection ->
+  force push `--all --tags` -> restore protection -> fetch/verify remote + GitHub stats -> cleanup
+  `refs/original` + gc.
 
 ## P28 verify-all stopped by user (2026-12-14, local Windows `role: local`)
 
