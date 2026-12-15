@@ -30,8 +30,9 @@ Istio is installed in **ambient** mode with Helm, in the order of the ambient He
 3. `cni` (profile `ambient`);
 4. `ztunnel`.
 
-All four charts come from `https://istio-release.storage.googleapis.com/charts` at the single GA version
-in VERSIONS.md (1.30.9). `scripts/istio-up.ps1` installs them; `scripts/k8s-up.ps1 -Istio` runs it right
+All four charts come from `https://blob.istio.io/istio-release/charts` at the single GA version in
+VERSIONS.md (1.30.9). (Until 2026-12-14 this read `https://istio-release.storage.googleapis.com/charts`,
+which Istio retired; see the amendment below and ADR 0019.) `scripts/istio-up.ps1` installs them; `scripts/k8s-up.ps1 -Istio` runs it right
 after the kind cluster and before Argo CD.
 
 Namespace `rota` is labelled `istio.io/dataplane-mode=ambient`. It is **never** labelled
@@ -136,3 +137,12 @@ ingress → API), come with P22.
   `.agent/QUESTIONS.md` P21 M1–M12.
 - **P22 builds on this:** a web image, ingress, PeerAuthentication STRICT for the namespace, and
   ALLOW policies for the real callers.
+
+## Amendment (2026-12-15): chart repository moved
+
+The Helm chart repository named in the Decision was retired by the Istio project.
+`istio-release.storage.googleapis.com` answered `403 Forbidden` on `charts/index.yaml` during the
+December 2026 shutdown tests, and the charts are removed there on 2026-12-16. The same chart versions are
+served from `https://blob.istio.io/istio-release/charts`. Only the repository URL changed: the charts, the
+version (1.30.9), the ambient install order and every check in `verify_p21` stay as decided above. The
+details, the evidence and what the move teaches about remote inputs are in ADR 0019.

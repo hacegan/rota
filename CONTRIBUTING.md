@@ -41,6 +41,35 @@ always kept. Copy `.env.example` to `.env` first, and never commit `.env`.
 A roadmap phase is checked with its verifier, for example `pwsh -NoProfile -File scripts/verify.ps1 p19`.
 `verify.ps1` lists the supported phases.
 
+## Reproduce every claim (verify-all)
+
+`scripts/verify-all.ps1` runs every registered phase verifier in order. A full run takes hours (most
+phases run the whole test suite), so start it detached and check on it instead of keeping a shell open:
+
+```powershell
+pwsh -NoProfile -File scripts/verify-all.ps1 -Background          # start; returns at once
+pwsh -NoProfile -File scripts/verify-status.ps1                   # table, running phase + elapsed, log tail
+pwsh -NoProfile -File scripts/verify-all.ps1 -Resume -Background  # continue an interrupted run
+```
+
+- **State after every phase:** `docs/verify-all.json` and `docs/verify-all.md` are rewritten atomically
+  after each phase, so a killed run loses at most the phase it was in. `target/verify-all.log` has one
+  timestamped line per step; each phase's output is in `.agent/verify-all/<phase>.out.txt`.
+- **Status per phase:** `FRESH` (ran green now), `CACHED` (not run: a green proof with an identical cache
+  key exists; the table shows the commit and time it was proven at), `FAIL`, `PENDING`.
+- **Cache:** `scripts/verify-manifest.json` lists, per phase, the paths it depends on. The key is the
+  content of those files, every path the phase's verify script names, the verify script itself, the global
+  inputs (`VERSIONS.md`, root `pom.xml`, `scripts/env.ps1`, `scripts/verify.ps1`, `.github/workflows/`) and
+  the JDK, Node and Docker versions. p18-p21 declare no paths and always run (scanner databases, clusters
+  and remote chart repositories change without a commit; ADR 0019). Proofs are kept per machine in
+  `target/verify-cache.json`. `-Fresh` ignores them and runs everything.
+- **Selection:** `-Only p08,p27`, `-From p13`, `-Group core|platform|ai|all`. `-ContinueOnFailure` is on
+  by default (the exit code is still 1 if any phase failed); `-ContinueOnFailure:$false` stops at the first
+  failure.
+- Between phases the compose stacks are stopped with `scripts/dev-down.ps1 -Stack all`; volumes are always
+  kept, and no cluster is touched except by the p20/p21 verifiers themselves. One run at a time
+  (`target/verify-all.lock`).
+
 ## Reproduce CI
 
 Every job in `.github/workflows/ci.yml` calls the same script you can run locally. The same commands

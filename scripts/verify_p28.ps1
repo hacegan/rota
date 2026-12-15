@@ -113,7 +113,8 @@ Write-Host ''
 $p28Files = @('README.md', 'CHANGELOG.md', 'docs/COVERAGE.md', 'docs/coverage.json', 'docs/interview.md', 'docs/architecture.md',
     'docs/DEMO.md', 'docs/adr/0018-what-this-project-does-not-do.md', 'scripts/check-coverage.ps1', 'scripts/make-demo-gif.ps1',
     'scripts/demo-gif/package.json', 'scripts/demo-gif/make-gif.cjs', 'scripts/verify-all.ps1', 'scripts/verify_p28.ps1',
-    '.github/workflows/release.yml', 'e2e/tests/demo.spec.ts')
+    '.github/workflows/release.yml', 'e2e/tests/demo.spec.ts', 'scripts/verify-status.ps1', 'scripts/verify-manifest.json',
+    'docs/adr/0019-istio-chart-repository-moved.md')
 
 # --- layout ---
 $problems = @()
@@ -245,7 +246,25 @@ foreach ($needle in @("'verify.ps1'", 'dev-down.ps1', "-Stack all", 'docs/verify
     if (-not $all.Contains($needle)) { $problems += "verify-all.ps1 lacks $needle" }
 }
 if ($all -match '(?i)\s-v\b|--volumes|volume\s+rm|system\s+prune|k8s-down|kind\s+delete') { $problems += 'verify-all.ps1 removes volumes or clusters' }
-Add-Check 'verify-all' $problems 'registry-driven, stops stacks, keeps volumes, writes json + md'
+foreach ($needle in @('FRESH', 'CACHED', 'FAIL', 'PENDING', 'Write-Atomic', 'target/verify-all.log', 'verify-manifest.json')) {
+    if (-not $all.Contains($needle)) { $problems += "verify-all.ps1 lacks $needle" }
+}
+# Every registered phase is declared in the cache manifest; p18-p21 (external inputs) are never cached.
+$registry = @([regex]::Matches((Get-FileText 'scripts/verify.ps1'), "(?m)^\s*(p\d{2})\s*=\s*'scripts/verify_p\d{2}\.ps1'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+$manifestText = Get-FileText 'scripts/verify-manifest.json'
+if (-not $manifestText) { $problems += 'scripts/verify-manifest.json missing' }
+else {
+    $manifestPhases = (ConvertFrom-Json $manifestText).phases
+    $declared = @($manifestPhases.PSObject.Properties.Name | Sort-Object)
+    if (($declared -join ',') -ne ($registry -join ',')) { $problems += "verify-manifest.json phases [$($declared -join ',')] differ from the registry [$($registry -join ',')]" }
+    foreach ($phase in 'p18', 'p19', 'p20', 'p21') {
+        if (@($manifestPhases.$phase.paths).Count -ne 0) { $problems += "$phase must declare no paths (never cached)" }
+    }
+}
+$status = ((Get-FileText 'scripts/verify-status.ps1') -replace '(?s)<#.*?#>', '' -split '\r?\n' | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
+if (-not $status) { $problems += 'scripts/verify-status.ps1 missing' }
+elseif ($status -match '(?i)\bdocker\b|mvnw|Invoke-Mvnw|\bgit\b|dev-up\.ps1|\bkind\b') { $problems += 'verify-status.ps1 must start nothing (no docker, git, Maven, stacks or clusters)' }
+Add-Check 'verify-all' $problems 'registry-driven, manifest covers every phase, p18-p21 never cached, stops stacks, keeps volumes, state after every phase'
 
 # --- adr ---
 $problems = @()

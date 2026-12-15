@@ -4,39 +4,26 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 ## Current
 
-- **Phase:** P28 (addendum) - close the two COVERAGE "not used" gaps before v1.0.0: Mockito and Bean
-  Validation; full regression (verify-all)
-- **Status:** **STOPPED_BY_USER_HANDOFF_TO_OPUS** (2026-12-14, local Windows `role: local`).
-  Standalone `verify p28` passed (exit 0, 14 OK incl. mockito+validation). Full `verify-all` was
-  stopped at the user's request during attempt 3, phase p13 (~19:01; attempt-3 p01-p12 all
-  passed). Attempt history: (1) shell died at p05; (2) 4 h shell timeout at p26, with a genuine
-  p21 FAIL (Istio GCP chart repo 403) - fixed mechanically (blob.istio.io) and standalone p21
-  re-verified green (9 OK); (3) stopped by user at p13. P28 is **not DONE**. See
-  "P28 verify-all stopped by user" below.
-- **Before this:** P28 addendum code merged (`2395bca`, PR #11). P28 showcase verified, not DONE
-  (`a4d7656`). P27 DONE (`9b86c39`).
-- **Updated:** 2026-12-14
-- **Files changed (local, uncommitted until WIP commit):** `scripts/istio-up.ps1` (chart repo ->
-  blob.istio.io), `scripts/verify_p21.ps1` (matching needle), `VERSIONS.md` (P21 amendment note),
-  this file. No gates/assertions weakened; perf ceilings and coverage checks unchanged.
-- **Verify evidence (exact):**
-  - pre-run: obs2/quality/llmobs stopped (all exit 0, already down), no kind, 139 volumes;
-  - `verify p28` standalone -> **exit 0** (14 OK; `.agent/verify_p28.out.txt` + `.exit.txt` = 0);
-  - verify-all attempt 2 per-phase: p01-p20, p22-p25 **passed**; p21 **FAILED** (4 OK, 5 FAIL -
-    `istio-release.storage.googleapis.com/charts/index.yaml 403 Forbidden` on helm install base
-    1.30.9; mesh/argocd/allowed/denied skipped); p26 in progress at 4 h timeout kill.
-  - standalone `verify p21` after blob fix -> **exit 0** (9 OK; kind deleted by its down check;
-    `.agent/verify_p21.out.txt` + `.exit.txt` = 0);
-  - verify-all attempt 3 (stopped by user at p13): p01 (4 OK), p02 (4), p03 (4), p04 (4),
-    p05 (4), p06 (5), p07 (6), p08 (10), p09 (11), p10 (13), p11 (12), p12 (14) all passed;
-    p13 killed mid-suite. Per-phase logs: `.agent/verify-all/p*.out.txt`; attempt-2 capture
-    `.agent/verify_all_run_attempt2.out.txt`, attempt-1 `.agent/verify_all_run_attempt1.out.txt`.
-    `docs/verify-all.json/.md` were NOT written (written only at full-run end).
-- **Next action (Opus/local):** finish a full `verify-all` run in a >5 h window (each full-suite
-  phase ~10 min on this 16 GB machine; 28 phases; shell timeout must exceed the run - the 4 h
-  timeout was too short, 6 h was in use when stopped). On every phase zero: mark P28 DONE, commit
-  `chore: full regression green, coverage complete [P28]` incl. generated docs/verify-all.json/.md.
-  At handoff: stacks stopped, 0 containers, no kind, 141 volumes kept.
+- **Phase:** P28 (addendum) - verify-all tooling: resumable, observable, cached honestly; Istio chart
+  repository move documented
+- **Status:** **CODE_WRITTEN_UNVERIFIED** (2026-12-15, company Claude sandbox). Nothing compiled, run or
+  committed. Previous state STOPPED_BY_USER_HANDOFF_TO_OPUS (entry below): the full regression has not
+  completed; P28 is **not DONE**. UNVERIFIED items: `.agent/QUESTIONS.md` P28 V1-V4.
+- **Before this:** `192b8ba` (P28 verify-all handoff), PR #11 merged (`2395bca`).
+- **Updated:** 2026-12-15
+- **Files changed:** `scripts/verify-all.ps1` (rewrite: -Resume, -Fresh, -From, -Only, -Group,
+  -ContinueOnFailure default on, -Background; atomic docs/verify-all.json/.md after every phase;
+  target/verify-all.log; [n/total] progress; FRESH/CACHED/FAIL/PENDING; lock), new
+  `scripts/verify-manifest.json` (groups + per-phase path globs; p18-p21 never cached), new
+  `scripts/verify-status.ps1`, new `docs/adr/0019-istio-chart-repository-moved.md`, ADR 0008 (URL +
+  amendment), `docs/plan/ROADMAP.md` (P21 URL note), `scripts/verify_p28.ps1` (verify-all check extended:
+  manifest = registry, p18-p21 never cached, verify-status starts nothing; three files added to layout),
+  `CONTRIBUTING.md`, `docs/DEMO.md`, `README.md` (verify-all sentence), `.agent/QUESTIONS.md`,
+  `.agent/HANDOFF.md`, this file. No verifier, gate or assertion of any phase changed; the VERSIONS.md P21
+  amendment is kept as written.
+- **Verify command (local):** `.agent/HANDOFF.md` (p28 first, then verify-all -Background, watched with
+  verify-status).
+- **Next action:** Samet commits on a branch and opens a PR; local Windows runs the HANDOFF steps.
 
 ## P28 verify-all stopped by user (2026-12-14, local Windows `role: local`)
 

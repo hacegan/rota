@@ -1959,3 +1959,30 @@ Nothing below was compiled, run or rendered. UNVERIFIED items need the local run
 - **N1 (pre-existing, not changed):** `docs/contracts/openapi/rota.yaml` line with
   ``description: One line per employee, `<employeeId>: <why not>`.`` is not strict YAML (": " in a plain
   scalar); PyYAML rejects the file there. Quote it in a later contract fix if a strict parser is added.
+
+### P28 addendum: verify-all tooling (company Claude sandbox, 2026-12-15)
+
+- **V1 UNVERIFIED:** `-Background` uses `Start-Process` (hidden window on Windows, output to
+  `target/verify-all.console.log`). If the agent shell kills its whole process tree (Windows job object)
+  the detached run may still die with it; then start it from an ordinary PowerShell window. The state is
+  written after every phase, so `-Resume` continues from there either way.
+- **V2 UNVERIFIED:** PowerShell 7 `ConvertFrom-Json` turns ISO timestamps into `[datetime]`; both scripts
+  convert them back to UTC text (`ConvertTo-UtcText`). Check that a resumed run keeps the same
+  `provenAt` text.
+- **V3 UNVERIFIED:** `[System.IO.File]::Move(src, dst, overwrite)` over a file that `verify-status.ps1` is
+  reading; the writer retries 10 x 200 ms on IOException.
+- **V4 UNVERIFIED:** the toolchain fingerprint runs `scripts/env.ps1` in a child pwsh and keeps only its
+  `java -version` lines (plus `node --version` and the Docker server version). Only its hash is written to
+  `docs/verify-all.json`, never the JDK path.
+- **D9 Decision: what CACHED means.** Key = SHA-256 over the content of every file matched by the phase's
+  manifest globs, plus every repository path its verify script names literally (safety net), plus the
+  verify script, plus the global inputs (VERSIONS.md, root pom.xml, scripts/env.ps1, scripts/verify.ps1,
+  .github/workflows/**) and the toolchain fingerprint. Generated evidence files (`outputs` in the manifest:
+  docs/verify-all.*, docs/perf/results.json, the demo screenshot, docs/eval/*.json, scanner reports) are
+  not inputs. Proofs are machine-local (`target/verify-cache.json`); a failure removes the proof for its
+  key. External inputs that are not files (Docker images by tag, Maven/npm registries, the embedding model
+  download) are covered only through pins in VERSIONS.md (global) and the lockfiles.
+- **D10 Decision: never cached:** p18 (Trivy/gitleaks databases), p19 (Sonar/ZAP/scanners/actionlint),
+  p20 (live cluster, Argo CD, Helm), p21 (remote chart repository; ADR 0019). They declare no paths.
+- **D11 Decision: -Resume** keeps a green record only when it was made on the current HEAD and the same
+  working-tree hash (outputs excluded); the label stays as recorded (FRESH or CACHED).

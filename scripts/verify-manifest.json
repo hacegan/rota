@@ -1,0 +1,85 @@
+{
+  "description": "Cache manifest for scripts/verify-all.ps1. Per phase: group, and the repository path globs the verifier depends on. Cache key = SHA-256 over the content of every file matched by those globs, plus every repository path the phase's verify script names literally, plus the verify script itself, plus the global inputs and the toolchain fingerprint. A phase with an empty 'paths' list is never cached. Globs: '*' within one folder, '**' across folders, '!' excludes, '@name' expands a set.",
+  "global": [
+    "VERSIONS.md",
+    "pom.xml",
+    "scripts/env.ps1",
+    "scripts/verify.ps1",
+    ".github/workflows/**"
+  ],
+  "outputs": [
+    "docs/verify-all.json",
+    "docs/verify-all.md",
+    "docs/perf/results.json",
+    "docs/demo/rota-demo.png",
+    "docs/demo/frames/**",
+    "docs/eval/ai-eval.json",
+    "docs/eval/rag-recall.json",
+    "docs/security/reports/**"
+  ],
+  "sets": {
+    "java": [
+      "*/pom.xml",
+      "*/src/**",
+      ".mvn/**",
+      "mvnw",
+      "mvnw.cmd",
+      "fixtures/**",
+      "docs/contracts/**",
+      "docs/eval/**",
+      "deploy/**",
+      "platform/**",
+      ".env.example",
+      "Dockerfile",
+      ".dockerignore"
+    ],
+    "scripts": [
+      "scripts/**",
+      "!scripts/verify-all.ps1",
+      "!scripts/verify-status.ps1",
+      "!scripts/verify-manifest.json",
+      "!scripts/demo-gif/**"
+    ],
+    "web": [
+      "web/**",
+      "e2e/**"
+    ],
+    "docs": [
+      "docs/**",
+      "*.md",
+      "LICENSE",
+      ".gitignore",
+      ".gitattributes"
+    ]
+  },
+  "phases": {
+    "p01": { "group": "core", "paths": ["docs/domain/**", "fixtures/**"] },
+    "p02": { "group": "core", "paths": ["@java", "@scripts"] },
+    "p03": { "group": "core", "paths": ["@java", "@scripts"] },
+    "p04": { "group": "core", "paths": ["@java", "@scripts", "docs/design/**"] },
+    "p05": { "group": "core", "paths": ["@java", "@scripts", "docs/design/**"] },
+    "p06": { "group": "core", "paths": ["@java", "@scripts"] },
+    "p07": { "group": "core", "paths": ["@java", "@web", "@scripts"] },
+    "p08": { "group": "core", "paths": ["@java", "@web", "@scripts"] },
+    "p09": { "group": "core", "paths": ["@java", "@scripts", ".gitignore"] },
+    "p10": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p11": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p12": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p13": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p14": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p15": { "group": "core", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p16": { "group": "platform", "paths": ["@java", "@scripts", "docs/obs/**", "docs/adr/**"] },
+    "p17": { "group": "platform", "paths": ["@java", "@scripts", "docs/obs/**", "docs/adr/**"] },
+    "p18": { "group": "platform", "paths": [], "why": "never cached: Trivy and gitleaks results change with their vulnerability databases and rules, not with the repository" },
+    "p19": { "group": "platform", "paths": [], "why": "never cached: CI gates (Sonar, ZAP, scanners, actionlint) depend on external services and databases" },
+    "p20": { "group": "platform", "paths": [], "why": "never cached: a live kind cluster, Argo CD and Helm charts fetched from the network" },
+    "p21": { "group": "platform", "paths": [], "why": "never cached: Istio charts come from a remote chart repository (the 2026-12 storage.googleapis.com retirement broke a green p21 without any repository change)" },
+    "p22": { "group": "core", "paths": ["@java", "@scripts", "@web", "docs/adr/**"] },
+    "p23": { "group": "platform", "paths": ["@java", "@web", "@scripts", "docs/adr/**"] },
+    "p24": { "group": "ai", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p25": { "group": "ai", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p26": { "group": "ai", "paths": ["@java", "@scripts", "docs/adr/**"] },
+    "p27": { "group": "platform", "paths": ["@java", "@scripts", "docs/adr/**", "docs/HARD-PROBLEMS.md", "docs/perf/**"] },
+    "p28": { "group": "core", "paths": ["@java", "@web", "@scripts", "@docs", ".github/**", "scripts/verify-all.ps1", "scripts/verify-status.ps1", "scripts/verify-manifest.json", "scripts/demo-gif/**"] }
+  }
+}
