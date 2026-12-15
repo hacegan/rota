@@ -46,8 +46,9 @@ npm run dev                                 # demo UI on http://localhost:3000
 Open the UI and press **Sick repair**. To reproduce the GIF above, see [docs/DEMO.md](docs/DEMO.md).
 
 Everything else (PostgreSQL, Kafka, Elasticsearch, observability stacks, a kind cluster with Argo CD
-and Istio) is opt-in. `pwsh -NoProfile -File scripts/verify-all.ps1` runs every phase's verifier in
-order and reproduces every claim in this repository; that needs Docker and was run on a 32 GB laptop.
+and Istio) is opt-in. `pwsh -NoProfile -File scripts/verify-all.ps1 -Background` runs every phase's
+verifier in order and reproduces every claim in this repository; `scripts/verify-status.ps1` shows where it
+is. That needs Docker, takes hours, and was sized on a 32 GB laptop ([CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Architecture
 
