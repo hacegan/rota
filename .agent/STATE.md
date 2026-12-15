@@ -6,31 +6,25 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
 
 - **Phase:** P28 (addendum) - verify-all tooling: resumable, observable, cached honestly; Istio chart
   repository move documented
-- **Status:** **RELEASED_v1.0.0** (2026-12-15, local Windows `role: local`). P28 DONE just before
-  (`2ef308d`, full regression FRESH 28). Release sequence, all exit 0, no force push:
-  - CHANGELOG v1.0.0 date `2026-12-14` -> `2026-12-15`, committed + pushed first as `c996fc1`
-    (`docs: align v1.0.0 release date`).
-  - Tag `v1.0.0` created at `c996fc175a0b443ab6dc1f5ce1c72eedd4334e57` and pushed
-    (`git ls-remote` refs/tags/v1.0.0 = `c996fc1...`).
-  - Release run **49537394057** https://github.com/hacegan/rota/actions/runs/49537394057 -
-    conclusion **success** (created 2026-12-15T12:13:46Z, updated 12:15:53Z, headSha `c996fc1...`,
-    `gh run watch --exit-status` exit 0): `release-image` 1m42s green incl. Sign (keyless) and attach
-    the SBOM; `github-release` 17s green incl. `SBOMs from the release-image job (gh run download)`
-    (known risk S1 did **not** occur) and Create the GitHub Release.
-  - Image `ghcr.io/hacegan/rota:v1.0.0` digest
-    `sha256:e60edae6dfbed11a472c4b28d3343d773dfc185b3b10fb2ec0eb044d7ea6b43b` (run log: pushing
-    manifest + Sign-step `DIGEST:` identical; full log `.agent/release-v1.0.0-run.log`, 183297 bytes).
-    Cosign keyless sign + CycloneDX attestation step success (`Pushing signature to:
-    ghcr.io/hacegan/rota`, 2026-12-15T12:15:15Z).
-  - GitHub Release **Rota v1.0.0** https://github.com/hacegan/rota/releases/tag/v1.0.0 published
-    2026-12-15T12:15:49Z (not draft/prerelease); assets uploaded: `sbom-java.json` (784364 B,
-    `sha256:51c8d4db5452916f62c7434b5107a16814f9f1070e2c19f3f1ce6acb745c9f99`), `sbom-web.json`
-    (70657 B, `sha256:f2c8c2999949944359617d9a97fe515aa6dc636da6b63de079d48ebeabf3e723`).
-  - Repo polish exit 0: description set verbatim ("Fair shift scheduling engine that repairs a
-    published roster in seconds, with the reasoning attached."); 18 topics added and verified via
-    API (java, spring-boot, timefold, constraint-solver, kafka, debezium, postgresql, kubernetes,
-    argocd, istio, opentelemetry, hexagonal-architecture, event-driven, cqrs, saga, spring-ai, mcp,
-    rag).
+- **Status:** **PERF_POLICY_AND_ENFORCE_ADMINS** (2026-12-15, local Windows `role: local`). v1.0.0
+  released just before (tag `c996fc1`, run 49537394057 success,
+  https://github.com/hacegan/rota/releases/tag/v1.0.0, image
+  `sha256:e60edae6dfbed11a472c4b28d3343d773dfc185b3b10fb2ec0eb044d7ea6b43b`). This Samet-directed
+  change:
+  - Perf artifact rule **B**, recorded as AGENTS.md hard rule 10: `scripts/perf-test.ps1` now writes
+    `target/perf/results.json` (gitignored - verified via `git check-ignore`), so perf runs leave the
+    tree clean; `scripts/verify_p27.ps1` gates on that fresh file (freshness check moved; cited-path
+    check now includes the curated copy); `scripts/verify-manifest.json` outputs entry moved
+    docs -> target. Committed `docs/perf/results.json` is the curated reference, refreshed here to the
+    FRESH-28 measurement (`generatedAt` 2026-12-15T11:58:49.1225852Z); refresh path = deliberate copy
+    in its own commit. `docs/perf/README.md` + `docs/interview.md` updated to match. Both edited
+    scripts parse OK; no perf gate, target or ceiling changed.
+  - Branch protection: `enforce_admins` false -> **true** via `gh api` PUT built from the live GET
+    payload, preserving `required_status_checks` strict + all 8 contexts (build-test-archunit,
+    web-typecheck-build, e2e-playwright, gitleaks, trivy, sbom, sonar-quality-gate, zap-baseline) and
+    allow_force_pushes/allow_deletions = false. No required check weakened or removed. From now on all
+    changes go through a PR. This commit lands under the new protection (direct push attempted; PR
+    route if rejected - outcome reported to Samet with the protection JSON).
 - **Before this:** `192b8ba` (P28 verify-all handoff), PR #11 merged (`2395bca`).
 - **Updated:** 2026-12-15
 - **Files changed:** `scripts/verify-all.ps1` (rewrite: -Resume, -Fresh, -From, -Only, -Group,
@@ -45,8 +39,9 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
   amendment is kept as written.
 - **Verify command (local):** `.agent/HANDOFF.md` (p28 first, then verify-all -Background, watched with
   verify-status).
-- **Next action:** none - v1.0.0 released and recorded. Commit + push
-  `chore: v1.0.0 released [P28]` (this file; no force push).
+- **Next action:** land `chore: perf artifact policy, enforce admin protection` under the new
+  protection (direct push, else branch + PR + required checks, merge commit), verify protection JSON
+  shows `enforce_admins.enabled=true` with the 8 checks intact, print git status - expect clean.
 
 ## P28 verify-all stopped by user (2026-12-14, local Windows `role: local`)
 

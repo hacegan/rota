@@ -27,7 +27,7 @@
     gw-smoke     live: Redis + API (default profile) + gateway jar (profile gateway) on 127.0.0.1:8088:
                  route 200 with correlation id and security headers, Redis rate-limit headers (not degraded),
                  413 for an oversize body, 404 off-route
-    perf         scripts/perf-test.ps1: docs/perf/results.json written by this run, all paths passed
+    perf         scripts/perf-test.ps1: target/perf/results.json written by this run, all paths passed
 
   Regression: verify p08, p24, p25 and p26 are separate scripts.
 
@@ -192,8 +192,9 @@ $hard = Get-FileText 'docs/HARD-PROBLEMS.md'
 $rows = @([regex]::Matches($hard, '(?m)^\|\s*(\d+)\s*\|') | ForEach-Object { [int]$_.Groups[1].Value })
 if (((($rows | Sort-Object) -join ',')) -ne '1,2,3,4,5,6,7,8,9,10') { $problems += "expected problems 1..10, found $($rows -join ',')" }
 $cited = @([regex]::Matches($hard, '`([A-Za-z0-9_./-]+\.(java|ps1|md|json|yml|yaml))`') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-# docs/perf/results.json is produced by the perf gate below; its freshness is checked there.
-foreach ($path in $cited | Where-Object { $_ -ne 'docs/perf/results.json' }) { if (-not (Test-Path (Join-Path $repoRoot $path) -PathType Leaf)) { $problems += "cited path missing: $path" } }
+# docs/perf/results.json is the curated reference copy and must exist like every other cited path;
+# the perf gate below writes target/perf/results.json and its freshness is checked there.
+foreach ($path in $cited) { if (-not (Test-Path (Join-Path $repoRoot $path) -PathType Leaf)) { $problems += "cited path missing: $path" } }
 foreach ($row in ($hard -split "`n" | Where-Object { $_ -match '^\|\s*\d+\s*\|' })) {
     if ($row -notmatch '`[^`]+\.(java|ps1)`') { $problems += "a problem row has no test or script: $($row.Substring(0, [math]::Min(60, $row.Length)))" }
 }
@@ -296,8 +297,8 @@ else {
     $perfStart = Get-Date
     & (Join-Path $PSScriptRoot 'perf-test.ps1')
     $perfExit = $LASTEXITCODE
-    $resultsFile = Join-Path $repoRoot 'docs/perf/results.json'
-    if (-not (Test-Path $resultsFile) -or (Get-Item $resultsFile).LastWriteTime -lt $perfStart) { $problems += 'docs/perf/results.json not written by this run' }
+    $resultsFile = Join-Path $repoRoot 'target/perf/results.json'
+    if (-not (Test-Path $resultsFile) -or (Get-Item $resultsFile).LastWriteTime -lt $perfStart) { $problems += 'target/perf/results.json not written by this run' }
     else {
         $perf = Get-Content $resultsFile -Raw | ConvertFrom-Json
         foreach ($res in @($perf.results)) {
