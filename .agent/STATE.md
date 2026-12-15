@@ -25,6 +25,13 @@ Checkpoint file. Update after every meaningful step. Latest entry first.
     allow_force_pushes/allow_deletions = false. No required check weakened or removed. From now on all
     changes go through a PR. This commit lands under the new protection (direct push attempted; PR
     route if rejected - outcome reported to Samet with the protection JSON).
+  - CI on PR #13 (run 49539235581): 7/8 required checks passed, `gitleaks` FAIL - 24
+    `generic-api-key` findings, all `cacheKey` SHA-256 content hashes in `docs/verify-all.json`
+    (introduced by `2ef308d`; reproduced locally, full-history scan). Fixed narrowly per ADR 0006:
+    second `[[allowlists]]` entry appended to the existing `.gitleaks.toml` (generic-api-key AND
+    `docs/verify-all.json` path AND `"cacheKey": "<64 hex>"` line shape; `[extend] useDefault = true`
+    and the Sonar entry untouched). Local rescan with all rules enabled: 24 -> 0 findings, exit 0.
+    No required check weakened; history not rewritten.
 - **Before this:** `192b8ba` (P28 verify-all handoff), PR #11 merged (`2395bca`).
 - **Updated:** 2026-12-15
 - **Files changed:** `scripts/verify-all.ps1` (rewrite: -Resume, -Fresh, -From, -Only, -Group,

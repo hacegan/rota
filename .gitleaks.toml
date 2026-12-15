@@ -38,3 +38,23 @@ regexes = [
     # line 242: issue key of java:S8696, PlanningMapper.java:121, second occurrence (UUID, not a credential)
     '''^b3fff374-1bbc-4ef3-870c-78f5edc5ded3$''',
 ]
+
+# SECOND allowlist entry, same narrow shape. A finding is ignored only when ALL hold (condition = AND):
+#   - the rule is generic-api-key (targetRules);
+#   - the file is exactly docs/verify-all.json (paths, anchored);
+#   - the matched line is a cacheKey assignment with a 64-hex value (regexTarget = line).
+# scripts/verify-all.ps1 writes each phase's cacheKey as the SHA-256 of its tracked inputs
+# (scripts/verify-manifest.json) into docs/verify-all.json - a public content hash, not a credential.
+# The full-history scan flags those lines (24 findings from 2ef308d, found via PR #13 CI). Keys change
+# when inputs change, so the suppression is scoped to the field shape, not to enumerated values.
+[[allowlists]]
+description = "verify-all cacheKey SHA-256 content hashes in docs/verify-all.json (false positive, ADR 0006)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+paths = [
+    '''^docs/verify-all\.json$''',
+]
+regexes = [
+    '''"cacheKey": "[0-9a-f]{64}"''',
+]
