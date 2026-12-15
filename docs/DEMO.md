@@ -33,3 +33,18 @@ from a run where they hold.
 - Frames are gitignored; only `docs/demo/rota-demo.gif` is committed. If the GIF would be over 2 MB, the
   script halves the frames once and fails if that is still too big.
 - To try the UI by hand instead, follow "Run it" in the README and press **Sick repair**.
+
+## Beyond the demo: every claim
+
+The demo proves one flow. To rerun every phase's verifier (hours; Docker needed), start it detached and
+check on it:
+
+```powershell
+pwsh -NoProfile -File scripts/verify-all.ps1 -Background           # start, returns at once
+pwsh -NoProfile -File scripts/verify-status.ps1                    # per-phase table, running phase, log tail
+pwsh -NoProfile -File scripts/verify-all.ps1 -Resume -Background   # continue after an interruption
+```
+
+Only the demo phase, without the rest: `pwsh -NoProfile -File scripts/verify-all.ps1 -Only p08`. Results
+land in `docs/verify-all.md` after every phase; `CACHED` rows were not rerun and name the commit they were
+proven at. Details: "Reproduce every claim" in `CONTRIBUTING.md`.
