@@ -946,6 +946,7 @@ the application or its pods.
 - **Install:** `scripts/istio-up.ps1` installs Istio in **ambient** mode with Helm:
   - charts `base`, `istiod`, `cni`, `ztunnel`, all at 1.30.9 from VERSIONS.md, from
     `https://istio-release.storage.googleapis.com/charts` (repo-local Helm cache, no `helm repo add`);
+    since 2026-12-14 from `https://blob.istio.io/istio-release/charts` (the old host was retired; ADR 0019);
   - `istiod` and `cni` with profile `ambient`;
   - it waits for istiod, `istio-cni-node` and `ztunnel`, then labels namespace `rota`
     `istio.io/dataplane-mode=ambient`.
