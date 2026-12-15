@@ -10,7 +10,7 @@
   "outputs": [
     "docs/verify-all.json",
     "docs/verify-all.md",
-    "docs/perf/results.json",
+    "target/perf/results.json",
     "docs/demo/rota-demo.png",
     "docs/demo/frames/**",
     "docs/eval/ai-eval.json",

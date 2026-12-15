@@ -125,8 +125,8 @@ adds no retries. See `docs/adr/0008-istio-ambient-l4-authorization.md`.
 ## 16. How do you know the performance numbers are real?
 
 `scripts/perf-test.ps1` starts the API, runs three Gatling simulations, parses the report and writes
-`docs/perf/results.json` with the p95 per path and the target it was held against; the verifier checks the
-file was written by that run. The targets are ceilings that may not be raised to pass. The honest part: the
+`target/perf/results.json` with the p95 per path and the target it was held against; the verifier checks
+that file was written by that run. The committed `docs/perf/results.json` is a curated reference copy. The targets are ceilings that may not be raised to pass. The honest part: the
 numbers come from one machine and one instance, and solve latency is mostly the solver's fixed time limit,
 so they are a regression gate, not a capacity claim.
 

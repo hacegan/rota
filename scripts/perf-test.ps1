@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   P27 performance gate: run the Gatling simulations for solve, repair and read against a local API and
-  record p50 / p95 / throughput to docs/perf/results.json. Exit 1 if any p95 target is missed.
+  record p50 / p95 / throughput to target/perf/results.json. Exit 1 if any p95 target is missed.
 
 .DESCRIPTION
   1. Needs bootstrap/target/rota-bootstrap-*.jar (scripts/build.ps1) and a free 127.0.0.1:8080, unless
@@ -12,7 +12,7 @@
      (p95 or success rate) fails that run.
   4. Reads each run's stats table (ROOT row of the generated index.html: p50/p95/throughput),
      compares p95 with perf/src/test/resources/perf-targets.properties,
-     writes docs/perf/results.json, stops the API it started.
+     writes target/perf/results.json, stops the API it started.
   Targets are never changed by this script. Gatling 4.22 / charts 3.16 report format verified on
   the first local run: no js/stats.json exists; statistics are the index.html table cells
   (col-8 = p50, col-10 = p95, col-6 = requests/sec).
@@ -34,7 +34,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $targetsFile = Join-Path $repoRoot 'perf/src/test/resources/perf-targets.properties'
-$resultsFile = Join-Path $repoRoot 'docs/perf/results.json'
+$resultsFile = Join-Path $repoRoot 'target/perf/results.json'
 $simulations = [ordered]@{ solve = 'SolveSimulation'; repair = 'RepairSimulation'; read = 'ReadSimulation' }
 
 $targets = @{}
