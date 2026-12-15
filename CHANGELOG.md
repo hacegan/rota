@@ -4,7 +4,7 @@ All notable changes to Rota. The format follows [Keep a Changelog](https://keepa
 and versions follow [Semantic Versioning](https://semver.org/). The `release` workflow publishes the
 section of the tag being released as the GitHub Release notes.
 
-## [1.0.0] - 2026-12-14
+## [1.0.0] - 2026-12-15
 
 First release. Everything below was built phase by phase (`docs/plan/ROADMAP.md`), and each phase has a
 verifier in `scripts/verify_pNN.ps1`; `scripts/verify-all.ps1` runs them all.
